@@ -37,7 +37,7 @@ def _owner_file(root: Path, name: str, suffixes: frozenset[str]) -> Path:
     return path
 
 
-def _verify_mp4(binary_path: Path, *, expected_seconds: int) -> None:
+def _verify_mp4(binary_path: Path, *, expected_seconds: float) -> None:
     """Require a decoder-readable video stream before declaring a render complete."""
     ffprobe = shutil.which("ffprobe")
     if not ffprobe:
@@ -61,7 +61,8 @@ def _verify_mp4(binary_path: Path, *, expected_seconds: int) -> None:
             tracks and tracks[0].get("codec_type") == "video"
             and int(tracks[0].get("width", 0)) > 0
             and int(tracks[0].get("height", 0)) > 0
-            and 0 < duration <= expected_seconds + 0.2
+            and duration > 0
+            and abs(duration - expected_seconds) <= 0.2
         ):
             raise StudioRenderUnavailable("studio_mp4_probe_invalid")
     except (OSError, subprocess.TimeoutExpired, ValueError, TypeError, KeyError) as exc:
