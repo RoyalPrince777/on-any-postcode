@@ -199,7 +199,7 @@ def test_provider_video_decode_requires_real_frames(tmp_path, monkeypatch):
     if not shutil.which("ffmpeg"):
         pytest.skip("local FFmpeg unavailable")
     with pytest.raises(RuntimeError, match="studio_video_decode_failed"):
-        backend._verify_video_bytes(b"\\x00\\x00\\x00\\x10ftypisom0000")
+        backend._verify_video_bytes(bytes.fromhex("000000106674797069736f6d30303030"))
     clip = tmp_path / "valid.mp4"
     subprocess.run(
         ["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
