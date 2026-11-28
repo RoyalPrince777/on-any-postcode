@@ -966,7 +966,7 @@ refreshOps();
           const card=document.createElement("div");
           card.className="msg tool-result smi-studio-artifact";
           const heading=document.createElement("strong");
-          heading.textContent="🟢 "+toolName+" · artifact proven";
+          heading.textContent="🟣 "+toolName+" · image decoded; review pending";
           const image=document.createElement("img");
           image.className="smi-studio-image";
           image.alt="OAP Studio generated image";
@@ -985,7 +985,7 @@ refreshOps();
         }
         if(chip){
           chip.textContent=artifact.kind==="video_job"?"Job submitted":result.output_generated?"Generated":"Started";
-          chip.classList.toggle("ready",artifact.kind!=="video_job"&&Boolean(result.output_generated));
+          chip.classList.toggle("ready",false);
         }
         menu.classList.remove("show");
         plus.setAttribute("aria-expanded","false");
