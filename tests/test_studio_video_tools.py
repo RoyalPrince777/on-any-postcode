@@ -152,7 +152,7 @@ def test_scene_21_rejects_unsupported_profile(tmp_path):
 def test_local_mp4_rejects_truncated_duration(tmp_path):
     import shutil
     import subprocess
-    from mission_control.studio_local_media import _verify_mp4, StudioRenderUnavailable
+    from mission_control.studio_local_media import StudioRenderUnavailable, _verify_mp4
 
     if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
         pytest.skip("local FFmpeg unavailable")
@@ -168,3 +168,51 @@ def test_local_mp4_rejects_truncated_duration(tmp_path):
         _verify_mp4(clip, expected_seconds=4)
     with pytest.raises(StudioRenderUnavailable, match="studio_mp4_probe_invalid"):
         _verify_mp4(clip, expected_seconds=0.5)
+
+
+def test_provider_completed_is_not_artifact_proof(monkeypatch):
+    from mission_control import studio_media_backend as backend
+
+    monkeypatch.setattr(backend, "_json_call", lambda *a, **k: {"status": "completed"})
+    monkeypatch.setattr(backend, "_multipart_call", lambda *a, **k: {
+        "id": "video_test", "status": "completed",
+    })
+    assert backend.create_video("test")["artifact_proven"] is False
+    assert backend.video_status("video_test", verify_artifact=False)["artifact_proven"] is False
+
+    def unavailable(*args):
+        raise RuntimeError("studio_video_decode_failed")
+
+    monkeypatch.setattr(backend, "video_content", unavailable)
+    result = backend.video_status("video_test")
+    assert result["provider_completed"] is True
+    assert result["artifact_proven"] is False
+    assert result["content_path"] is None
+
+
+def test_provider_video_decode_requires_real_frames(tmp_path, monkeypatch):
+    import shutil
+    import subprocess
+
+    from mission_control import studio_media_backend as backend
+
+    if not shutil.which("ffmpeg"):
+        pytest.skip("local FFmpeg unavailable")
+    with pytest.raises(RuntimeError, match="studio_video_decode_failed"):
+        backend._verify_video_bytes(b"\\x00\\x00\\x00\\x10ftypisom0000")
+    clip = tmp_path / "valid.mp4"
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+         "color=c=black:s=160x90:r=24:d=1", "-c:v", "libx264",
+         "-pix_fmt", "yuv420p", str(clip)],
+        check=True, capture_output=True, timeout=30,
+    )
+    body = clip.read_bytes()
+    backend._verify_video_bytes(body)
+    monkeypatch.setattr(backend, "_json_call", lambda *a, **k: {"status": "completed"})
+    monkeypatch.setattr(backend, "video_content", lambda *a: (body, "video/mp4"))
+    result = backend.video_status("video_test")
+    assert result["artifact_proven"] is True
+    assert result["artifact_size_bytes"] == len(body)
+    assert len(result["artifact_sha256"]) == 64
+    assert result["full_live_certificate"] is False
