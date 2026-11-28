@@ -147,3 +147,24 @@ def test_scene_21_rejects_unsupported_profile(tmp_path):
         studio_video_tools.assemble_scene_21(
             owner_root=tmp_path, sources=(), output_name="scene", profile="arbitrary",
         )
+
+
+def test_local_mp4_rejects_truncated_duration(tmp_path):
+    import shutil
+    import subprocess
+    from mission_control.studio_local_media import _verify_mp4, StudioRenderUnavailable
+
+    if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+        pytest.skip("local FFmpeg unavailable")
+    clip = tmp_path / "short.mp4"
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+         "color=c=black:s=160x90:r=24:d=1", "-c:v", "libx264",
+         "-pix_fmt", "yuv420p", str(clip)],
+        check=True, capture_output=True, timeout=30,
+    )
+    _verify_mp4(clip, expected_seconds=1)
+    with pytest.raises(StudioRenderUnavailable, match="studio_mp4_probe_invalid"):
+        _verify_mp4(clip, expected_seconds=4)
+    with pytest.raises(StudioRenderUnavailable, match="studio_mp4_probe_invalid"):
+        _verify_mp4(clip, expected_seconds=0.5)
