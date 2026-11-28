@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import io
 import json
 import os
 import re
@@ -20,11 +21,14 @@ from typing import Any
 from urllib import request as urlrequest
 from urllib.error import HTTPError, URLError
 
+from PIL import Image
+
 OPENAI_BASE_URL = "https://api.openai.com/v1"
 IMAGE_MODEL = os.environ.get("OAP_STUDIO_IMAGE_MODEL", "gpt-image-2").strip() or "gpt-image-2"
 VIDEO_MODEL = os.environ.get("OAP_STUDIO_VIDEO_MODEL", "sora-2").strip() or "sora-2"
 MAX_IMAGE_BYTES = 20 * 1024 * 1024
 MAX_VIDEO_BYTES = 100 * 1024 * 1024
+MAX_IMAGE_PIXELS = 16_777_216
 
 _VIDEO_ID = re.compile(r"video_[A-Za-z0-9_-]{1,128}")
 
@@ -126,24 +130,63 @@ def _multipart_call(path: str, fields: dict[str, str], *, file_field: tuple[str,
         raise RuntimeError("studio_generation_provider_unavailable") from exc
 
 
+def _verified_image_metadata(encoded: str, mime: str) -> dict[str, Any]:
+    """Validate bounded image bytes and fully decode pixels before proof."""
+    if not encoded or len(encoded) > 4 * ((MAX_IMAGE_BYTES + 2) // 3):
+        raise ValueError("studio_image_size_invalid")
+    raw = base64.b64decode(encoded, validate=True)
+    if not raw or len(raw) > MAX_IMAGE_BYTES:
+        raise ValueError("studio_image_size_invalid")
+    expected = {"image/png": "PNG", "image/jpeg": "JPEG", "image/webp": "WEBP"}[mime]
+    try:
+        with Image.open(io.BytesIO(raw)) as image:
+            width, height = image.size
+            if (image.format != expected or width <= 0 or height <= 0
+                    or width * height > MAX_IMAGE_PIXELS
+                    or getattr(image, "n_frames", 1) != 1):
+                raise ValueError("studio_image_format_invalid")
+            image.verify()
+        with Image.open(io.BytesIO(raw)) as image:
+            image.load()
+    except (OSError, SyntaxError, Image.DecompressionBombError) as exc:
+        raise ValueError("studio_image_decode_failed") from exc
+    return {
+        "artifact_sha256": hashlib.sha256(raw).hexdigest(),
+        "artifact_size_bytes": len(raw),
+        "width": width,
+        "height": height,
+        "artifact_verification": "decoded_image_pixels",
+        "full_live_certificate": False,
+    }
+
+
+def _generated_image_metadata(encoded: str) -> dict[str, Any]:
+    if not encoded:
+        raise RuntimeError("studio_generation_artifact_missing")
+    try:
+        return _verified_image_metadata(encoded, "image/png")
+    except (ValueError, TypeError) as exc:
+        raise RuntimeError("studio_generation_artifact_invalid") from exc
+
+
 def generate_image(prompt: str, *, size: str = "1024x1024") -> dict[str, Any]:
     clean = str(prompt or "").strip()[:4000]
     if not clean:
         raise ValueError("studio_prompt_required")
     payload = _json_call(
         "/images/generations",
-        {"model": IMAGE_MODEL, "prompt": clean, "size": size},
+        {"model": IMAGE_MODEL, "prompt": clean, "size": size, "output_format": "png"},
     )
     data = payload.get("data") or []
     first = data[0] if data and isinstance(data[0], dict) else {}
     b64 = str(first.get("b64_json") or "")
-    if not b64:
-        raise RuntimeError("studio_generation_artifact_missing")
+    proof = _generated_image_metadata(b64)
     return {
         "kind": "image",
         "model": IMAGE_MODEL,
         "mime_type": "image/png",
         "b64_json": b64,
+        **proof,
         "artifact_proven": True,
         "provider_is_authority": False,
     }
@@ -185,13 +228,13 @@ def edit_image(
     data = payload.get("data") or []
     first = data[0] if data and isinstance(data[0], dict) else {}
     b64 = str(first.get("b64_json") or "")
-    if not b64:
-        raise RuntimeError("studio_generation_artifact_missing")
+    proof = _generated_image_metadata(b64)
     return {
         "kind": "image",
         "model": IMAGE_MODEL,
         "mime_type": "image/png",
         "b64_json": b64,
+        **proof,
         "artifact_proven": True,
         "provider_is_authority": False,
         "input_fidelity": fidelity,
@@ -208,6 +251,7 @@ def _decode_image_data_url(value: str) -> tuple[str, bytes]:
     if mime not in {"image/png", "image/jpeg", "image/webp"}:
         raise ValueError("studio_source_image_type_unsupported")
     try:
+        _verified_image_metadata(encoded, mime)
         raw = base64.b64decode(encoded, validate=True)
     except (ValueError, TypeError) as exc:
         raise ValueError("studio_source_image_invalid") from exc
