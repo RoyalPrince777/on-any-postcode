@@ -234,7 +234,7 @@ def test_generated_image_requires_decoded_png(monkeypatch):
 
     png = encode("PNG")
     for bad in ("not base64!", "ZmFrZQ==", encode("JPEG"), png[:40]):
-        monkeypatch.setattr(backend, "_json_call", lambda *a, **k: {
+        monkeypatch.setattr(backend, "_json_call", lambda *a, bad=bad, **k: {
             "data": [{"b64_json": bad}],
         })
         with pytest.raises(RuntimeError, match="studio_generation_artifact_invalid"):
