@@ -7,10 +7,15 @@ values and raw prompts are never returned by status().
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import os
 import re
+import shutil
+import subprocess
+import tempfile
 import uuid
+from pathlib import Path
 from typing import Any
 from urllib import request as urlrequest
 from urllib.error import HTTPError, URLError
@@ -244,9 +249,38 @@ def create_video(prompt: str, *, source_image_data: str = "", seconds: str = "4"
         "model": str(payload.get("model") or VIDEO_MODEL),
         "status": state,
         "progress": int(payload.get("progress") or 0),
-        "artifact_proven": state == "completed",
+        "artifact_proven": False,
+        "provider_completed": state == "completed",
         "provider_is_authority": False,
     }
+
+
+def _verify_video_bytes(body: bytes) -> None:
+    """Require actual decoded video frames, not just a container signature."""
+    if not body or len(body) > MAX_VIDEO_BYTES or not _mp4_container_valid(body):
+        raise RuntimeError("studio_video_content_invalid")
+    binary = shutil.which("ffmpeg")
+    if not binary:
+        raise RuntimeError("studio_video_decoder_unavailable")
+    try:
+        with tempfile.TemporaryDirectory(prefix="oap-studio-proof-") as directory:
+            path = Path(directory) / "artifact.mp4"
+            path.write_bytes(body)
+            result = subprocess.run(
+                [binary, "-nostdin", "-v", "error", "-xerror",
+                 "-protocol_whitelist", "file,pipe", "-f", "mov",
+                 "-enable_drefs", "0", "-threads", "1", "-i", str(path),
+                 "-map", "0:v:0", "-an", "-sn", "-dn", "-progress", "pipe:1",
+                 "-nostats", "-f", "null", "-"],
+                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL, text=True, timeout=45, check=False,
+            )
+        frames = [int(line.split("=", 1)[1]) for line in result.stdout.splitlines()
+                  if line.startswith("frame=")]
+        if result.returncode or not frames or max(frames) <= 0:
+            raise RuntimeError("studio_video_decode_failed")
+    except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+        raise RuntimeError("studio_video_decode_failed") from exc
 
 
 def video_content(video_id: str) -> tuple[bytes, str]:
@@ -267,31 +301,42 @@ def video_content(video_id: str) -> tuple[bytes, str]:
     )
     try:
         with urlrequest.urlopen(req, timeout=120) as response:
-            content_type = str(response.headers.get("Content-Type") or "video/mp4")
             body = response.read(MAX_VIDEO_BYTES + 1)
     except (HTTPError, URLError, TimeoutError, OSError) as exc:
         raise RuntimeError("studio_generation_provider_unavailable") from exc
     if not body or len(body) > MAX_VIDEO_BYTES or not _mp4_container_valid(body):
         raise RuntimeError("studio_video_content_invalid")
-    mime_type = (
-        content_type.split(";", 1)[0].strip()
-        if content_type.startswith("video/")
-        else "video/mp4"
-    )
-    return body, mime_type
+    _verify_video_bytes(body)
+    return body, "video/mp4"
 
 
-def video_status(video_id: str) -> dict[str, Any]:
+def video_status(video_id: str, *, verify_artifact: bool = True) -> dict[str, Any]:
     clean_id = _validated_video_id(video_id)
     payload = _json_call(f"/videos/{clean_id}", {}, method="GET")
     state = str(payload.get("status") or "")
-    return {
+    result = {
         "kind": "video_job",
         "id": clean_id,
         "model": str(payload.get("model") or VIDEO_MODEL),
         "status": state,
         "progress": int(payload.get("progress") or 0),
-        "artifact_proven": state == "completed",
-        "content_path": f"/videos/{clean_id}/content" if state == "completed" else None,
+        "provider_completed": state == "completed",
+        "artifact_proven": False,
+        "content_path": None,
         "provider_is_authority": False,
+        "full_live_certificate": False,
     }
+    if state == "completed" and verify_artifact:
+        try:
+            body, _ = video_content(clean_id)
+        except RuntimeError:
+            result["artifact_verification"] = "failed_or_unavailable"
+        else:
+            result.update(
+                artifact_proven=True,
+                artifact_verification="decoded_video_frames",
+                artifact_sha256=hashlib.sha256(body).hexdigest(),
+                artifact_size_bytes=len(body),
+                content_path=f"/videos/{clean_id}/content",
+            )
+    return result
