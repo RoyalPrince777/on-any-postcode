@@ -152,6 +152,7 @@ def test_scene_21_rejects_unsupported_profile(tmp_path):
 def test_local_mp4_rejects_truncated_duration(tmp_path):
     import shutil
     import subprocess
+
     from mission_control.studio_local_media import StudioRenderUnavailable, _verify_mp4
 
     if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
@@ -216,3 +217,57 @@ def test_provider_video_decode_requires_real_frames(tmp_path, monkeypatch):
     assert result["artifact_size_bytes"] == len(body)
     assert len(result["artifact_sha256"]) == 64
     assert result["full_live_certificate"] is False
+
+
+def test_generated_image_requires_decoded_png(monkeypatch):
+    import base64
+    import io
+
+    from PIL import Image
+
+    from mission_control import studio_media_backend as backend
+
+    def encode(fmt):
+        buf = io.BytesIO()
+        Image.new("RGB", (16, 12), "gold").save(buf, format=fmt)
+        return base64.b64encode(buf.getvalue()).decode("ascii")
+
+    png = encode("PNG")
+    for bad in ("not base64!", "ZmFrZQ==", encode("JPEG"), png[:40]):
+        monkeypatch.setattr(backend, "_json_call", lambda *a, **k: {
+            "data": [{"b64_json": bad}],
+        })
+        with pytest.raises(RuntimeError, match="studio_generation_artifact_invalid"):
+            backend.generate_image("test")
+        with pytest.raises(RuntimeError, match="studio_generation_artifact_invalid"):
+            backend.edit_image("test", source_image_data="data:image/png;base64," + png)
+
+    monkeypatch.setattr(backend, "_json_call", lambda *a, **k: {
+        "data": [{"b64_json": png}],
+    })
+    for result in (backend.generate_image("test"), backend.edit_image(
+        "test", source_image_data="data:image/png;base64," + png,
+    )):
+        assert result["artifact_proven"] is True
+        assert result["artifact_verification"] == "decoded_image_pixels"
+        assert (result["width"], result["height"]) == (16, 12)
+        assert len(result["artifact_sha256"]) == 64
+        assert result["full_live_certificate"] is False
+
+    with pytest.raises(ValueError, match="studio_source_image_invalid"):
+        backend.edit_image("test", source_image_data="data:image/png;base64,ZmFrZQ==")
+
+
+def test_image_pixel_limit(monkeypatch):
+    import base64
+    import io
+
+    from PIL import Image
+
+    from mission_control import studio_media_backend as backend
+
+    buf = io.BytesIO()
+    Image.new("RGB", (16, 12)).save(buf, format="PNG")
+    monkeypatch.setattr(backend, "MAX_IMAGE_PIXELS", 100)
+    with pytest.raises(ValueError, match="studio_image_format_invalid"):
+        backend._verified_image_metadata(base64.b64encode(buf.getvalue()).decode(), "image/png")
