@@ -528,8 +528,8 @@ def generation_content(video_id: object) -> tuple[bytes, str]:
     """Return one completed video artifact without expanding publishing authority."""
 
     clean_id = str(video_id or "").strip()
-    status_payload = studio_media_backend.video_status(clean_id)
-    if not status_payload.get("artifact_proven"):
+    status_payload = studio_media_backend.video_status(clean_id, verify_artifact=False)
+    if not status_payload.get("provider_completed"):
         raise RuntimeError("studio_video_not_completed")
     return studio_media_backend.video_content(clean_id)
 
@@ -551,6 +551,9 @@ def generation_status(video_id: object) -> dict[str, Any]:
             "founder_final": "required_for_full_green",
             "safe_payload": {
                 "video_job_id_present": bool(artifact.get("id")),
+                "artifact_sha256": artifact.get("artifact_sha256"),
+                "artifact_size_bytes": artifact.get("artifact_size_bytes"),
+                "artifact_verification": artifact.get("artifact_verification"),
                 "status": str(artifact.get("status") or ""),
                 "progress": int(artifact.get("progress") or 0),
                 "artifact_proven": artifact_proven,
