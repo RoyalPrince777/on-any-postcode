@@ -711,8 +711,11 @@ def status() -> dict[str, Any]:
         and asset_store.get("schema_ready")
         and receipt_config.get("durable_backend_configured")
     )
-    generated_artifact_proven = bool(asset_store.get("studio_generated_asset_count", 0))
-    full_live_certificate = bool(machine_dependencies_configured and generated_artifact_proven)
+    # Historical index entries are metadata, not current runtime evidence.
+    # Until the independent runtime and Founder approval receipts are wired,
+    # this status endpoint must never certify the entire Studio.
+    indexed_artifact_count = int(asset_store.get("studio_generated_asset_count", 0))
+    full_live_certificate = False
     return {
         "id": STUDIO_ID,
         "name": STUDIO_NAME,
@@ -731,7 +734,8 @@ def status() -> dict[str, Any]:
         "studio_21_stages": list(STUDIO_21_STAGES),
         "generation_backend": backend,
         "project_shell": studio_project_shell.status(),
-        "generation_backend_proven": bool(backend["configured"]),
+        "generation_backend_configured": bool(backend.get("configured")),
+        "generation_backend_proven": False,
         "owner_asset_store": {
             "schema_ready": bool(asset_store.get("schema_ready")),
             "raw_content_retained": False,
@@ -745,11 +749,12 @@ def status() -> dict[str, Any]:
         "machine_scope_complete": machine_dependencies_configured,
         "full_live_certificate": full_live_certificate,
         "full_live_certificate_reason": (
-            "proven_generated_artifact_indexed"
-            if full_live_certificate
+            "independent_runtime_and_founder_receipts_required"
+            if machine_dependencies_configured and indexed_artifact_count
             else ("real_generated_artifact_receipt_required" if machine_dependencies_configured else "machine_dependency_not_configured")
         ),
-        "proven_generated_artifact_count": int(asset_store.get("studio_generated_asset_count", 0)),
+        "indexed_generated_artifact_count": indexed_artifact_count,
+        "proven_generated_artifact_count": 0,
         "auto_workspace_routing": True,
         "threat_posture": threat_posture(),
         "media": list(MEDIA),
