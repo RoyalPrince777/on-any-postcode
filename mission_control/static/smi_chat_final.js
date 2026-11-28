@@ -876,7 +876,7 @@ refreshOps();
             currentReceipt?"Chronicle "+currentReceipt:""
           ].filter(Boolean).join(" · ");
           if(current.artifact_proven){
-            title.textContent="🟢 "+toolName+" · artifact proven";
+            title.textContent="🟣 "+toolName+" · video decoded; release unverified";
             if(!q("video",card)){
               const video=document.createElement("video");
               video.controls=true;
@@ -886,7 +886,7 @@ refreshOps();
               video.src=endpoint(cfg.studioVideoContentUrl,current.id);
               card.insertBefore(video,controls);
             }
-            check.textContent="Completed ✓";
+            check.textContent="Decoded · review pending";
             check.disabled=true;
           }else{
             check.disabled=false;
@@ -984,8 +984,8 @@ refreshOps();
           addCard(toolName,JSON.stringify(result,null,2).slice(0,2600),result.output_generated?"green":"purple");
         }
         if(chip){
-          chip.textContent=proof?.receipt_id?"Proven":result.output_generated?"Generated":"Started";
-          chip.classList.toggle("ready",Boolean(proof?.receipt_id));
+          chip.textContent=artifact.kind==="video_job"?"Job submitted":result.output_generated?"Generated":"Started";
+          chip.classList.toggle("ready",artifact.kind!=="video_job"&&Boolean(result.output_generated));
         }
         menu.classList.remove("show");
         plus.setAttribute("aria-expanded","false");
