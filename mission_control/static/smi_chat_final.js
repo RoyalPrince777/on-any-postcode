@@ -809,7 +809,7 @@ refreshOps();
           const assets=Array.isArray(payload.assets)?payload.assets:[];
           const card=addCard("Founder Library · Saved Work",
             payload.ready!==true?"Index unavailable":assets.length
-              ?"Metadata only · original files must be re-uploaded."
+              ?"Metadata index · private originals require explicit save and verified retrieval."
               :"No indexed assets.", "purple");
           if(payload.ready===true){
             for(const asset of assets){
@@ -832,6 +832,72 @@ refreshOps();
                 picker.click();
               };
               card.append(action);
+              if(kind==="studio_image"&&asset.asset_id){
+                const target=String(cfg.founderLibraryUrl).replace(/\/$/,"")+"/"+
+                  encodeURIComponent(asset.asset_id)+"/original";
+                const csrf=()=>window.csrfToken||cfg.csrfToken||"";
+                const save=document.createElement("button");
+                save.type="button";save.className="action-btn";
+                save.textContent="Save exact original privately · 30-day access";
+                save.onclick=()=>{
+                  const choose=document.createElement("input");
+                  choose.type="file";choose.accept="image/png,image/jpeg,image/webp";
+                  choose.onchange=async()=>{
+                    const file=choose.files?.[0];
+                    if(!file)return;
+                    save.disabled=true;
+                    try{
+                      const form=new FormData();
+                      form.append("consent","retain_private_30_days");
+                      form.append("original",file);
+                      const response=await fetch(target,{method:"POST",credentials:"same-origin",
+                        headers:{"X-OAP-CSRF":csrf()},body:form});
+                      const result=await response.json();
+                      if(!response.ok||result.readback_verified!==true)
+                        throw new Error("Private save unavailable or original does not match");
+                      setStatus("Private original saved · read-back verified; access expires in 30 days");
+                    }catch(error){setStatus(error?.message||"Private save failed");}
+                    finally{save.disabled=false;}
+                  };
+                  choose.click();
+                };
+                const reuse=document.createElement("button");
+                reuse.type="button";reuse.className="action-btn";
+                reuse.textContent="Load private original into Studio";
+                reuse.onclick=async()=>{
+                  reuse.disabled=true;
+                  try{
+                    const response=await fetch(target,{credentials:"same-origin",cache:"no-store"});
+                    if(!response.ok)throw new Error("Private original unavailable");
+                    const blob=await response.blob();
+                    const picker=q("#image-input");
+                    if(!picker||typeof DataTransfer==="undefined")throw new Error("Image picker unavailable");
+                    const transfer=new DataTransfer();
+                    transfer.items.add(new File([blob],String(asset.filename||"original.png"),{type:blob.type}));
+                    picker.files=transfer.files;
+                    picker.dispatchEvent(new Event("change",{bubbles:true}));
+                    setStatus("Private original selected · no generation submitted");
+                  }catch(error){setStatus(error?.message||"Private original unavailable");}
+                  finally{reuse.disabled=false;}
+                };
+                const remove=document.createElement("button");
+                remove.type="button";remove.className="action-btn";
+                remove.textContent="Delete private copy";
+                remove.onclick=async()=>{
+                  if(!window.confirm("Delete the saved private copy? The metadata record remains."))return;
+                  remove.disabled=true;
+                  try{
+                    const response=await fetch(target,{method:"DELETE",credentials:"same-origin",
+                      headers:{"X-OAP-CSRF":csrf()}});
+                    if(!response.ok)throw new Error("Private deletion unavailable");
+                    const result=await response.json();
+                    if(result.vault_copy_removed!==true)throw new Error("Deletion not confirmed");
+                    setStatus("Private copy removed · metadata retained");
+                  }catch(error){setStatus(error?.message||"Private deletion failed");}
+                  finally{remove.disabled=false;}
+                };
+                card.append(save,reuse,remove);
+              }
             }
           }
           if(chip){
