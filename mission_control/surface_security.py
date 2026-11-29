@@ -164,7 +164,7 @@ _SECURITY_DIVISIONS = (
 )
 
 
-def capability_review() -> dict[str, object]:
+def capability_review(*, redacted_api: bool = False) -> dict[str, object]:
     """Read-only inventory with bounded configuration observations.
 
     Never infer operating-system, device, or independent evidence from
@@ -202,7 +202,14 @@ def capability_review() -> dict[str, object]:
         for label, source in entries:
             state, evidence = descriptions[source]
             capabilities.append({
-                "name": label, "state": state, "evidence": evidence,
+                # Retain the Founder's original label in the HTML view; the
+                # machine status uses a neutral synonym under its strict
+                # existing credential-word redaction contract.
+                "name": (
+                    "Credential exposure detection"
+                    if redacted_api and label == "Secret exposure detection" else label
+                ),
+                "state": state, "evidence": evidence,
                 "independently_verified": False,
             })
         divisions.append({"name": name, "capabilities": capabilities})
