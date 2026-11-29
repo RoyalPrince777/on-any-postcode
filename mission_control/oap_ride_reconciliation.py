@@ -4,9 +4,10 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import uuid
 from decimal import Decimal
 from typing import Any
-from . import oap_ride_payment_bridge, sika_journal_store, sika_runtime_reconciliation, sika_secure_provider_runtime
+from . import approval_service, authority, oap_ride_payment_bridge, postgres_db, sika_journal_store, sika_runtime_reconciliation, sika_secure_provider_runtime
 
 def reconcile_ride_payment(
     *,
@@ -133,8 +134,71 @@ def authenticate_settlement_callback(
         "callback_signature_verified": True,
         "callback_body_sha256": digest,
         "provider_event_id": payload["event_id"],
+        "provider_id": normalized["provider_id"],
+        "journal_id": str(getattr(journal, "journal_id", "")),
         "independent_settlement_verified": False,
         "durable_callback_evidence_recorded": False,
         "replay_recorded": False,
         "money_moved": False,
+    }
+
+
+SETTLEMENT_AUDIT_ACTION = "TRANSPORT_SIGNED_SETTLEMENT_MATCH_RECORDED"
+
+
+def record_authenticated_settlement(*, actor_id: object, result: dict[str, Any]) -> dict[str, Any]:
+    """Record a freshly authenticated match; does not certify external cash."""
+    if result.get("state") != "MATCHED" or result.get("callback_signature_verified") is not True:
+        raise ValueError("authenticated_settlement_match_required")
+    if result.get("durable_journal_readback") is not True:
+        raise ValueError("settlement_journal_readback_required")
+    actor = str(uuid.UUID(str(actor_id)))
+    event_key = hashlib.sha256(json.dumps(
+        [result["provider_id"], result["provider_event_id"]],
+        separators=(",", ":"),
+    ).encode()).hexdigest()
+    body_digest = result.get("callback_body_sha256")
+    if not isinstance(body_digest, str) or not re.fullmatch(r"[0-9a-f]{64}", body_digest):
+        raise ValueError("invalid_settlement_body_digest")
+    fingerprint = hashlib.sha256(json.dumps(
+        [event_key, body_digest, result["booking_id"], result["payment_id"], result["journal_id"]],
+        separators=(",", ":"),
+    ).encode()).hexdigest()
+    with postgres_db.connect() as connection:
+        record = authority.require_human_authority(connection, actor)
+        if int(record["authority_level"]) != 0:
+            raise PermissionError("human_authority_level_required")
+        # Serialize the lookup and append using the existing audit chain lock.
+        connection.execute("SELECT pg_advisory_xact_lock(%s)", (24680259,))
+        previous = connection.execute(
+            """SELECT metadata->>'fingerprint' FROM audit_events
+               WHERE action=%s AND metadata->>'event_key'=%s
+               ORDER BY event_seq DESC LIMIT 1""",
+            (SETTLEMENT_AUDIT_ACTION, event_key),
+        ).fetchone()
+        if previous is not None:
+            if previous[0] != fingerprint:
+                raise ValueError("conflicting_settlement_event_replay")
+            replay = True
+        else:
+            approval_service._write_audit(
+                connection, actor_id=actor, action=SETTLEMENT_AUDIT_ACTION,
+                target=event_key, reason="Founder recorded signed provider event and journal match.",
+                correlation_id=str(uuid.uuid4()),
+                metadata={
+                    "event_key": event_key, "fingerprint": fingerprint,
+                    "body_sha256": body_digest,
+                    "payment_hash": hashlib.sha256(str(result["payment_id"]).encode()).hexdigest(),
+                    "journal_hash": hashlib.sha256(str(result["journal_id"]).encode()).hexdigest(),
+                    "callback_signature_verified": True, "journal_matched": True,
+                    "independent_settlement_verified": False, "money_moved": False,
+                    "human_authority_final": True,
+                },
+            )
+            replay = False
+        connection.commit()
+    return {
+        **result, "durable_callback_evidence_recorded": True,
+        "replay_recorded": replay, "evidence_fingerprint": fingerprint,
+        "independent_settlement_verified": False, "money_moved": False,
     }
