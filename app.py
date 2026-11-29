@@ -4312,6 +4312,8 @@ def global_affairs_recovery(authority_record_id: str):
 if __name__ == "__main__":
     # Private SMI defaults to 5000. Explicit 5052 permits local KORADASO review.
     # A single local process is not proof of a separate public deployment.
+    if os.environ.get("OAP_KORADASO_PORT", "5000") == "5000":
+        os.environ.setdefault("OAP_SURFACE_ROLE", "local-private")
     app.run(
         host="127.0.0.1",
         port=int(os.environ.get("OAP_KORADASO_PORT", "5000")),
