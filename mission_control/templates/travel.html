@@ -25,6 +25,31 @@
     <button type="submit">Explore OAP Travel</button>
   </form>
 
+  <section class="research" id="affordable-travel" aria-labelledby="affordable-title">
+    <h2 id="affordable-title">Affordable travel</h2>
+    <p class="muted">Mitcham and London first. Check operator fares and eligibility before paying. OAP has not yet imported or verified a live bus timetable or fare feed.</p>
+    <div class="grid">
+      <div class="card card-body"><strong>01 · Bus and tram</strong>
+        <p class="muted">Check current Hopper rules, daily caps and passes directly with the operator.</p>
+        <a class="action" href="https://tfl.gov.uk/how-to-pay/check-travel-costs/bus-and-tram-fares" rel="noreferrer">TfL bus fares</a>
+      </div>
+      <div class="card card-body"><strong>02 · Discounts and concessions</strong>
+        <p class="muted">Check your eligibility for reduced fares. No concession is assumed by OAP.</p>
+        <a class="action" href="https://tfl.gov.uk/how-to-pay/discounts-and-photocards/bus-and-tram-discount" rel="noreferrer">TfL discount eligibility</a>
+      </div>
+      <div class="card card-body"><strong>03 · Alternative journeys</strong>
+        <p class="muted">Compare public transport, walking and cycling. Check accessibility, transfers and journey time before choosing.</p>
+        <a class="action" href="https://tfl.gov.uk/plan-a-journey/?firstnextday=False" rel="noreferrer">TfL journey planner</a>
+      </div>
+      <div class="card card-body"><strong>04 · England bus information</strong>
+        <p class="muted">Official timetable, location and fare data source. Import and local routing remain unverified.</p>
+        <a class="action" href="https://www.gov.uk/guidance/find-and-use-bus-open-data" rel="noreferrer">Bus Open Data Service</a>
+      </div>
+    </div>
+    <p class="muted">External reference links only. OAP does not send your location, payment details or eligibility information to these sources from this page. No fare or saving is guaranteed.</p>
+    <a class="action" href="/travel?category=transport#direct-title">View OAP transport inventory</a>
+  </section>
+
   <section aria-labelledby="direct-title">
     <div class="section-head"><div><h2 id="direct-title">OAP Direct</h2><p>Certified first-party marketplace supply.</p></div><p>{{ catalogue.direct_count }} live</p></div>
     {% if catalogue.direct.offers %}
