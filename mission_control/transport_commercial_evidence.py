@@ -67,6 +67,56 @@ def _expenses(connection, tables):
         for row in rows
     ]
 
+_INCOME_QUERY = _EXPENSE_QUERY.replace("a.account_class='expense'", "a.account_class='income'").replace(
+    "l.side='debit' THEN l.amount", "l.side='credit' THEN l.amount"
+).replace("l.side='credit' THEN -l.amount", "l.side='debit' THEN -l.amount")
+
+
+def _income_ids():
+    raw = os.environ.get("OAP_TRANSPORT_DEDICATED_INCOME_ACCOUNTS", "").strip()
+    if not raw or len(raw) > 8000:
+        return ()
+    ids = tuple(dict.fromkeys(part.strip() for part in raw.split(",")))
+    return ids if len(ids) <= 50 and all(_EXPENSE_ID.fullmatch(item) for item in ids) else ()
+
+
+def _posted_income(connection, tables):
+    ids = _income_ids()
+    if not ids or not _EXPENSE_TABLES <= tables or set(ids).intersection(_expense_ids()):
+        return None
+    rows = connection.execute(_INCOME_QUERY, (list(ids),)).fetchall()
+    if (not rows or len(rows) >= 100
+            or sum(int(row[2]) for row in rows) != len(ids)
+            or any(row[5] for row in rows)):
+        return None
+    return [
+        {"currency": str(row[0]), "jurisdiction": str(row[1]),
+         "account_count": int(row[2]), "posted_line_count": int(row[3]),
+         "net_income_minor": str(int(row[4])) if row[4] is not None else "0"}
+        for row in rows
+    ]
+
+
+def _posted_result(income, expenses):
+    if income is None or expenses is None:
+        return None
+    costs = {(row["currency"], row["jurisdiction"]): row for row in expenses}
+    receipts = {(row["currency"], row["jurisdiction"]): row for row in income}
+    # No missing expense or revenue group is implicitly zero.
+    if set(costs) != set(receipts):
+        return None
+    return [
+        {"currency": key[0], "jurisdiction": key[1],
+         "net_posted_income_minor": receipts[key]["net_income_minor"],
+         "net_posted_expense_minor": costs[key]["net_expense_minor"],
+         "net_posted_result_minor": str(
+             int(receipts[key]["net_income_minor"]) - int(costs[key]["net_expense_minor"])
+         ),
+         "scope_complete": False, "settlement_verified": False}
+        for key in sorted(costs)
+    ]
+
+
 TABLES = {
     "rules": {"oap_ride_split_rules"},
     "rides": {"oap_ride_receipts", "oap_ride_split_snapshots"},
@@ -255,6 +305,8 @@ def snapshot():
         "actual_profit_minor": None,
         "cost_source_connected": False,
         "attributed_expenses": None,
+        "attributed_income": None,
+        "posted_accounting_result": None,
         "expense_scope_complete": False,
         "reconciliation_cases": None,
         "external_settlement_verified": False,
@@ -279,6 +331,10 @@ def snapshot():
                         result["groups"][key] = _group(key, rows)
             result["attributed_expenses"] = _expenses(connection, tables)
             result["cost_source_connected"] = result["attributed_expenses"] is not None
+            result["attributed_income"] = _posted_income(connection, tables)
+            result["posted_accounting_result"] = _posted_result(
+                result["attributed_income"], result["attributed_expenses"],
+            )
             if "oap_ride_reconciliation_cases" in tables:
                 row = connection.execute(_RECONCILIATION_QUERY).fetchone()
                 if row is not None:
@@ -292,6 +348,8 @@ def snapshot():
     except Exception:  # noqa: BLE001 - fail closed without leaking database details.
         result["groups"] = {key: None for key in TABLES}
         result["attributed_expenses"] = None
+        result["attributed_income"] = None
+        result["posted_accounting_result"] = None
         result["cost_source_connected"] = False
         result["reconciliation_cases"] = None
     return result
