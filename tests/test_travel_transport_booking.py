@@ -144,3 +144,68 @@ def test_ticket_gate_requires_reachable_complete_consistent_evidence(
     assert gate["missing"] == [
         requirement for requirement in requirements if requirement not in gate["verified"]
     ]
+
+
+def test_fare_comparison_groups_observed_prices_and_rejects_unknown(monkeypatch):
+    def fake_quote(payload):
+        key = payload["listing_id"]
+        if key == "missing":
+            raise ValueError("direct_supply_not_available")
+        return {
+            "category": "transport", "listing_id": key, "slot_id": key,
+            "title": key, "total_price_minor": {"bus": 200, "rail": 500}.get(key, 100),
+            "requested_quantity": 1, "currency": "EUR" if key == "ferry" else "GBP",
+            "price_basis": "per_person", "observed_at": "2026-11-29T10:00:00+00:00",
+            "observed_not_inferred": key != "unverified",
+        }
+
+    monkeypatch.setattr(travel_transport_booking.travel_marketplace, "quote_direct", fake_quote)
+    options = [
+        {"mode": "rail", "listing_id": "rail"},
+        {"mode": "bus", "listing_id": "bus"},
+        {"mode": "ferry", "listing_id": "ferry"},
+        {"mode": "bus", "listing_id": "missing"},
+        {"mode": "bus", "listing_id": "unverified"},
+        {"mode": "rail", "listing_id": "bus"},
+    ]
+    report = travel_transport_booking.compare_fares({"options": options})
+    assert report["observed_quotes"] == 3
+    assert report["all_options_observed"] is False
+    assert report["journey_equivalence_verified"] is False
+    assert report["provider_mode_verified"] is False
+    assert report["live_network_fares_verified"] is False
+    assert report["booking_created"] is False
+    assert report["payment_authorised"] is False
+    gbp, eur = report["comparisons"]
+    assert gbp["currency"] == "GBP"
+    assert [item["total_price_minor"] for item in gbp["quotes"]] == [200, 500]
+    assert gbp["lowest_observed_price_minor"] == 200
+    assert eur["lowest_observed_price_minor"] is None
+    assert [item["status"] for item in report["unavailable_options"]] == [
+        "unavailable_or_invalid", "unverified_quote", "duplicate_inventory_slot",
+    ]
+
+
+@pytest.mark.parametrize("options", [[], [{}], [{}] * 8, [{}, None], "bus"])
+def test_fare_comparison_rejects_invalid_option_sets(options):
+    with pytest.raises(ValueError):
+        travel_transport_booking.compare_fares({"options": options})
+
+
+def test_fare_comparison_route_is_read_only_and_no_store(monkeypatch):
+    calls = []
+
+    def compare(payload):
+        calls.append(payload)
+        return {"booking_created": False, "payment_authorised": False}
+
+    monkeypatch.setattr(travel_transport_booking, "compare_fares", compare)
+    client = _app().test_client()
+    payload = {"options": [{"mode": "bus"}, {"mode": "rail"}]}
+    response = client.post("/transport/travel/compare-fares", json=payload)
+    assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store, private"
+    assert response.get_json()["booking_created"] is False
+    assert calls == [payload]
+    assert client.post("/transport/travel/compare-fares", data="x" * 8193).status_code == 400
+    assert len(calls) == 1
