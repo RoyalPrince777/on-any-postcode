@@ -27,6 +27,7 @@ from . import (
     infrastructure,
     intelligence_alliances,
     judgement,
+    koradaso_web_index,
     matrix_simulation,
     ollama_chat,
     organism,
@@ -342,6 +343,7 @@ def _smi_route_inventory():
         "duplicates": duplicates,
         "routes": routes,
         "commander_runtime": "unknown",
+        "internet_index": koradaso_web_index.index_evidence(),
         "publication_authorised": False,
     }
 
