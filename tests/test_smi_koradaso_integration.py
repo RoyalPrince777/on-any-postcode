@@ -187,6 +187,8 @@ def test_boundary_denial_observation_counts_real_requests_without_identity(clien
     monkeypatch.setenv("OAP_SURFACE_ROLE", "local-private")
     monkeypatch.setenv("OAP_PUBLIC_ISOLATION", "false")
     with client.application.app_context():
+        counts = client.application.extensions["oap_surface_denials"]["counts"]
+        monkeypatch.setitem(counts, "local_peer_or_identity", 0)
         before = surface_security.isolation_status()["observed_denials"]["counts"]
     for _ in range(3):
         response = client.get(
