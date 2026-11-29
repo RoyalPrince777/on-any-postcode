@@ -1039,6 +1039,75 @@ refreshOps();
               video.className="smi-studio-video";
               video.src=endpoint(cfg.studioVideoContentUrl,current.id);
               card.insertBefore(video,controls);
+              const benchmark=document.createElement("button");
+              benchmark.type="button";
+              benchmark.className="action-btn";
+              benchmark.textContent="Measure playback FPS";
+              const observation=document.createElement("span");
+              observation.className="tool-meta";
+              controls.append(benchmark,observation);
+              benchmark.onclick=()=>{
+                if(video.paused||video.ended||document.hidden){
+                  observation.textContent="Play the video in the visible tab first.";
+                  return;
+                }
+                if(typeof video.getVideoPlaybackQuality!=="function"){
+                  observation.textContent="Playback measurement unavailable on this browser.";
+                  return;
+                }
+                const start=performance.now();
+                const before=video.getVideoPlaybackQuality();
+                const initialMediaTime=video.currentTime;
+                let callbackCount=0;
+                let frameRequest=0;
+                let watchdog=0;
+                let finished=false;
+                benchmark.disabled=true;
+                observation.textContent="Measuring actual playback for 3 seconds…";
+                const finish=(valid)=>{
+                  if(finished)return;
+                  finished=true;
+                  cancelAnimationFrame(frameRequest);
+                  clearTimeout(watchdog);
+                  document.removeEventListener("visibilitychange",visibility);
+                  video.removeEventListener("pause",interrupted);
+                  video.removeEventListener("seeking",interrupted);
+                  video.removeEventListener("ended",interrupted);
+                  video.removeEventListener("waiting",interrupted);
+                  benchmark.disabled=false;
+                  if(!valid||document.hidden||video.paused||video.ended||
+                      video.currentTime<=initialMediaTime){
+                    observation.textContent="Playback sample interrupted · no FPS result.";
+                    return;
+                  }
+                  const elapsed=(performance.now()-start)/1000;
+                  const after=video.getVideoPlaybackQuality();
+                  const total=after.totalVideoFrames-before.totalVideoFrames;
+                  const dropped=after.droppedVideoFrames-before.droppedVideoFrames;
+                  if(!Number.isFinite(total)||!Number.isFinite(dropped)||
+                      total<=0||dropped<0||dropped>total||elapsed<3){
+                    observation.textContent="Insufficient playback evidence.";
+                    return;
+                  }
+                  observation.textContent="Observed playback: "+((total-dropped)/elapsed).toFixed(1)+
+                    " FPS · dropped "+dropped+"/"+total+
+                    " · browser callback cadence "+(callbackCount/elapsed).toFixed(1)+
+                    " Hz · not a display or render-engine certificate.";
+                };
+                const interrupted=()=>finish(false);
+                const visibility=()=>{if(document.hidden)interrupted();};
+                const tick=()=>{
+                  if(finished)return;
+                  callbackCount++;
+                  if(performance.now()-start>=3000)finish(true);
+                  else frameRequest=requestAnimationFrame(tick);
+                };
+                document.addEventListener("visibilitychange",visibility);
+                for(const event of ["pause","seeking","ended","waiting"])
+                  video.addEventListener(event,interrupted);
+                watchdog=setTimeout(interrupted,5000);
+                frameRequest=requestAnimationFrame(tick);
+              };
             }
             check.textContent="Decoded · review pending";
             check.disabled=true;
