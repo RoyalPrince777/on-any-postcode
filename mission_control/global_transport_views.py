@@ -552,6 +552,31 @@ def founder_transport_reporting(readiness: dict[str, object]) -> dict[str, objec
     }
 
 
+def commander_live_status(readiness, transit_dataset):
+    """Current server observations; not independent operational certification."""
+    from datetime import UTC, datetime
+
+    reachable = readiness.get("evidence_store_reachable") is True
+    areas = readiness.get("areas") or {}
+    authorised = sum(
+        area.get("live_execution_authorised") is True for area in areas.values()
+    ) if reachable else None
+    return {
+        "observed_at": datetime.now(UTC).isoformat(),
+        "evidence_store_reachable": reachable,
+        "reference_gates_authorised": authorised,
+        "reference_gate_total": len(areas),
+        "dataset_files_present": transit_dataset.get("present_files"),
+        "dataset_files_required": transit_dataset.get("required_files"),
+        "native_smi_execution_verified": False,
+        "operational_percent": None,
+        "quality_score": None,
+        "agent_votes_verified": False,
+        "status": "🟣 Operational proof incomplete" if reachable else "⚪ Evidence unavailable",
+        "founder_final": True,
+    }
+
+
 _FOUNDER_TRANSPORT_PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -629,9 +654,15 @@ a:hover,a:focus-visible{border-color:var(--gold)}a:focus-visible{outline:3px sol
 <div class="gate"><span>04 · Live departures and fares</span><small>⚪ Unverified</small></div>
 <a class="control" href="/map-intelligence/transit/status"><strong>Dataset evidence</strong><span>Read-only package status</span></a>
 </section></details>
-<details class="evidence"><summary>Commander · Mission to 100</summary>
+<details class="evidence" open><summary>Commander · Mission to 100</summary>
 <section aria-label="Commander milestone evidence">
-<p>{{ reporting.commander_status }} · Operational readiness: Unknown</p>
+<p data-commander-live role="status" aria-live="polite">{{ commander.status }}</p>
+<div class="gate"><span>Last server observation (UTC)</span><small data-commander-time>{{ commander.observed_at }}</small></div>
+<div class="gate"><span>Execution evidence references</span><small data-commander-gates>{% if commander.reference_gates_authorised is none %}Unknown{% else %}{{ commander.reference_gates_authorised }}/{{ commander.reference_gate_total }}{% endif %} · not operational certification</small></div>
+<div class="gate"><span>Regional dataset files</span><small data-commander-files>{{ commander.dataset_files_present }}/{{ commander.dataset_files_required }}</small></div>
+<div class="gate"><span>Native SMI execution</span><small>⚪ Independent proof unavailable</small></div>
+<div class="gate"><span>Actual operational completion</span><small>⚪ Unknown · target 100%</small></div>
+<p class="lead">Current observation only. Other panels reflect the last page load. No agent votes or Green without independent proof.</p>
 {% for milestone in reporting.milestones %}<div class="gate"><span>{{ "%02d"|format(loop.index) }} · {{ milestone }}</span><small>⚪ Independent completion unverified</small></div>{% endfor %}
 </section></details>
 <details class="evidence"><summary>Seven quality criteria · —/35</summary>
@@ -649,6 +680,55 @@ a:hover,a:focus-visible{border-color:var(--gold)}a:focus-visible{outline:3px sol
 <script>
 (() => {
   "use strict";
+  const commander = document.querySelector("[data-commander-live]");
+  const commanderTime = document.querySelector("[data-commander-time]");
+  const commanderGates = document.querySelector("[data-commander-gates]");
+  const commanderFiles = document.querySelector("[data-commander-files]");
+  let commanderBusy = false;
+  function commanderUnknown() {
+    commander.textContent = "⚪ Live evidence unavailable or stale";
+    commanderTime.textContent = "No current observation";
+    commanderGates.textContent = "Unknown";
+    commanderFiles.textContent = "Unknown";
+  }
+  async function refreshCommander() {
+    if (!commander || commanderBusy || document.hidden) return;
+    commanderBusy = true;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    try {
+      const response = await fetch("/my-world/transport-control?format=commander", {
+        credentials: "same-origin", cache: "no-store", signal: controller.signal,
+        headers: {"Accept": "application/json"}
+      });
+      if (!response.ok || response.redirected) throw new Error("unavailable");
+      const data = await response.json();
+      const age = Date.now() - Date.parse(data.observed_at);
+      if (!Number.isFinite(age) || age > 90000 || age < -30000) throw new Error("stale");
+      commander.textContent = data.status;
+      commanderTime.textContent = data.observed_at;
+      commanderGates.textContent = (data.reference_gates_authorised === null ?
+        "Unknown" : data.reference_gates_authorised + "/" + data.reference_gate_total)
+        + " · not operational certification";
+      commanderFiles.textContent = data.dataset_files_present + "/" + data.dataset_files_required;
+    } catch (_) {
+      commanderUnknown();
+    } finally {
+      clearTimeout(timeout);
+      commanderBusy = false;
+    }
+  }
+  if (commander) {
+    refreshCommander();
+    setInterval(refreshCommander, 60000);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) {
+        commanderUnknown();
+        refreshCommander();
+      }
+    });
+    window.addEventListener("offline", commanderUnknown);
+  }
   const label = document.querySelector("[data-mission-status]");
   if (!label) return;
   // One founder-authenticated, read-only request. No polling, POST, approvals or auto-execution.
@@ -686,11 +766,16 @@ def founder_transport_control_room():
     from . import local_transit_data
 
     readiness = execution_readiness()
+    dataset = local_transit_data.status()
+    commander = commander_live_status(readiness, dataset)
+    if request.args.get("format") == "commander":
+        return _no_store(make_response(jsonify(commander)))
     return _no_store(make_response(render_template_string(
         _FOUNDER_TRANSPORT_PAGE,
         controls=_FOUNDER_TRANSPORT_CONTROLS,
         reporting=founder_transport_reporting(readiness),
-        transit_dataset=local_transit_data.status(),
+        transit_dataset=dataset,
+        commander=commander,
         areas=readiness.get("areas") or {},
         evidence_reachable=readiness.get("evidence_store_reachable") is True,
         recorded=readiness.get("live_execution_authorised") is True,
