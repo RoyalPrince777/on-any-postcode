@@ -132,6 +132,8 @@ class _PublicText(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.title: list[str] = []
         self.description = ""
+        self.noindex = False
+        self.links: list[str] = []
         self._body: list[str] = []
         self._main: list[str] = []
         self._paragraphs: list[str] = []
@@ -147,6 +149,15 @@ class _PublicText(HTMLParser):
                 self._ignored.append(tag)
             return
         attributes = dict(attrs)
+        if tag == "meta":
+            name = (attributes.get("name") or "").casefold()
+            directives = re.split(r"[\s,;]+", (attributes.get("content") or "").casefold())
+            if name in {"robots", "koradasobot", "koradaso-publicbot"} and (
+                "noindex" in directives or "none" in directives
+            ):
+                self.noindex = True
+        if tag == "a" and attributes.get("href"):
+            self.links.append(attributes["href"])
         role = (attributes.get("role") or "").casefold()
         if tag not in self._VOID and (
             tag in self._IGNORED
@@ -233,6 +244,8 @@ def crawl_seed(url: str, db_path) -> dict[str, str]:
         raise CrawlerRejected("not_public_html")
     parser = _PublicText()
     parser.feed(content.decode("utf-8", errors="replace"))
+    if parser.noindex:
+        raise CrawlerRejected("page_noindex")
     title = re.sub(r"\s+", " ", "".join(parser.title)).strip()[:200]
     description = parser.page_description()
     if not title:
