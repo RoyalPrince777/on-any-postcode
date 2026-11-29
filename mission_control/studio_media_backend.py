@@ -15,7 +15,10 @@ import re
 import shutil
 import subprocess
 import tempfile
+import threading
+import time
 import uuid
+from collections import OrderedDict
 from pathlib import Path
 from typing import Any
 from urllib import request as urlrequest
@@ -327,6 +330,34 @@ def _verify_video_bytes(body: bytes) -> None:
         raise RuntimeError("studio_video_decode_failed") from exc
 
 
+# Only short-lived integrity evidence is retained, never media bytes or job IDs.
+_VIDEO_PROOF_TTL_SECONDS = 300
+_VIDEO_PROOF_MAX_ENTRIES = 32
+_video_proof_lock = threading.Lock()
+_video_proofs: OrderedDict[str, float] = OrderedDict()
+
+
+def _verify_video_content_once(body: bytes) -> None:
+    """Reuse a recent successful decode only for byte-identical media."""
+    if not body or len(body) > MAX_VIDEO_BYTES or not _mp4_container_valid(body):
+        raise RuntimeError("studio_video_content_invalid")
+    digest = hashlib.sha256(body).hexdigest()
+    with _video_proof_lock:
+        now = time.monotonic()
+        expires = _video_proofs.get(digest, 0)
+        if expires > now:
+            _video_proofs.move_to_end(digest)
+            return
+        _video_proofs.pop(digest, None)
+    # No lock during expensive decoding; failed decodes never enter the cache.
+    _verify_video_bytes(body)
+    with _video_proof_lock:
+        _video_proofs[digest] = time.monotonic() + _VIDEO_PROOF_TTL_SECONDS
+        _video_proofs.move_to_end(digest)
+        while len(_video_proofs) > _VIDEO_PROOF_MAX_ENTRIES:
+            _video_proofs.popitem(last=False)
+
+
 def video_content(video_id: str) -> tuple[bytes, str]:
     """Fetch one completed provider video through the governed first-party boundary."""
 
@@ -350,7 +381,7 @@ def video_content(video_id: str) -> tuple[bytes, str]:
         raise RuntimeError("studio_generation_provider_unavailable") from exc
     if not body or len(body) > MAX_VIDEO_BYTES or not _mp4_container_valid(body):
         raise RuntimeError("studio_video_content_invalid")
-    _verify_video_bytes(body)
+    _verify_video_content_once(body)
     return body, "video/mp4"
 
 
