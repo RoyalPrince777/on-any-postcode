@@ -853,3 +853,44 @@ def test_self_owned_backend_bridge_checks_real_osrm_quote(monkeypatch):
     assert quoted.get_json()["live_dispatch_confirmed"] is False
     assert ("/v1/rides/quote", body) in calls
     assert not any(path == "/v1/rides" for path, _ in calls)
+
+
+def test_founder_transport_777_reporting_preserves_inventory_and_unknown():
+    report = global_transport_views.founder_transport_reporting({
+        "evidence_store_reachable": False,
+        "areas": {"ride_dispatch": {
+            "requires": ["proof"], "verified": ["proof"],
+            "live_execution_authorised": True,
+        }},
+    })
+    caps = report["capabilities"]
+    assert len(caps) == 21
+    assert {item["key"] for item in caps} == set(global_transport_views.CAPABILITIES)
+    assert [item["number"] for item in caps] == list(range(1, 22))
+    assert all(item["stars"] == 1 and item["star_max"] == 7 for item in caps)
+    assert all(item["level_percent"] == 14.3 for item in caps)
+    assert len(report["star_levels"]) == 7
+    assert len(report["quality_criteria"]) == 7
+    assert len(report["milestones"]) == 12
+    assert report["operational_percent"] is None
+    assert report["quality_score"] is None
+    assert report["gates"][0]["recorded"] is None
+    assert report["gates"][0]["reference_percent"] is None
+    assert "Unknown" in report["gates"][0]["status"]
+
+
+def test_founder_transport_777_reference_coverage_is_not_certification():
+    report = global_transport_views.founder_transport_reporting({
+        "evidence_store_reachable": True,
+        "areas": {"ride_dispatch": {
+            "requires": ["a", "b"], "verified": ["a", "a", "unrelated"],
+            "live_execution_authorised": False,
+        }},
+    })
+    gate = report["gates"][0]
+    assert gate["recorded"] == 1
+    assert gate["required"] == 2
+    assert gate["reference_percent"] == 50.0
+    assert "Not authorised" in gate["status"]
+    assert report["operational_percent"] is None
+    assert "unverified" in report["commander_status"]
