@@ -212,7 +212,7 @@ def test_missing_optional_index_does_not_claim_media_reuse():
 
 def test_founder_library_lists_metadata_as_not_reusable(monkeypatch):
     from contextlib import nullcontext
-    from datetime import datetime, timezone
+    from datetime import UTC, datetime
 
     class LibraryStore:
         def execute(self, sql, params=()):
@@ -223,7 +223,7 @@ def test_founder_library_lists_metadata_as_not_reusable(monkeypatch):
                             ASSET, "44444444-4444-4444-8444-444444444444",
                             "55555555-5555-4555-8555-555555555555",
                             "chat_image", "image", "approved.png", "image/png",
-                            "a" * 64, 0, datetime(2026, 9, 21, tzinfo=timezone.utc),
+                            "a" * 64, 0, datetime(2026, 9, 21, tzinfo=UTC),
                         )]
                 return Rows()
             raise AssertionError(f"Unexpected SQL: {sql}")
