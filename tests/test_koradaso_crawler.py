@@ -209,3 +209,26 @@ def test_fleet_and_seed_share_canonical_parser():
     assert "Useful content" in parser.page_description()
     assert "Noise" not in parser.page_description()
     assert parser.links == ["/next"]
+
+
+def test_index_evidence_readback_never_creates_missing_database(tmp_path, monkeypatch):
+    from mission_control import koradaso_web_index
+
+    monkeypatch.delenv("OAP_KORADASO_WEB_INDEX", raising=False)
+    assert koradaso_web_index.index_evidence()["state"] == "unconfigured"
+    path = tmp_path / "public index #1.sqlite"
+    monkeypatch.setenv("OAP_KORADASO_WEB_INDEX", str(path))
+    missing = koradaso_web_index.index_evidence()
+    assert missing["state"] == "unavailable"
+    assert missing["pages"] is None
+    assert not path.exists()
+    koradaso_web_index.init_index(path)
+    assert koradaso_web_index.index_evidence()["pages"] == 0
+    koradaso_web_index.ingest_public_page(
+        path, url="https://example.org/article", title="Public article"
+    )
+    evidence = koradaso_web_index.index_evidence()
+    assert evidence["state"] == "read_back"
+    assert evidence["pages"] == 1
+    assert evidence["latest_indexed_at"]
+    assert str(path) not in str(evidence)
