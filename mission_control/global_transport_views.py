@@ -856,19 +856,28 @@ def founder_verify_transport_settlement():
 
     from . import oap_ride_reconciliation
 
-    if request.args.get("format") != "verify-settlement":
+    operation = request.args.get("format")
+    if operation not in {"verify-settlement", "readback-settlement"}:
         return _no_store(make_response(jsonify(error="unsupported_operation"), 400))
     if not web_security.csrf_valid(request):
         return _no_store(make_response(jsonify(error="csrf_failed"), 403))
     if not web_security.PUBLIC_WRITE_LIMITER.allow(web_security.authenticated_identity()):
         return _no_store(make_response(jsonify(error="rate_limited"), 429))
-    if request.content_length is None or not 0 < request.content_length <= 16384:
+    if operation == "verify-settlement" and (request.content_length is None or not 0 < request.content_length <= 16384):
         return _no_store(make_response(jsonify(error="invalid_settlement_body_size"), 400))
     booking = request.args.get("booking_id", "")
     journal_id = request.args.get("journal_id", "")
     if not booking or not journal_id or len(booking) > 120 or len(journal_id) > 120:
         return _no_store(make_response(jsonify(error="settlement_binding_required"), 400))
     try:
+        if operation == "readback-settlement":
+            if request.content_length not in {None, 0}:
+                return _no_store(make_response(jsonify(error="readback_body_not_allowed"), 400))
+            result = oap_ride_reconciliation.readback_ride_settlement(
+                actor_id=web_security.authenticated_identity(),
+                booking_id=booking, journal=SimpleNamespace(journal_id=journal_id),
+            )
+            return _no_store(make_response(jsonify(result)))
         result = oap_ride_reconciliation.authenticate_settlement_callback(
             booking_id=booking, journal=SimpleNamespace(journal_id=journal_id),
             body=request.stream.read(16385),
