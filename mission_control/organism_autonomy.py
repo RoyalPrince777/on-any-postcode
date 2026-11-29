@@ -23,7 +23,7 @@ from .organism import (
     SAFE_AUTONOMY_ACTIONS,
     validate_architecture,
 )
-from .organism_runtime import runtime_status
+from .organism_runtime import latest_health_receipt, runtime_status
 
 AUTONOMY_MODE = "BOUNDED_AUTONOMOUS"
 
@@ -63,6 +63,11 @@ def observe() -> dict[str, Any]:
     """Read the organism's current architecture and operational readiness."""
     architecture = validate_architecture()
     runtime = _safe_snapshot(runtime_status, error_code="runtime_status_unavailable")
+    receipt = (
+        _safe_snapshot(latest_health_receipt, error_code="health_receipt_unavailable")
+        if runtime.get("schema_ready") and runtime.get("worker_fresh")
+        else {}
+    )
     products = _safe_snapshot(
         product_cores.product_core_schema_status,
         error_code="product_core_status_unavailable",
@@ -105,7 +110,7 @@ def observe() -> dict[str, Any]:
         "human_authority": ("current_founder_decision_receipt", None),
         "living_kernel": ("runtime_schema", runtime.get("schema_ready")),
         "body_systems": ("product_schema", products.get("schema_ready")),
-        "memory": ("durable_receipt_readback", None),
+        "memory": ("durable_receipt_readback", receipt.get("observed")),
     }
     system_observations = {
         system["id"]: list(observations.get(system["id"], ("unmapped", None)))
