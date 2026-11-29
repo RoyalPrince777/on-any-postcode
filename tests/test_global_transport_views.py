@@ -894,3 +894,43 @@ def test_founder_transport_777_reference_coverage_is_not_certification():
     assert "Not authorised" in gate["status"]
     assert report["operational_percent"] is None
     assert "unverified" in report["commander_status"]
+
+
+def test_transport_quote_rejects_malformed_json_without_backend_call(monkeypatch):
+    from mission_control import oap_ride_backend_bridge as bridge
+    from mission_control import web_security
+
+    def unexpected_read(*args, **kwargs):
+        raise AssertionError("Invalid request reached backend")
+
+    monkeypatch.setattr(bridge, "_read", unexpected_read)
+    client = _app().test_client()
+    token = "test-invalid-quote-token" * 4
+    with client.session_transaction() as session:
+        session[web_security.CSRF_SESSION_KEY] = token
+    headers = {"X-OAP-CSRF": token}
+    body = {"vehicle_class": "car", "pickup_lat": 51.4,
+            "pickup_lon": -0.17, "drop_lat": 51.41, "drop_lon": -0.16}
+    for value in ([], {}, True, None):
+        response = client.post("/transport/ride/backend/quote",
+                               json={**body, "vehicle_class": value}, headers=headers)
+        assert response.status_code == 400
+    response = client.post("/transport/ride/backend/quote",
+                           json={**body, "pickup_lat": 10 ** 400}, headers=headers)
+    assert response.status_code == 400
+
+
+def test_transport_places_ignores_oversized_coordinates(monkeypatch):
+    from mission_control import oap_ride_backend_bridge as bridge
+
+    monkeypatch.setattr(bridge, "_read", lambda path: {
+        "geocoder": "local_seed_only", "results": [
+            {"label": "Invalid", "lat": 10 ** 400, "lon": 0},
+            {"label": "Mitcham", "lat": 51.4, "lon": -0.17},
+        ],
+    })
+    response = _app().test_client().get("/transport/ride/backend/places?q=Mitcham")
+    assert response.status_code == 200
+    assert response.get_json()["results"] == [
+        {"label": "Invalid"}, {"label": "Mitcham", "lat": 51.4, "lon": -0.17},
+    ]
