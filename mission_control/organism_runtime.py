@@ -193,7 +193,7 @@ def latest_health_receipt() -> dict[str, object]:
     """
     result: dict[str, object] = {
         "observed": None, "receipt_id": None, "created_at": None,
-        "revision": None, "independently_verified": False,
+        "current_worker_revision": None, "independently_verified": False,
         "system_observations": {},
     }
     try:
@@ -239,7 +239,7 @@ def latest_health_receipt() -> dict[str, object]:
         }
         return {
             **result, "observed": True, "receipt_id": str(row[0]),
-            "created_at": row[1].isoformat(), "revision": str(row[2]),
+            "created_at": row[1].isoformat(), "current_worker_revision": str(row[2]),
             "system_observations": safe,
         }
     except Exception:  # noqa: BLE001 - unavailable evidence stays unknown.
