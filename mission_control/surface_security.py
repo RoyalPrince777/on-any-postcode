@@ -72,7 +72,9 @@ def isolation_status() -> dict[str, object]:
     """Report configuration only, never claim packet-level enforcement."""
     requested = isolated_public_requested()
     return {
-        "policy": "exact_public_read_allowlist" if requested else "local_or_legacy",
+        "policy": ("conflicting_roles_locked" if requested and local_private_requested()
+                   else "local_private_peer_boundary" if local_private_requested()
+                   else "exact_public_read_allowlist" if requested else "local_or_legacy"),
         "role_public": public_surface_enforced(),
         "gateway_bypass_enabled": not requested and not local_private_requested(),
         "local_peer_policy_configured": local_private_requested(),
