@@ -10,11 +10,17 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import os
 import re
+import stat
+import tempfile
+from pathlib import Path
 from typing import Any
 from uuid import UUID
 
-from . import postgres_db
+from cryptography.fernet import Fernet, InvalidToken
+
+from . import postgres_db, studio_media_backend
 
 ASSET_MIGRATION_VERSION = "0010_smi_founder_asset_index"
 ASSET_REVISION = "2026-09-18-v1"
@@ -413,3 +419,129 @@ def prepare_studio_handoff(
         "publishing_granted": False,
         "distribution_granted": False,
     }
+
+# The original metadata schema and migration checksum remain unchanged.
+# Vault storage is opt-in and uses a dedicated, operator-configured private root.
+VAULT_MAX_BYTES = 20 * 1024 * 1024
+VAULT_ACCESS_SECONDS = 30 * 24 * 60 * 60
+_VAULT_MIMES = frozenset({"image/png", "image/jpeg", "image/webp"})
+
+
+def _vault_configuration() -> tuple[Path, Fernet]:
+    root_value = os.environ.get("OAP_FOUNDER_MEDIA_VAULT_ROOT", "").strip()
+    key = os.environ.get("OAP_FOUNDER_MEDIA_VAULT_KEY", "").strip()
+    if not root_value or not key:
+        raise RuntimeError("founder_vault_unconfigured")
+    root = Path(root_value)
+    try:
+        if (not root.is_absolute() or root.resolve(strict=True) != root
+                or not root.is_dir() or root.stat().st_mode & 0o077
+                or root.stat().st_uid != os.getuid()):
+            raise RuntimeError("founder_vault_root_unsafe")
+        return root, Fernet(key.encode("ascii"))
+    except (OSError, ValueError, UnicodeError) as exc:
+        raise RuntimeError("founder_vault_configuration_invalid") from exc
+
+
+def _vault_record(connection: object, identity_id: object, asset_id: object) -> tuple[str, str, str, str]:
+    owner = _uuid(identity_id, "identity_id")
+    asset = _uuid(asset_id, "asset_id")
+    if not _table_available(connection):
+        raise RuntimeError("founder_asset_schema_pending")
+    row = connection.execute(
+        """SELECT source,asset_kind,mime_type,content_sha256
+           FROM smi_founder_assets WHERE identity_id=%s AND asset_id=%s""",
+        (owner, asset),
+    ).fetchone()
+    if row is None:
+        raise ValueError("founder_vault_asset_not_found")
+    source, kind, mime, digest = map(str, row)
+    if (source != "studio_generation" or kind != "studio_image"
+            or mime not in _VAULT_MIMES or not re.fullmatch(r"[a-f0-9]{64}", digest)):
+        raise ValueError("founder_vault_asset_unsupported")
+    return owner, asset, mime, digest
+
+
+def _vault_read(root: Path, cipher: Fernet, owner: str, asset: str, digest: str) -> bytes:
+    target = root / (owner + "_" + asset + ".vault")
+    try:
+        fd = os.open(target, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, "rb") as handle:
+            info = os.fstat(handle.fileno())
+            limit = 2 * VAULT_MAX_BYTES + 1024
+            if (not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077
+                    or info.st_uid != os.getuid() or not 0 < info.st_size <= limit):
+                raise RuntimeError("founder_vault_file_unsafe")
+            token = handle.read(limit + 1)
+            if len(token) > limit:
+                raise RuntimeError("founder_vault_file_unsafe")
+        plaintext = cipher.decrypt(token, ttl=VAULT_ACCESS_SECONDS)
+        binding = (owner + ":" + asset + ":").encode("ascii")
+        if not plaintext.startswith(binding):
+            raise RuntimeError("founder_vault_binding_invalid")
+        raw = plaintext[len(binding):]
+        if not 0 < len(raw) <= VAULT_MAX_BYTES or hashlib.sha256(raw).hexdigest() != digest:
+            raise RuntimeError("founder_vault_integrity_failed")
+        return raw
+    except FileNotFoundError as exc:
+        raise ValueError("founder_vault_original_not_found") from exc
+    except InvalidToken as exc:
+        raise ValueError("founder_vault_expired_or_unavailable") from exc
+    except OSError as exc:
+        raise RuntimeError("founder_vault_read_failed") from exc
+
+
+def save_private_original(connection: object, *, identity_id: object, asset_id: object,
+                          raw: bytes, consent: bool) -> dict[str, Any]:
+    """Retain only an exact, explicitly selected Studio image; never auto-save."""
+    if consent is not True:
+        raise ValueError("founder_vault_consent_required")
+    owner, asset, mime, digest = _vault_record(connection, identity_id, asset_id)
+    if not 0 < len(raw) <= VAULT_MAX_BYTES or hashlib.sha256(raw).hexdigest() != digest:
+        raise ValueError("founder_vault_original_mismatch")
+    studio_media_backend._verified_image_metadata(base64.b64encode(raw).decode("ascii"), mime)
+    root, cipher = _vault_configuration()
+    target = root / (owner + "_" + asset + ".vault")
+    token = cipher.encrypt((owner + ":" + asset + ":").encode("ascii") + raw)
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=root, prefix=".vault-", delete=False) as handle:
+            temporary = Path(handle.name)
+            handle.write(token)
+            handle.flush()
+            os.fsync(handle.fileno())
+        # Never overwrite an existing retained original or extend consent silently.
+        try:
+            os.link(temporary, target)
+        except FileExistsError as exc:
+            raise ValueError("founder_vault_original_already_saved") from exc
+        if _vault_read(root, cipher, owner, asset, digest) != raw:
+            raise RuntimeError("founder_vault_readback_failed")
+    except OSError as exc:
+        raise RuntimeError("founder_vault_save_failed") from exc
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+    return {"asset_id": asset, "saved": True, "sha256": digest,
+            "access_seconds": VAULT_ACCESS_SECONDS, "encrypted_at_rest": True,
+            "readback_verified": True, "published": False}
+
+
+def read_private_original(connection: object, *, identity_id: object,
+                          asset_id: object) -> tuple[bytes, str]:
+    owner, asset, mime, digest = _vault_record(connection, identity_id, asset_id)
+    root, cipher = _vault_configuration()
+    return _vault_read(root, cipher, owner, asset, digest), mime
+
+
+def delete_private_original(connection: object, *, identity_id: object,
+                            asset_id: object) -> dict[str, Any]:
+    owner, asset, _, _ = _vault_record(connection, identity_id, asset_id)
+    root, _ = _vault_configuration()
+    target = root / (owner + "_" + asset + ".vault")
+    try:
+        target.unlink(missing_ok=True)
+    except OSError as exc:
+        raise RuntimeError("founder_vault_delete_failed") from exc
+    return {"asset_id": asset, "vault_copy_removed": True, "metadata_retained": True}
+
