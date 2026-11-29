@@ -995,3 +995,44 @@ def test_transport_status_uses_one_execution_evidence_snapshot(monkeypatch):
         key: area["live_execution_authorised"]
         for key, area in state["execution_readiness"]["areas"].items()
     }
+
+
+def test_commander_live_status_is_founder_only_and_no_store(anonymous_client, client, monkeypatch):
+    from datetime import UTC, datetime
+
+    from mission_control import local_transit_data, web_security
+
+    url = "/my-world/transport-control?format=commander"
+    assert anonymous_client.get(url, follow_redirects=False).status_code in {302, 303}
+    monkeypatch.setattr(web_security, "private_authority_allowed", lambda user: False)
+    assert client.get(url).status_code == 403
+    monkeypatch.setattr(web_security, "private_authority_allowed", lambda user: True)
+    monkeypatch.setattr(global_transport_views, "execution_readiness", lambda: {
+        "evidence_store_reachable": True,
+        "areas": {"ride_dispatch": {"live_execution_authorised": True}},
+    })
+    monkeypatch.setattr(local_transit_data, "status", lambda: {
+        "present_files": 3, "required_files": 4,
+    })
+    response = client.get(url)
+    assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store, private"
+    state = response.get_json()
+    assert state["reference_gates_authorised"] == 1
+    assert state["reference_gate_total"] == 1
+    assert state["dataset_files_present"] == 3
+    assert state["operational_percent"] is None
+    assert state["native_smi_execution_verified"] is False
+    assert state["agent_votes_verified"] is False
+    assert abs((datetime.now(UTC) - datetime.fromisoformat(state["observed_at"])).total_seconds()) < 30
+
+
+def test_commander_live_status_does_not_reuse_unavailable_gate_counts():
+    state = global_transport_views.commander_live_status({
+        "evidence_store_reachable": False,
+        "areas": {"ride_dispatch": {"live_execution_authorised": True}},
+    }, {"present_files": 0, "required_files": 4})
+    assert state["reference_gates_authorised"] is None
+    assert state["operational_percent"] is None
+    assert "Evidence unavailable" in state["status"]
+    assert state["quality_score"] is None
