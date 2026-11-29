@@ -113,3 +113,49 @@ def test_free_mode_does_not_provision_a_paid_background_worker():
     assert "plan: free" in content
     assert "runtime: image" in content
     assert 'value: "smi_gateway:app"' in content
+
+
+def test_latest_health_receipt_is_read_only_and_not_independent(monkeypatch):
+    from contextlib import contextmanager
+    from datetime import UTC, datetime
+
+    class Connection:
+        row = None
+
+        def execute(self, query):
+            assert "RUNTIME_HEALTH_PROBE" in query
+            assert "w.heartbeat_at BETWEEN" in query
+            assert "r.created_at BETWEEN" in query
+            assert "j.state='SUCCEEDED'" in query
+            return self
+
+        def fetchone(self):
+            return self.row
+
+    conn = Connection()
+
+    @contextmanager
+    def connect(*, readonly):
+        assert readonly is True
+        yield conn
+
+    monkeypatch.setattr(organism_runtime.postgres_db, "configured", lambda: True)
+    monkeypatch.setattr(organism_runtime.postgres_db, "connect", connect)
+    assert organism_runtime.latest_health_receipt()["observed"] is False
+    conn.row = (
+        "receipt-1", datetime.now(UTC), "worker-revision",
+        {"consequential_action": False, "organism_autonomy": {
+            "consequential_action": False,
+            "observation": {"system_observations": {
+                "memory": ["durable_receipt_readback", None],
+                "guardian": ["independent_enforcement_receipt", None],
+            }},
+        }},
+    )
+    result = organism_runtime.latest_health_receipt()
+    assert result["observed"] is True
+    assert result["independently_verified"] is False
+    assert result["current_worker_revision"] == "worker-revision"
+    assert result["system_observations"]["guardian"][1] is None
+    conn.row[3]["consequential_action"] = True
+    assert organism_runtime.latest_health_receipt()["observed"] is None
