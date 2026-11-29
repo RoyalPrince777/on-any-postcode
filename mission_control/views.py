@@ -8,6 +8,7 @@ import json
 from flask import (
     Blueprint,
     Response,
+    current_app,
     jsonify,
     make_response,
     redirect,
@@ -292,6 +293,59 @@ def agent_intelligence():
     return _no_store(response)
 
 
+def _smi_route_inventory():
+    """Inspect registrations only; never dispatch handlers or grant publication."""
+    grouped = {}
+    for rule in current_app.url_map.iter_rules():
+        for method in sorted((rule.methods or set()) - {"HEAD", "OPTIONS"}):
+            key = (rule.rule, rule.host or "", rule.subdomain or "", bool(rule.websocket), method)
+            grouped.setdefault(key, []).append(rule.endpoint)
+    duplicates = [
+        {"path": key[0], "host": key[1], "subdomain": key[2],
+         "websocket": key[3], "method": key[4], "endpoints": sorted(endpoints)}
+        for key, endpoints in sorted(grouped.items()) if len(endpoints) > 1
+    ]
+    doors = (
+        ("KORADASO", "/koradaso", "GET"),
+        ("OAP World", "/world", "GET"),
+        ("My World", "/my-world", "GET"),
+        ("OAP Search", "/search", "GET"),
+        ("WWW Index", "/koradaso/web-search", "GET"),
+        ("SMI", "/mission/smi", "GET"),
+        ("SMI Chat", "/mission/ollama", "GET"),
+        ("War Room", "/mission/war-room", "GET"),
+        ("The Spot", "/the-spot", "GET"),
+        ("Maps", "/oap-map", "GET"),
+        ("Mail", "/the-link", "GET"),
+        ("Market", "/the-spot/market", "GET"),
+        ("Arena", "/arena", "GET"),
+        ("Store", "/store", "GET"),
+        ("Release evidence", "/koradaso/release", "GET"),
+        ("Offline worker", "/service-worker.js", "GET"),
+        ("Public SMI chat", "/koradaso/chat", "POST"),
+    )
+    routes = []
+    for name, path, method in doors:
+        matches = [endpoints for key, endpoints in grouped.items()
+                   if key[0] == path and key[4] == method and not key[3]]
+        count = sum(len(endpoints) for endpoints in matches)
+        routes.append({
+            "name": name, "path": path, "method": method,
+            "registration": "registered" if count == 1 else ("missing" if count == 0 else "review"),
+            "registration_count": count,
+            "runtime": "unknown",
+        })
+    return {
+        "scope": "flask_registration_only",
+        "registered_route_methods": len(grouped),
+        "duplicate_route_methods": len(duplicates),
+        "duplicates": duplicates,
+        "routes": routes,
+        "commander_runtime": "unknown",
+        "publication_authorised": False,
+    }
+
+
 @bp.get("/smi")
 @web_security.login_required(founder_only=True)
 def smi_command_dashboard_view():
@@ -301,6 +355,7 @@ def smi_command_dashboard_view():
         make_response(
             render_template(
                 "smi_visual_home.html",
+                route_inventory=_smi_route_inventory(),
             )
         )
     )
@@ -318,7 +373,9 @@ def smi_command_alliances_status():
 def smi_command_dashboard_status():
     """Return the same read-only Founder command projection as JSON."""
 
-    return _no_store(make_response(jsonify(smi_command_dashboard.status())))
+    projection = dict(smi_command_dashboard.status())
+    projection["route_inventory"] = _smi_route_inventory()
+    return _no_store(make_response(jsonify(projection)))
 
 
 @bp.get("/character-mask-workbench")
