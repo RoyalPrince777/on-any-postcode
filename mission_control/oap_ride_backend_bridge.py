@@ -74,6 +74,17 @@ def _read(path: str, body: dict | None = None) -> dict:
         raise BackendUnavailable("backend_unavailable") from exc
 
 
+
+def _valid_coordinate(value: object, limit: int) -> bool:
+    # Range-check before converting: oversized JSON integers can overflow
+    # math.isfinite(), and booleans are not coordinates.
+    return (
+        type(value) in (int, float)
+        and -limit <= value <= limit
+        and math.isfinite(value)
+    )
+
+
 def _reply(value: dict, code: int = 200):
     response = make_response(jsonify(value), code)
     response.headers["Cache-Control"] = "no-store"
@@ -133,9 +144,7 @@ def places():
             continue
         point = {"label": label}
         lat, lon = item.get("lat"), item.get("lon")
-        if (type(lat) in (int, float) and type(lon) in (int, float)
-                and math.isfinite(lat) and math.isfinite(lon)
-                and -90 <= lat <= 90 and -180 <= lon <= 180):
+        if _valid_coordinate(lat, 90) and _valid_coordinate(lon, 180):
             point.update({"lat": lat, "lon": lon})
         results.append(point)
     return _reply({"results": results, "source": "self_hosted_seed",
@@ -149,14 +158,15 @@ def quote():
     if request.content_length is not None and request.content_length > 1024:
         return _reply({"error": "invalid_request"}, 400)
     body = request.get_json(silent=True)
-    if not isinstance(body, dict) or body.get("vehicle_class") not in {"car", "ebike"}:
+    if (not isinstance(body, dict)
+            or not isinstance(body.get("vehicle_class"), str)
+            or body["vehicle_class"] not in {"car", "ebike"}):
         return _reply({"error": "invalid_request"}, 400)
     validated = {"vehicle_class": body["vehicle_class"]}
     for field in ("pickup_lat", "pickup_lon", "drop_lat", "drop_lon"):
         v = body.get(field)
         limit = 90 if field.endswith("_lat") else 180
-        if (type(v) not in (int, float) or not math.isfinite(v)
-                or not -limit <= v <= limit):
+        if not _valid_coordinate(v, limit):
             return _reply({"error": "invalid_coordinates"}, 400)
         validated[field] = float(v)
     if not web_security.PUBLIC_WRITE_LIMITER.allow(
