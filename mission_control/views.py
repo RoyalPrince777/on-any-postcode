@@ -853,14 +853,17 @@ def smi_founder_library():
     """Return only the signed-in Founder's durable asset metadata."""
 
     try:
-        return _no_store(
-            make_response(
-                jsonify({
-                    **smi_founder_assets.list_assets(_chat_identity()),
-                    "video_jobs": workspaces.list_studio_video_jobs(_chat_identity()),
-                })
-            )
-        )
+        identity = _chat_identity()
+        library = smi_founder_assets.list_assets(identity)
+        try:
+            jobs = workspaces.list_studio_video_jobs(identity)
+            recovery_available = True
+        except RuntimeError:
+            jobs = []
+            recovery_available = False
+        return _no_store(make_response(jsonify({
+            **library, "video_jobs": jobs, "video_recovery_available": recovery_available,
+        })))
     except (ValueError, RuntimeError):
         return _error(
             "founder_library_unavailable",
@@ -1445,6 +1448,8 @@ def smi_studio_video_status(video_id: str):
     """Return one governed Studio video-job proof state."""
 
     try:
+        if not workspaces.owns_studio_video(_chat_identity(), video_id):
+            return _error("studio_video_not_found", "Owner-bound video job not found.", 404)
         result = studio_intelligence.generation_status(video_id)
     except ValueError as exc:
         return _error("invalid_studio_video", str(exc), 400)
@@ -1463,6 +1468,8 @@ def smi_studio_video_content(video_id: str):
     """Proxy one completed Studio video artifact through the first-party Founder origin."""
 
     try:
+        if not workspaces.owns_studio_video(_chat_identity(), video_id):
+            return _error("studio_video_not_found", "Owner-bound video job not found.", 404)
         body, mime_type = studio_intelligence.generation_content(video_id)
     except ValueError as exc:
         return _error("invalid_studio_video", str(exc), 400)
