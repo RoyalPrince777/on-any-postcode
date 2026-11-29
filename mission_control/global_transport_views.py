@@ -663,6 +663,16 @@ a:hover,a:focus-visible{border-color:var(--gold)}a:focus-visible{outline:3px sol
 <div class="gate"><span>Native SMI execution</span><small>⚪ Independent proof unavailable</small></div>
 <div class="gate"><span>Actual operational completion</span><small>⚪ Unknown · target 100%</small></div>
 <p class="lead">Current observation only. Other panels reflect the last page load. No agent votes or Green without independent proof.</p>
+<h2>Commercial evidence · last 30 days</h2>
+<p data-commercial-status role="status" aria-live="polite">⚪ Awaiting current commercial evidence</p>
+<div class="gate"><span>Active driver/platform rules (current)</span><small data-commercial="rules">Unknown</small></div>
+<div class="gate"><span>Ride receipts and frozen earnings projections</span><small data-commercial="rides">Unknown</small></div>
+<div class="gate"><span>Certified transport supplier terms (current)</span><small data-commercial="suppliers">Unknown</small></div>
+<div class="gate"><span>Confirmed supplier booking value and commission states</span><small data-commercial="reservations">Unknown</small></div>
+<div class="gate"><span>SIKA matched bindings and submission references</span><small data-commercial="payments">Unknown</small></div>
+<div class="gate"><span>Actual operating costs</span><small>⚪ Cost source not connected</small></div>
+<div class="gate"><span>Independently settled revenue / actual profit</span><small>⚪ Unknown · final settlement and costs required</small></div>
+<p class="lead">Amounts are recorded minor units by currency; frozen splits are projections, not driver payouts. Supplier commission states and accepted submission references are not independently reconciled settlement.</p>
 {% for milestone in reporting.milestones %}<div class="gate"><span>{{ "%02d"|format(loop.index) }} · {{ milestone }}</span><small>⚪ Independent completion unverified</small></div>{% endfor %}
 </section></details>
 <details class="evidence"><summary>Seven quality criteria · —/35</summary>
@@ -729,6 +739,58 @@ a:hover,a:focus-visible{border-color:var(--gold)}a:focus-visible{outline:3px sol
     });
     window.addEventListener("offline", commanderUnknown);
   }
+  const commercial = document.querySelector("[data-commercial-status]");
+  let commercialBusy = false;
+  const commercialFields = document.querySelectorAll("[data-commercial]");
+  function commercialUnknown() {
+    commercial.textContent = "⚪ Commercial evidence unavailable or stale";
+    commercialFields.forEach(field => { field.textContent = "Unknown"; });
+  }
+  const commercialLine = {
+    rules: r => r.count + " active · driver " + r.driver_bps/100 + "% / platform " + r.platform_bps/100 + "%",
+    rides: r => (r.currency || "Currency unknown") + " · " + r.receipt_count + " receipts · "
+      + r.priced_count + " priced · gross " + (r.gross_minor ?? "unknown")
+      + " · " + r.snapshot_count + " frozen splits · driver " + (r.driver_projection_minor ?? "unknown")
+      + " / platform " + (r.platform_projection_minor ?? "unknown") + " (minor units)",
+    suppliers: r => r.count + " suppliers · commission " + r.commission_bps/100 + "% · fee " + r.service_fee_bps/100 + "%",
+    reservations: r => r.currency + " · " + r.commission_state + " · " + r.count + " bookings · "
+      + (r.booking_value_minor ?? "unknown") + " booking value (minor units)",
+    payments: r => r.currency + " · " + r.matched_binding_count + " matched bindings · "
+      + r.recorded_settled_count + " recorded settled · " + r.settled_with_submission_reference_count + " with submission reference"
+  };
+  async function refreshCommercial() {
+    if (!commercial || commercialBusy || document.hidden) return;
+    commercialBusy = true;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 12000);
+    try {
+      const response = await fetch("/my-world/transport-control?format=commercial", {
+        credentials: "same-origin", cache: "no-store", signal: controller.signal,
+        headers: {"Accept": "application/json"}
+      });
+      if (!response.ok || response.redirected) throw new Error("unavailable");
+      const data = await response.json();
+      const age = Date.now() - Date.parse(data.observed_at);
+      if (!Number.isFinite(age) || age > 90000 || age < -30000 || data.state === "unavailable") throw new Error("stale");
+      commercial.textContent = "🟣 " + (data.state === "partial" ? "Partial records" : "Records observed")
+        + " · " + data.observed_at + " · not certified revenue";
+      commercialFields.forEach(field => {
+        const key = field.dataset.commercial;
+        const rows = data.groups[key];
+        field.textContent = rows === null ? "Unknown" : rows.length === 0 ?
+          "No records in scope" : rows.map(commercialLine[key]).join(" | ");
+      });
+    } catch (_) { commercialUnknown(); }
+    finally { clearTimeout(timeout); commercialBusy = false; }
+  }
+  if (commercial) {
+    refreshCommercial();
+    setInterval(refreshCommercial, 60000);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) { commercialUnknown(); refreshCommercial(); }
+    });
+    window.addEventListener("offline", commercialUnknown);
+  }
   const label = document.querySelector("[data-mission-status]");
   if (!label) return;
   // One founder-authenticated, read-only request. No polling, POST, approvals or auto-execution.
@@ -763,8 +825,14 @@ a:hover,a:focus-visible{border-color:var(--gold)}a:focus-visible{outline:3px sol
 @web_security.login_required(founder_only=True)
 def founder_transport_control_room():
     """Founder-only command links and evidence status, without execution bypass."""
-    from . import local_transit_data
+    from . import local_transit_data, transport_commercial_evidence
 
+    if request.args.get("format") == "commercial":
+        from datetime import UTC, datetime
+
+        evidence = transport_commercial_evidence.snapshot()
+        evidence["observed_at"] = datetime.now(UTC).isoformat()
+        return _no_store(make_response(jsonify(evidence)))
     readiness = execution_readiness()
     dataset = local_transit_data.status()
     commander = commander_live_status(readiness, dataset)
