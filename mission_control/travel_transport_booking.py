@@ -34,13 +34,19 @@ def _ticket_gate() -> dict[str, Any]:
     ticket = areas.get("ticket_issuance")
     if not isinstance(ticket, dict):
         ticket = {}
+    requirements = transport_execution_evidence.EXECUTION_REQUIREMENTS["ticket_issuance"]
+    reachable = status.get("store_reachable") is True
+    recorded = ticket.get("verified")
+    verified = [
+        requirement for requirement in requirements
+        if reachable and isinstance(recorded, list) and requirement in recorded
+    ]
+    missing = [requirement for requirement in requirements if requirement not in verified]
     return {
-        "authorised": ticket.get("live_execution_authorised") is True,
-        "verified": list(ticket.get("verified") or ()),
-        "missing": list(
-            ticket.get("missing")
-            or transport_execution_evidence.EXECUTION_REQUIREMENTS["ticket_issuance"]
-        ),
+        "authorised": reachable and not missing and ticket.get("live_execution_authorised") is True,
+        "verified": verified,
+        "missing": missing,
+        "evidence_store_reachable": reachable,
     }
 
 
@@ -209,6 +215,7 @@ def status() -> dict[str, Any]:
         "ticket_issuance_live_authorised": gate["authorised"],
         "ticket_issuance_verified": gate["verified"],
         "ticket_issuance_missing": gate["missing"],
+        "ticket_issuance_evidence_store_reachable": gate["evidence_store_reachable"],
         "reuses_oap_supply_core": True,
         "duplicate_inventory_store": False,
         "raw_licence_evidence_required_in_chat": False,
