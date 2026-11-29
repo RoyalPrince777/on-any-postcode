@@ -355,6 +355,64 @@ def select_capabilities(
     return tuple(dict.fromkeys(selected))[:safe_limit]
 
 
+# Business role profiles reuse the locked capabilities rather than create agents.
+# Guidance is advisory; no profile is a tool, provider or execution receipt.
+_BUSINESS_PROFILES = (
+    ("market_research", ("market research", "competitor research", "market analysis"),
+     ("commerce", "recommendation", "reputation"), "Compare sourced demand, competitors and evidence gaps."),
+    ("branding", ("branding", "brand strategy", "brand identity"),
+     ("communication", "commerce"), "Develop consistent brand positioning and a reviewable creative brief."),
+    ("business_offer", ("business offer", "offer strategy", "value proposition"),
+     ("commerce", "pricing"), "Prepare an offer with clear deliverables, terms and value."),
+    ("pricing_strategy", ("pricing strategy", "price strategy", "profit margin"),
+     ("pricing", "commerce", "compliance"), "Use stated costs and dated price evidence; label assumptions."),
+    ("seo", ("seo", "search engine optimisation", "search engine optimization"),
+     ("communication", "reputation"), "Audit discoverability, content structure and measurable search objectives."),
+    ("ad_optimization", ("ad optimisation", "ad optimization", "advertisement optimisation", "advertisement optimization"),
+     ("commerce", "recommendation", "compliance"), "Review authorised campaign metrics; recommend tests without spending."),
+    ("cold_email", ("cold email", "outreach email"),
+     ("communication", "compliance"), "Draft lawful outreach; check contact basis and opt-out, never send automatically."),
+    ("social_media_strategy", ("social media strategy", "social media plan"),
+     ("communication", "commerce", "reputation"), "Plan channel-specific content and measurable goals; no auto-posting."),
+    ("content_repurposing", ("content repurposing", "repurpose content"),
+     ("communication", "compliance"), "Adapt rights-cleared material across formats and preserve provenance."),
+    ("copywriting", ("copywriting", "sales copy", "marketing copy"),
+     ("communication", "commerce", "compliance"), "Draft truthful copy with clear claims and reviewable calls to action."),
+    ("landing_page", ("landing page", "landing pages"),
+     ("commerce", "communication", "access"), "Prepare page requirements, accessibility and conversion acceptance tests."),
+    ("email_marketing", ("email marketing", "email campaign"),
+     ("communication", "compliance", "commerce"), "Prepare consent-aware campaign drafts; no automatic messaging."),
+    ("sales_funnel", ("sales funnel", "sales funnels"),
+     ("commerce", "recommendation", "customer_service"), "Map conversion stages and measure drop-off from actual data."),
+    ("sales_negotiation", ("sales negotiation", "negotiate a sale"),
+     ("commerce", "pricing", "compliance"), "Prepare negotiation options, limits and terms; never bind the Founder."),
+    ("crm", ("crm", "customer relationship management"),
+     ("customer_service", "identity_trust", "communication"), "Plan owner-authorised customer records; no undisclosed contact harvesting."),
+    ("customer_segmentation", ("customer segmentation", "audience segmentation"),
+     ("commerce", "recommendation", "compliance"), "Use authorised non-sensitive aggregate data; avoid covert profiling."),
+    ("client_onboarding", ("client onboarding", "customer onboarding"),
+     ("customer_service", "communication", "access"), "Prepare a consent-aware onboarding checklist and handoff."),
+    ("customer_service", ("customer service", "customer support"),
+     ("customer_service", "communication", "compliance"), "Prepare support responses, escalation and resolution evidence."),
+    ("digital_product_development", ("digital product development", "digital product design"),
+     ("laboratory", "commerce", "access"), "Prepare a build brief, acceptance tests and rollback requirements."),
+    ("business_operations", ("business operations", "business process"),
+     ("commerce", "alignment", "compliance"), "Identify bottlenecks, accountable owners and measurable improvements."),
+)
+
+
+def business_profiles(query: str | None = None) -> tuple[dict[str, Any], ...]:
+    """Return task profiles; explicit phrase matching prevents incidental routing."""
+    text = str(query or "").casefold()
+    return tuple(
+        {"id": role, "capability_ids": ids, "guidance": guidance,
+         "advisory_only": True, "execution_granted": False}
+        for role, terms, ids, guidance in _BUSINESS_PROFILES
+        if query is None or any(_term_matches(text, term) for term in terms)
+    )
+
+
+
 def validate_registry(
     runtime_world_ids: tuple[str, ...] | list[str] = LOCKED_WORLD_IDS,
 ) -> dict[str, Any]:
@@ -390,6 +448,8 @@ def validate_registry(
         errors.append(
             "Capability references unknown Intelligence Worlds: " + ", ".join(unknown_worlds)
         )
+    if any(cap_id not in _BY_ID for profile in business_profiles() for cap_id in profile["capability_ids"]):
+        errors.append("Business profile references an unknown capability")
     if unknown_dependencies:
         errors.append(
             "Capability references unknown dependencies: " + ", ".join(unknown_dependencies)
@@ -451,6 +511,9 @@ def status(
             }
             for item in _CAPABILITIES
         ),
+        "business_profiles": business_profiles(),
+        "business_profile_count": len(_BUSINESS_PROFILES),
+        "business_runtime_proven": False,
         "commercial_journey": COMMERCIAL_JOURNEY,
         "oap_travel_agency": {
             "target_role": "legitimate_travel_agency_and_commercial_orchestrator",

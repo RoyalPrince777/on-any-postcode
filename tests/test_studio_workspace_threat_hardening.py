@@ -49,7 +49,7 @@ def test_workspace_preflights_are_real_actions_and_keep_authority_locked(monkeyp
     assert music["rights_proof_required"] is True
 
 
-def test_studio_live_certificate_requires_real_indexed_generation(monkeypatch):
+def test_studio_indexed_generation_cannot_certify_live_runtime(monkeypatch):
     monkeypatch.setattr(studio_intelligence.studio_media_backend, "status", lambda: {
         "configured": True
     })
@@ -65,8 +65,12 @@ def test_studio_live_certificate_requires_real_indexed_generation(monkeypatch):
         "schema_ready": True, "studio_generated_asset_count": 2, "error": None
     })
     state = studio_intelligence.status()
-    assert state["full_live_certificate"] is True
-    assert state["full_live_certificate_reason"] == "proven_generated_artifact_indexed"
+    assert state["generation_backend_configured"] is True
+    assert state["generation_backend_proven"] is False
+    assert state["indexed_generated_artifact_count"] == 2
+    assert state["proven_generated_artifact_count"] == 0
+    assert state["full_live_certificate"] is False
+    assert state["full_live_certificate_reason"] == "independent_runtime_and_founder_receipts_required"
 
 
 def test_threat_posture_fails_closed(monkeypatch):

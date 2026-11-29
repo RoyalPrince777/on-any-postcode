@@ -2,6 +2,7 @@ from mission_control import smi_capabilities
 from oap.smi.intelligence_capability_registry import (
     COMMERCIAL_JOURNEY,
     LOCKED_WORLD_IDS,
+    business_profiles,
     capabilities,
     capabilities_for_world,
     select_capabilities,
@@ -109,3 +110,26 @@ def test_smi_status_exposes_registry_without_changing_world_count():
     assert registry["creates_intelligence_worlds"] is False
     assert registry["creates_agents"] is False
     assert current["validation"]["checks"]["reusable_intelligence_capabilities"] == 26
+
+
+def test_business_profiles_reuse_locked_capabilities_without_execution():
+    profiles = business_profiles()
+    assert len(profiles) == len({item["id"] for item in profiles}) == 20
+    registered = {item.capability_id for item in capabilities()}
+    for profile in profiles:
+        assert set(profile["capability_ids"]) <= registered
+        assert profile["advisory_only"] is True
+        assert profile["execution_granted"] is False
+    assert status()["business_runtime_proven"] is False
+    assert validate_registry()["capability_count"] == 26
+
+
+def test_business_profiles_select_only_matching_tasks():
+    assert {item["id"] for item in business_profiles("SEO and pricing strategy")} == {
+        "seo", "pricing_strategy",
+    }
+    assert business_profiles("fix a Python test") == ()
+    assert business_profiles("microcrmology") == ()
+    assert {item["id"] for item in business_profiles("Cold email and customer segmentation")} == {
+        "cold_email", "customer_segmentation",
+    }

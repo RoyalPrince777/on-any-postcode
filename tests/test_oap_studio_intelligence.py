@@ -293,7 +293,9 @@ def test_public_studio_has_no_fake_percentage_unlock_copy():
 def test_studio_ui_sends_owner_context_for_generated_artifact_indexing():
     final = (ROOT / "mission_control" / "static" / "smi_chat_final.js").read_text()
     assert "conversation_id:conversationId" in final
-    assert "studio_request_id:" in final
+    assert "payload.studio_request_id=" in final
+    assert "body:JSON.stringify(payload)" in final
+    assert "pendingVideoRequests.get(pendingKey)" in final
     assert "Founder Library indexed" in final
 
 
@@ -548,3 +550,59 @@ def test_project_shell_smi_ui_is_founder_only_and_reuses_existing_media_tool():
     assert "video_seconds:projectShell.video_seconds" in final_js
     assert "rendered" not in js.lower() or "unverified" in js.lower()
     assert "No render submitted" in js
+
+
+def test_factory_scene_01_exact_timeline_stays_unrendered():
+    plan = studio_intelligence.factory_structure()["scene_01_plan"]
+    shots = plan["shots"]
+    assert len(shots) == 7
+    assert plan["duration_ms"] == 21000
+    assert (plan["master_width"], plan["master_height"]) == (1920, 1080)
+    assert plan["master_fps"] == 24
+    assert plan["master_frame_count"] == 504
+    assert plan["cinematic_quality_verified"] is False
+    assert all(shot["camera_move"] and shot["lens_mm_target"] for shot in shots)
+    assert sum(shot["provider_seconds"] * 1000 for shot in shots) == plan["source_duration_ms"]
+    for index, shot in enumerate(shots):
+        assert shot["start_ms"] == index * 3000
+        assert shot["end_ms"] == (index + 1) * 3000
+        assert shot["provider_seconds"] == 4
+        assert shot["trim_end_ms"] - shot["trim_start_ms"] == 3000
+        assert shot["artifact_verified"] is False
+    assert plan["approved_reference_required"] is True
+    assert plan["location_reference_required"] is True
+    assert plan["guardian_required"] is True
+    assert plan["hrm_required"] is True
+    assert plan["founder_final"] is True
+    for key in ("render_submitted", "artifact_verified", "composition_verified",
+                "execution_granted", "payment_authorised", "publishing_granted"):
+        assert plan[key] is False
+
+
+def test_studio_video_recovery_reserves_before_provider_and_reuses_existing_job():
+    views = (ROOT / "mission_control" / "views.py").read_text()
+    start = views.index("def smi_studio_generate():")
+    route = views[start:views.index('@bp.get("/studio/video/<video_id>/status")', start)]
+    assert route.index("workspaces.reserve_studio_video(") < route.index("studio_intelligence.execute_generation(")
+    assert route.index("workspaces.finish_studio_video(") > route.index("studio_intelligence.execute_generation(")
+    assert "studio_submission_uncertain" in route
+    assert "recovered_existing_job" in route
+    assert '"publishing_granted": False' in route
+    client = (ROOT / "mission_control" / "static" / "smi_chat_final.js").read_text()
+    assert "pendingVideoRequests.get(pendingKey)" in client
+    assert "Resume saved video job" in client
+    assert "Submission uncertain · review before retrying" in client
+
+
+def test_studio_video_routes_require_owner_job_binding_before_provider_access():
+    views = (ROOT / "mission_control" / "views.py").read_text()
+    for route, provider in (
+        ("def smi_studio_video_status", "studio_intelligence.generation_status("),
+        ("def smi_studio_video_content", "studio_intelligence.generation_content("),
+    ):
+        body = views.split(route, 1)[1].split("@bp.", 1)[0]
+        assert body.index("workspaces.owns_studio_video(") < body.index(provider)
+        assert "studio_video_not_found" in body
+    store = (ROOT / "mission_control" / "workspaces.py").read_text()
+    assert "AND body::jsonb->>'state'='submission_uncertain'" in store
+    assert "AND body::jsonb->>'state'='submitted'" in store

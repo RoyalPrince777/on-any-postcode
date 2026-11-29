@@ -156,7 +156,7 @@ function addFields(card,kind){const a=card.querySelector('[data-fields]');a.text
 function githubAction(){menu?.classList.remove('show');const c=document.createElement('div');c.className='msg action-card';c.innerHTML='<strong>⚫ Governed GitHub Action</strong><span class="tool-meta">Prepare → exact review → Human Authority receipt → Living Kernel. Nothing runs before approval.</span><label>Action<select data-kind><option value="branch">Create branch</option><option value="file">Write file</option><option value="pr">Create pull request</option></select></label><div data-fields></div><div class="action-row"><button class="action-btn primary" data-prepare type="button">Prepare exact plan</button></div><span class="tool-meta" data-state>Not prepared.</span>';messages.append(c);const kind=c.querySelector('[data-kind]');addFields(c,kind.value);kind.onchange=()=>addFields(c,kind.value);c.querySelector('[data-prepare]').onclick=async e=>{const state=c.querySelector('[data-state]'),button=e.currentTarget;button.disabled=true;try{const payload=Object.fromEntries([...c.querySelectorAll('[data-fields] input,[data-fields] textarea')].map(x=>[x.name,x.value]));const endpoint=(kind.value==='branch'?cfg.proposalBranchUrl:kind.value==='file'?cfg.proposalFileUrl:cfg.proposalPrUrl);const r=await fetch(endpoint,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-OAP-CSRF':window.csrfToken||''},body:JSON.stringify(payload)}),d=await r.json();if(!r.ok)throw new Error(d?.error?.message||'Proposal failed');const p=d.proposal;state.textContent=`${p.action_type}\nDigest ${p.action_digest}\nRequest ${p.request_id}`;button.remove();const row=document.createElement('div');row.className='action-row';const yes=document.createElement('button');yes.className='action-btn primary';yes.textContent='Approve';const no=document.createElement('button');no.className='action-btn danger';no.textContent='Reject';row.append(yes,no);c.append(row);const decide=async decision=>{yes.disabled=no.disabled=true;const ar=await fetch(cfg.approvalUrl,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-OAP-CSRF':window.csrfToken||''},body:JSON.stringify({request_id:p.request_id,decision,action_type:p.action_type,action_digest:p.action_digest})}),ad=await ar.json();if(!ar.ok){state.textContent=ad?.error?.message||'Decision failed';yes.disabled=no.disabled=false;return}const receipt=ad.approval;state.textContent=`${receipt.decision} · signed ${receipt.receipt_id}\nExpires ${receipt.expires_at}`;if(receipt.decision==='APPROVED'){const run=document.createElement('button');run.className='action-btn primary';run.textContent='Execute through Living Kernel';row.append(run);run.onclick=async()=>{run.disabled=true;const er=await fetch(cfg.executeUrl,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-OAP-CSRF':window.csrfToken||''},body:JSON.stringify({receipt_id:receipt.receipt_id,plan:p})}),ed=await er.json();if(!er.ok){state.textContent=ed?.error?.message||'Execution blocked';run.disabled=false;return}state.textContent=`${ed.executed?'EXECUTED':'BLOCKED'} · ${ed.state}\n${ed.reason}\nAudit ${ed.audit_event_id||'recorded'}`;run.textContent=ed.executed?'Executed ✓':'Blocked'}}};yes.onclick=()=>decide('APPROVED');no.onclick=()=>decide('REJECTED')}catch(err){state.textContent=err.message||'Proposal failed';button.disabled=false}};messages.scrollTop=messages.scrollHeight}
 qa('[data-connector-id]').forEach(button=>{button.onclick=()=>inspect(button.dataset.connectorId,button)});
 const safeInspect=async(title,url,button)=>{if(!url)return;button.disabled=true;try{const r=await fetch(url,{cache:'no-store',credentials:'same-origin'}),d=await r.json();if(!r.ok)throw new Error(d?.error?.message||title+' unavailable');const explicitFalse=d?.ready===false||d?.green===false||d?.schema_ready===false||d?.whole_smi_green===false;const explicitTrue=d?.ready===true||d?.green===true||d?.schema_ready===true||d?.whole_smi_green===true;addTool(title,JSON.stringify(d,null,2).slice(0,2200),explicitFalse&&!explicitTrue?'yellow':'green')}catch(e){addTool(title,e.message||'Unavailable','yellow')}finally{button.disabled=false;menu?.classList.remove('show')}};
-const studioButton=q('#studio-button');if(studioButton)studioButton.onclick=async()=>{studioButton.disabled=true;try{const r=await fetch(cfg.studioStatusUrl,{cache:'no-store',credentials:'same-origin'}),d=await r.json();if(!r.ok)throw new Error(d?.error?.message||'Studio unavailable');studioMode=!studioMode;studioButton.classList.toggle('active',studioMode);const state=q('#studio-state'),backendProven=Boolean(d?.generation_backend_proven),fullLive=Boolean(d?.full_live_certificate);if(state)state.textContent=studioMode?(fullLive?'Live':backendProven?'Generate':'Plan'):'Off';if(studioMode){const tools=(d.generation_tools||[]).map(item=>item.name).join(' · ');addTool('OAP Studio Intelligence',[tools||'Studio tools available',backendProven?'Generation backend configured':'Generation backend unproven',fullLive?'Full live certificate proven':'Full live certificate pending artifact proof'].join('\n'),fullLive?'green':'yellow');q('#status').textContent=fullLive?'OAP Studio Intelligence live':'OAP Studio Intelligence active · SMI 21 governed generation';if(!input.value.trim()){input.placeholder='Create or analyse with OAP Studio Intelligence…';input.focus()}}else{q('#status').textContent='OAP Studio Intelligence off';input.placeholder='Ask SMI…'}}catch(e){q('#status').textContent=e.message||'Studio unavailable'}finally{studioButton.disabled=false;menu?.classList.remove('show')}};
+const studioButton=q('#studio-button');if(studioButton)studioButton.onclick=async()=>{studioButton.disabled=true;try{const r=await fetch(cfg.studioStatusUrl,{cache:'no-store',credentials:'same-origin'}),d=await r.json();if(!r.ok)throw new Error(d?.error?.message||'Studio unavailable');studioMode=!studioMode;studioButton.classList.toggle('active',studioMode);const state=q('#studio-state'),backendConfigured=Boolean(d?.generation_backend_configured),fullLive=Boolean(d?.full_live_certificate);if(state)state.textContent=studioMode?(fullLive?'Live':backendConfigured?'Generate':'Plan'):'Off';if(studioMode){const tools=(d.generation_tools||[]).map(item=>item.name).join(' · ');addTool('OAP Studio Intelligence',[tools||'Studio tools available',backendConfigured?'Generation backend configured':'Generation backend not configured',fullLive?'Full live certificate proven':'Full live certificate pending independent runtime and Founder proof'].join('\n'),fullLive?'green':'yellow');q('#status').textContent=fullLive?'OAP Studio Intelligence live':'OAP Studio Intelligence active · SMI 21 governed generation';if(!input.value.trim()){input.placeholder='Create or analyse with OAP Studio Intelligence…';input.focus()}}else{q('#status').textContent='OAP Studio Intelligence off';input.placeholder='Ask SMI…'}}catch(e){q('#status').textContent=e.message||'Studio unavailable'}finally{studioButton.disabled=false;menu?.classList.remove('show')}};
 const mapWorkspace=q('#smi-map-workspace'),mapFrame=q('#smi-map-frame'),mapClose=q('#smi-map-close'),mapFull=q('#smi-map-open-full');
 function openMapWorkspace(path='/on-any-place'){
   if(!mapWorkspace||!mapFrame)return;
@@ -805,6 +805,170 @@ refreshOps();
         if(!response.ok)throw new Error(payload?.error?.message||title+" unavailable");
         const proof=await recordButtonProof(actionId,target,response.status);
         const proofText=proof?.receipt_id?"\nButton Proof "+proof.receipt_id:"\nButton Proof pending";
+        if(actionId==="founder-library"){
+          const assets=Array.isArray(payload.assets)?payload.assets:[];
+          const card=addCard("Founder Library · Saved Work",
+            payload.ready!==true?"Index unavailable":assets.length
+              ?"Metadata index · private originals require explicit save and verified retrieval."
+              :"No indexed assets.", "purple");
+          for(const job of (Array.isArray(payload.video_jobs)?payload.video_jobs:[])){
+            const resume=document.createElement("button");
+            resume.type="button";
+            resume.className="action-btn";
+            resume.textContent=job.video_id?"Resume saved video job":"Submission uncertain · review before retrying";
+            resume.disabled=!job.video_id;
+            resume.onclick=()=>appendVideoCard({artifact:{id:job.video_id,kind:"video_job",
+              status:"submitted",artifact_proven:false}},job.tool_id||"Studio video");
+            card.append(resume);
+          }
+          if(payload.ready===true){
+            // Apply the already selected 30-day policy only to this owner's visible records.
+            const cleanupIds=assets.map(asset=>asset.asset_id).filter(Boolean).slice(0,100);
+            if(cleanupIds.length){
+              const cleanupUrl=String(cfg.founderLibraryUrl).replace(/\/$/,"")+"/cleanup-expired";
+              const cleanupState=document.createElement("span");
+              cleanupState.className="tool-meta";
+              cleanupState.textContent="Private expiry cleanup checking";
+              card.append(cleanupState);
+              try{
+                const cleaned=await fetch(cleanupUrl,{method:"POST",credentials:"same-origin",
+                  headers:{"Content-Type":"application/json","X-OAP-CSRF":window.csrfToken||cfg.csrfToken||""},
+                  body:JSON.stringify({asset_ids:cleanupIds})});
+                const result=await cleaned.json();
+                if(!cleaned.ok)throw new Error("Private cleanup unavailable");
+                cleanupState.textContent="Expired private copies removed: "+String(result.expired_removed)+
+                  " · metadata retained · skipped: "+String(result.skipped);
+              }catch{
+                cleanupState.textContent="Private expiry cleanup unavailable";
+              }
+            }
+            const importMedia=document.createElement("button");
+            importMedia.type="button";importMedia.className="action-btn";
+            importMedia.textContent="Import original audio or MP4 privately · 30-day access";
+            importMedia.onclick=()=>{
+              if(!conversationId){setStatus("Open or start a saved conversation first");return;}
+              const choose=document.createElement("input");
+              choose.type="file";choose.accept="audio/wav,audio/x-wav,audio/mpeg,audio/mp3,video/mp4";
+              choose.onchange=async()=>{
+                const file=choose.files?.[0];
+                if(!file)return;
+                importMedia.disabled=true;
+                try{
+                  const form=new FormData();
+                  form.append("consent","retain_private_30_days");
+                  form.append("conversation_id",conversationId);
+                  form.append("original",file);
+                  const url=String(cfg.founderLibraryUrl).replace(/\/$/,"")+"/import-original";
+                  const response=await fetch(url,{method:"POST",credentials:"same-origin",
+                    headers:{"X-OAP-CSRF":window.csrfToken||cfg.csrfToken||""},body:form});
+                  const result=await response.json();
+                  if(!response.ok||result.readback_verified!==true)throw new Error("Private import failed");
+                  setStatus("Original saved privately · read-back verified");
+                  await inspectJson(actionId,title,target,button);
+                }catch(error){setStatus(error?.message||"Private import unavailable");}
+                finally{importMedia.disabled=false;}
+              };
+              choose.click();
+            };
+            card.append(importMedia);
+            for(const asset of assets){
+              const line=document.createElement("div");
+              line.className="tool-meta";
+              const eligible=asset.kind==="studio_image"||
+                (asset.kind==="audio"&&["audio/wav","audio/x-wav","audio/mpeg","audio/mp3"].includes(asset.mime_type))||
+                (["video","studio_video"].includes(asset.kind)&&asset.mime_type==="video/mp4");
+              line.textContent=String(asset.filename||"Saved asset")+" · "+
+                (eligible?"Private original availability requires retrieval":"Fresh upload required");
+              card.append(line);
+              const kind=String(asset.kind||"").toLowerCase();
+              const selector=["image","studio_image"].includes(kind)?"#image-input":
+                ["video","studio_video","audio","document"].includes(kind)?"#media-input":null;
+              if(!selector)continue;
+              const action=document.createElement("button");
+              action.type="button";
+              action.className="action-btn";
+              action.textContent="Re-upload for Studio";
+              action.onclick=()=>{
+                const picker=q(selector);
+                if(!picker){setStatus("Compatible file picker unavailable · no media sent");return;}
+                picker.value="";
+                picker.click();
+              };
+              card.append(action);
+              if(eligible&&asset.asset_id){
+                const target=String(cfg.founderLibraryUrl).replace(/\/$/,"")+"/"+
+                  encodeURIComponent(asset.asset_id)+"/original";
+                const csrf=()=>window.csrfToken||cfg.csrfToken||"";
+                const save=document.createElement("button");
+                save.type="button";save.className="action-btn";
+                save.textContent="Save exact original privately · 30-day access";
+                save.onclick=()=>{
+                  const choose=document.createElement("input");
+                  choose.type="file";choose.accept=kind==="studio_image"?"image/png,image/jpeg,image/webp":String(asset.mime_type);
+                  choose.onchange=async()=>{
+                    const file=choose.files?.[0];
+                    if(!file)return;
+                    save.disabled=true;
+                    try{
+                      const form=new FormData();
+                      form.append("consent","retain_private_30_days");
+                      form.append("original",file);
+                      const response=await fetch(target,{method:"POST",credentials:"same-origin",
+                        headers:{"X-OAP-CSRF":csrf()},body:form});
+                      const result=await response.json();
+                      if(!response.ok||result.readback_verified!==true)
+                        throw new Error("Private save unavailable or original does not match");
+                      setStatus("Private original saved · read-back verified; access expires in 30 days");
+                    }catch(error){setStatus(error?.message||"Private save failed");}
+                    finally{save.disabled=false;}
+                  };
+                  choose.click();
+                };
+                const reuse=document.createElement("button");
+                reuse.type="button";reuse.className="action-btn";
+                reuse.textContent="Load private original into Studio";
+                reuse.onclick=async()=>{
+                  reuse.disabled=true;
+                  try{
+                    const response=await fetch(target,{credentials:"same-origin",cache:"no-store"});
+                    if(!response.ok)throw new Error("Private original unavailable");
+                    const blob=await response.blob();
+                    const picker=q(selector);
+                    if(!picker||typeof DataTransfer==="undefined")throw new Error("Media picker unavailable");
+                    const transfer=new DataTransfer();
+                    transfer.items.add(new File([blob],String(asset.filename||"original.png"),{type:blob.type}));
+                    picker.files=transfer.files;
+                    picker.dispatchEvent(new Event("change",{bubbles:true}));
+                    setStatus("Private original selected · no generation submitted");
+                  }catch(error){setStatus(error?.message||"Private original unavailable");}
+                  finally{reuse.disabled=false;}
+                };
+                const remove=document.createElement("button");
+                remove.type="button";remove.className="action-btn";
+                remove.textContent="Delete private copy";
+                remove.onclick=async()=>{
+                  if(!window.confirm("Delete the saved private copy? The metadata record remains."))return;
+                  remove.disabled=true;
+                  try{
+                    const response=await fetch(target,{method:"DELETE",credentials:"same-origin",
+                      headers:{"X-OAP-CSRF":csrf()}});
+                    if(!response.ok)throw new Error("Private deletion unavailable");
+                    const result=await response.json();
+                    if(result.vault_copy_removed!==true)throw new Error("Deletion not confirmed");
+                    setStatus("Private copy removed · metadata retained");
+                  }catch(error){setStatus(error?.message||"Private deletion failed");}
+                  finally{remove.disabled=false;}
+                };
+                card.append(save,reuse,remove);
+              }
+            }
+          }
+          if(chip){
+            chip.textContent=payload.ready===true?"Index only":"Unavailable";
+            chip.classList.remove("ready");
+          }
+          return;
+        }
         addCard(title,JSON.stringify(payload,null,2).slice(0,2600)+proofText,proof?.receipt_id?"green":"purple");
         if(chip){
           chip.textContent=proof?.receipt_id?"Proven":"Reached";
@@ -838,8 +1002,13 @@ refreshOps();
 
     function appendVideoCard(result,toolName){
       const artifact=result?.artifact||{};
+      if(!artifact.id)return;
+      const existing=Array.from(messages.querySelectorAll("[data-studio-video-job]"))
+        .find(item=>item.dataset.studioVideoJob===String(artifact.id));
+      if(existing){existing.scrollIntoView({block:"nearest"});return;}
       const card=document.createElement("div");
       card.className="msg tool-result smi-studio-artifact";
+      card.dataset.studioVideoJob=String(artifact.id);
       const title=document.createElement("strong");
       title.textContent="🟣 "+toolName;
       const meta=document.createElement("span");
@@ -876,7 +1045,7 @@ refreshOps();
             currentReceipt?"Chronicle "+currentReceipt:""
           ].filter(Boolean).join(" · ");
           if(current.artifact_proven){
-            title.textContent="🟢 "+toolName+" · artifact proven";
+            title.textContent="🟣 "+toolName+" · video decoded; release unverified";
             if(!q("video",card)){
               const video=document.createElement("video");
               video.controls=true;
@@ -885,8 +1054,77 @@ refreshOps();
               video.className="smi-studio-video";
               video.src=endpoint(cfg.studioVideoContentUrl,current.id);
               card.insertBefore(video,controls);
+              const benchmark=document.createElement("button");
+              benchmark.type="button";
+              benchmark.className="action-btn";
+              benchmark.textContent="Measure playback FPS";
+              const observation=document.createElement("span");
+              observation.className="tool-meta";
+              controls.append(benchmark,observation);
+              benchmark.onclick=()=>{
+                if(video.paused||video.ended||document.hidden){
+                  observation.textContent="Play the video in the visible tab first.";
+                  return;
+                }
+                if(typeof video.getVideoPlaybackQuality!=="function"){
+                  observation.textContent="Playback measurement unavailable on this browser.";
+                  return;
+                }
+                const start=performance.now();
+                const before=video.getVideoPlaybackQuality();
+                const initialMediaTime=video.currentTime;
+                let callbackCount=0;
+                let frameRequest=0;
+                let watchdog=0;
+                let finished=false;
+                benchmark.disabled=true;
+                observation.textContent="Measuring actual playback for 3 seconds…";
+                const finish=(valid)=>{
+                  if(finished)return;
+                  finished=true;
+                  cancelAnimationFrame(frameRequest);
+                  clearTimeout(watchdog);
+                  document.removeEventListener("visibilitychange",visibility);
+                  video.removeEventListener("pause",interrupted);
+                  video.removeEventListener("seeking",interrupted);
+                  video.removeEventListener("ended",interrupted);
+                  video.removeEventListener("waiting",interrupted);
+                  benchmark.disabled=false;
+                  if(!valid||document.hidden||video.paused||video.ended||
+                      video.currentTime<=initialMediaTime){
+                    observation.textContent="Playback sample interrupted · no FPS result.";
+                    return;
+                  }
+                  const elapsed=(performance.now()-start)/1000;
+                  const after=video.getVideoPlaybackQuality();
+                  const total=after.totalVideoFrames-before.totalVideoFrames;
+                  const dropped=after.droppedVideoFrames-before.droppedVideoFrames;
+                  if(!Number.isFinite(total)||!Number.isFinite(dropped)||
+                      total<=0||dropped<0||dropped>total||elapsed<3){
+                    observation.textContent="Insufficient playback evidence.";
+                    return;
+                  }
+                  observation.textContent="Observed playback: "+((total-dropped)/elapsed).toFixed(1)+
+                    " FPS · dropped "+dropped+"/"+total+
+                    " · browser callback cadence "+(callbackCount/elapsed).toFixed(1)+
+                    " Hz · not a display or render-engine certificate.";
+                };
+                const interrupted=()=>finish(false);
+                const visibility=()=>{if(document.hidden)interrupted();};
+                const tick=()=>{
+                  if(finished)return;
+                  callbackCount++;
+                  if(performance.now()-start>=3000)finish(true);
+                  else frameRequest=requestAnimationFrame(tick);
+                };
+                document.addEventListener("visibilitychange",visibility);
+                for(const event of ["pause","seeking","ended","waiting"])
+                  video.addEventListener(event,interrupted);
+                watchdog=setTimeout(interrupted,5000);
+                frameRequest=requestAnimationFrame(tick);
+              };
             }
-            check.textContent="Completed ✓";
+            check.textContent="Decoded · review pending";
             check.disabled=true;
           }else{
             check.disabled=false;
@@ -900,6 +1138,7 @@ refreshOps();
       check.addEventListener("click",refresh);
     }
 
+    const pendingVideoRequests=new Map();
     async function runStudioTool(toolId,button){
       const projectShell=toolId==="scene_builder"?window.OAP_SMI_PENDING_PROJECT_SHELL:null;
       window.OAP_SMI_PENDING_PROJECT_SHELL=null;
@@ -930,30 +1169,39 @@ refreshOps();
         if(toolId==="scene_builder"||toolId==="bring_alive"){
           const readinessResponse=await fetch(cfg.studioStatusUrl,{credentials:"same-origin",cache:"no-store"});
           const readiness=await readinessResponse.json().catch(()=>({}));
-          if(!readinessResponse.ok||readiness?.generation_backend_proven!==true){
+          if(!readinessResponse.ok||readiness?.generation_backend_configured!==true){
             throw new Error("OAP Studio video renderer unavailable or unconfigured. No generation was submitted.");
           }
         }
+        const payload={
+          tool_id:toolId,
+          prompt:prompt||(toolId==="bring_alive"?"Bring this image alive with natural cinematic motion.":""),
+          source_image_data:sourceImage,
+          character_lock:Boolean(window.OAP_SMI_CHARACTER_LOCK),
+          ...(projectShell?{
+            character_lock:true,
+            video_size:projectShell.video_size,
+            video_seconds:projectShell.video_seconds
+          }:{}),
+          conversation_id:conversationId||""
+        };
+        const isVideo=["scene_builder","bring_alive"].includes(toolId);
+        let pendingKey="";
+        if(isVideo){
+          if(!globalThis.crypto?.subtle||!globalThis.crypto?.randomUUID)
+            throw new Error("Secure request identity unavailable; no video submitted.");
+          const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(payload)));
+          pendingKey=Array.from(new Uint8Array(hash),value=>value.toString(16).padStart(2,"0")).join("");
+          if(!pendingVideoRequests.has(pendingKey)){
+            if(pendingVideoRequests.size>=20)throw new Error("Resolve pending video requests in the Founder Library first.");
+            pendingVideoRequests.set(pendingKey,crypto.randomUUID());
+          }
+        }
+        payload.studio_request_id=isVideo?pendingVideoRequests.get(pendingKey):(globalThis.crypto?.randomUUID?.()||"");
         const response=await fetch(cfg.studioGenerateUrl,{
-          method:"POST",
-          credentials:"same-origin",
-          headers:{
-            "Content-Type":"application/json",
-            "X-OAP-CSRF":window.csrfToken||cfg.csrfToken||""
-          },
-          body:JSON.stringify({
-            tool_id:toolId,
-            prompt:prompt||(toolId==="bring_alive"?"Bring this image alive with natural cinematic motion.":""),
-            source_image_data:sourceImage,
-            character_lock:Boolean(window.OAP_SMI_CHARACTER_LOCK),
-            ...(projectShell?{
-              character_lock:true,
-              video_size:projectShell.video_size,
-              video_seconds:projectShell.video_seconds
-            }:{}),
-            conversation_id:conversationId||"",
-            studio_request_id:(globalThis.crypto?.randomUUID?.()||"")
-          })
+          method:"POST", credentials:"same-origin",
+          headers:{"Content-Type":"application/json","X-OAP-CSRF":window.csrfToken||cfg.csrfToken||""},
+          body:JSON.stringify(payload)
         });
         const result=await response.json();
         if(!response.ok)throw new Error(result?.error?.message||"Studio generation unavailable");
@@ -966,7 +1214,7 @@ refreshOps();
           const card=document.createElement("div");
           card.className="msg tool-result smi-studio-artifact";
           const heading=document.createElement("strong");
-          heading.textContent="🟢 "+toolName+" · artifact proven";
+          heading.textContent="🟣 "+toolName+" · image decoded; review pending";
           const image=document.createElement("img");
           image.className="smi-studio-image";
           image.alt="OAP Studio generated image";
@@ -980,12 +1228,13 @@ refreshOps();
           messages.scrollTop=messages.scrollHeight;
         }else if(artifact.kind==="video_job"&&artifact.id){
           appendVideoCard(result,toolName);
+          if(pendingKey)pendingVideoRequests.delete(pendingKey);
         }else{
           addCard(toolName,JSON.stringify(result,null,2).slice(0,2600),result.output_generated?"green":"purple");
         }
         if(chip){
-          chip.textContent=proof?.receipt_id?"Proven":result.output_generated?"Generated":"Started";
-          chip.classList.toggle("ready",Boolean(proof?.receipt_id));
+          chip.textContent=artifact.kind==="video_job"?"Job submitted":result.output_generated?"Generated":"Started";
+          chip.classList.toggle("ready",false);
         }
         menu.classList.remove("show");
         plus.setAttribute("aria-expanded","false");

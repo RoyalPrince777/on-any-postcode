@@ -85,7 +85,7 @@ def test_explicit_founder_video_command_uses_canonical_studio_without_duplicate_
 def test_studio_video_preflight_refuses_missing_renderer_and_avoids_fake_green():
     final = FINAL.read_text(encoding="utf-8")
     assert 'fetch(cfg.studioStatusUrl,{credentials:"same-origin",cache:"no-store"})' in final
-    assert 'readiness?.generation_backend_proven!==true' in final
+    assert 'readiness?.generation_backend_configured!==true' in final
     assert "No generation was submitted." in final
     assert "final MP4 unverified" in final
     assert 'artifact.kind==="video_job"&&!artifact.artifact_proven' in final
@@ -154,3 +154,14 @@ def test_media_controls_route_to_canonical_studio_without_duplicate_engine():
     assert '"id": "edit_image"' in studio
     assert '"id": "refine_image"' in studio
     assert "studio_media_backend.edit_image" in studio
+
+
+def test_studio_playback_measurement_requires_actual_frames_and_visible_playback():
+    final = FINAL.read_text(encoding="utf-8")
+    assert "Measure playback FPS" in final
+    assert "video.getVideoPlaybackQuality()" in final
+    assert "after.totalVideoFrames-before.totalVideoFrames" in final
+    assert "after.droppedVideoFrames-before.droppedVideoFrames" in final
+    assert "video.paused||video.ended||document.hidden" in final
+    assert "Insufficient playback evidence." in final
+    assert "not a display or render-engine certificate" in final

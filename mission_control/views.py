@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 
 from flask import (
@@ -25,6 +26,7 @@ from . import (
     civilization,
     infrastructure,
     judgement,
+    master_upgrade_contract,
     matrix_simulation,
     ollama_chat,
     organism,
@@ -45,9 +47,11 @@ from . import (
     studio_build_preview,
     studio_intelligence,
     studio_project_shell,
+    studio_provider_capabilities,
     studio_workspace_orchestrator,
     war_room,
     web_security,
+    workspaces,
 )
 
 ALLOWED_MODES = ("sovereign", "mission", "approval")
@@ -849,17 +853,123 @@ def smi_founder_library():
     """Return only the signed-in Founder's durable asset metadata."""
 
     try:
-        return _no_store(
-            make_response(
-                jsonify(smi_founder_assets.list_assets(_chat_identity()))
-            )
-        )
+        identity = _chat_identity()
+        library = smi_founder_assets.list_assets(identity)
+        try:
+            jobs = workspaces.list_studio_video_jobs(identity)
+            recovery_available = True
+        except RuntimeError:
+            jobs = []
+            recovery_available = False
+        return _no_store(make_response(jsonify({
+            **library, "video_jobs": jobs, "video_recovery_available": recovery_available,
+        })))
     except (ValueError, RuntimeError):
         return _error(
             "founder_library_unavailable",
             "Founder Library is temporarily unavailable.",
             503,
         )
+
+
+@bp.post("/founder-library/cleanup-expired")
+@web_security.login_required(api=True, founder_only=True)
+def smi_founder_library_cleanup_expired():
+    """Apply the previously selected retention policy to visible owner assets."""
+    if not web_security.csrf_valid(request):
+        return _error("csrf_failed", "Secure session expired.", 403)
+    if request.content_length is None or request.content_length > 8192:
+        return _error("vault_cleanup_scope_invalid", "Cleanup scope too large.", 400)
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return _error("vault_cleanup_scope_invalid", "Select owner assets.", 400)
+    try:
+        with postgres_db.connect(readonly=True) as connection:
+            result = smi_founder_assets.cleanup_expired_originals(
+                connection, identity_id=_chat_identity(), asset_ids=payload.get("asset_ids"),
+            )
+        return _no_store(make_response(jsonify(result)))
+    except ValueError:
+        return _error("vault_cleanup_scope_invalid", "Invalid cleanup scope.", 400)
+    except RuntimeError:
+        return _error("vault_cleanup_unavailable", "Private cleanup unavailable.", 503)
+
+
+@bp.post("/founder-library/import-original")
+@web_security.login_required(api=True, founder_only=True)
+def smi_founder_library_import_original():
+    """Explicitly import actual audio or video bytes into the existing Library."""
+    if not web_security.csrf_valid(request):
+        return _error("csrf_failed", "Secure session expired.", 403)
+    if (request.content_length is None
+            or request.content_length > smi_founder_assets.VAULT_MAX_BYTES + 65536):
+        return _error("vault_size_invalid", "Original exceeds the upload limit.", 413)
+    if request.form.get("consent") != "retain_private_30_days":
+        return _error("vault_consent_required", "Explicit private storage consent required.", 400)
+    upload = request.files.get("original")
+    if upload is None:
+        return _error("vault_original_required", "Choose the original file.", 400)
+    raw = upload.stream.read(smi_founder_assets.VAULT_MAX_BYTES + 1)
+    try:
+        identity = _chat_identity()
+        # Commit the truthful metadata index before attempting private retention.
+        # If saving fails, the index still reports that the original is missing.
+        with postgres_db.connect() as connection:
+            asset_id = smi_founder_assets.index_private_media_import(
+                connection, identity_id=identity,
+                conversation_id=request.form.get("conversation_id"),
+                raw=raw, mime=upload.mimetype,
+            )
+            connection.commit()
+            result = smi_founder_assets.save_private_original(
+                connection, identity_id=identity, asset_id=asset_id, raw=raw, consent=True,
+            )
+        return _no_store(make_response(jsonify(result)))
+    except ValueError:
+        return _error("vault_original_invalid", "Original or conversation is not eligible.", 400)
+    except RuntimeError:
+        return _error("vault_unavailable", "Private media vault unavailable.", 503)
+
+
+@bp.route("/founder-library/<asset_id>/original", methods=["GET", "POST", "DELETE"])
+@web_security.login_required(api=True, founder_only=True)
+def smi_founder_library_original(asset_id: str):
+    """Explicit, owner-only original storage, retrieval and revocation."""
+    if request.method != "GET" and not web_security.csrf_valid(request):
+        return _error("csrf_failed", "Secure session expired.", 403)
+    try:
+        with postgres_db.connect(readonly=True) as connection:
+            identity = _chat_identity()
+            if request.method == "POST":
+                if (request.content_length is None
+                        or request.content_length > smi_founder_assets.VAULT_MAX_BYTES + 65536):
+                    return _error("vault_size_invalid", "Original exceeds the upload limit.", 413)
+                if request.form.get("consent") != "retain_private_30_days":
+                    return _error("vault_consent_required", "Explicit private storage consent required.", 400)
+                upload = request.files.get("original")
+                if upload is None:
+                    return _error("vault_original_required", "Choose the original file.", 400)
+                raw = upload.stream.read(smi_founder_assets.VAULT_MAX_BYTES + 1)
+                result = smi_founder_assets.save_private_original(
+                    connection, identity_id=identity, asset_id=asset_id, raw=raw, consent=True,
+                )
+            elif request.method == "DELETE":
+                result = smi_founder_assets.delete_private_original(
+                    connection, identity_id=identity, asset_id=asset_id,
+                )
+            else:
+                raw, mime = smi_founder_assets.read_private_original(
+                    connection, identity_id=identity, asset_id=asset_id,
+                )
+                response = Response(raw, mimetype=mime)
+                response.headers["Content-Disposition"] = 'attachment; filename="oap-studio-original"'
+                response.headers["X-Content-Type-Options"] = "nosniff"
+                return _no_store(response)
+        return _no_store(make_response(jsonify(result)))
+    except ValueError:
+        return _error("vault_original_unavailable", "Original unavailable or does not match the indexed asset.", 404)
+    except RuntimeError:
+        return _error("vault_unavailable", "Private media vault unavailable.", 503)
 
 
 @bp.post("/ui/interaction-proof")
@@ -985,6 +1095,30 @@ def smi_studio_status():
     """Return the canonical Founder-only OAP Studio Intelligence contract."""
 
     return _no_store(make_response(jsonify(studio_intelligence.status())))
+
+
+@bp.get("/studio/providers")
+@web_security.login_required(api=True, founder_only=True)
+def smi_studio_provider_catalogue():
+    """Founder-only research catalogue; no external API request."""
+    snapshot = studio_provider_capabilities.status(studio_intelligence.studio_media_backend.status())
+    return _no_store(make_response(jsonify(snapshot)))
+
+
+@bp.post("/studio/providers/preflight")
+@web_security.login_required(api=True, founder_only=True)
+def smi_studio_provider_preflight():
+    """CSRF-protected capability check; never spends or executes."""
+    if not web_security.csrf_valid(request):
+        return _error("csrf_failed", "The secure session expired. Refresh and retry.", 403)
+    payload = request.get_json(silent=True)
+    try:
+        result = studio_provider_capabilities.preflight(
+            payload, studio_intelligence.studio_media_backend.status()
+        )
+    except (TypeError, ValueError) as exc:
+        return _error("studio_provider_preflight_invalid", str(exc), 400)
+    return _no_store(make_response(jsonify(result)))
 
 
 @bp.post("/studio/project-shell/prepare")
@@ -1233,6 +1367,27 @@ def smi_studio_generate():
     if not isinstance(payload, dict):
         return _error("invalid_request", "A JSON object is required.", 400)
     try:
+        video_request = payload.get("tool_id") in ("scene_builder", "bring_alive")
+        if video_request:
+            request_id = payload.get("studio_request_id")
+            fingerprint = hashlib.sha256(json.dumps(
+                {key: payload.get(key) for key in ("tool_id", "prompt", "source_image_data",
+                 "character_lock", "video_size", "video_seconds", "conversation_id")},
+                sort_keys=True, separators=(",", ":"),
+            ).encode()).hexdigest()
+            reservation = workspaces.reserve_studio_video(
+                _chat_identity(), request_id, fingerprint, payload["tool_id"],
+            )
+            if not reservation["submit"]:
+                if not reservation.get("video_id"):
+                    return _error("studio_submission_uncertain",
+                                  "Submission outcome unknown. Reconcile before retrying.", 409)
+                return _no_store(make_response(jsonify({
+                    "artifact": {"kind": "video_job", "id": reservation["video_id"],
+                                 "status": "submitted", "artifact_proven": False},
+                    "state": "recovered_existing_job", "output_generated": False,
+                    "publishing_granted": False, "human_authority_final": True,
+                })))
         result = studio_intelligence.execute_generation(
             payload.get("tool_id"),
             prompt=payload.get("prompt", ""),
@@ -1245,6 +1400,10 @@ def smi_studio_generate():
             }),
         )
         artifact = result.get("artifact") or {}
+        if video_request:
+            workspaces.finish_studio_video(
+                _chat_identity(), request_id, fingerprint, artifact.get("id"),
+            )
         studio_asset = {
             "indexed": False,
             "asset_count": 0,
@@ -1289,6 +1448,8 @@ def smi_studio_video_status(video_id: str):
     """Return one governed Studio video-job proof state."""
 
     try:
+        if not workspaces.owns_studio_video(_chat_identity(), video_id):
+            return _error("studio_video_not_found", "Owner-bound video job not found.", 404)
         result = studio_intelligence.generation_status(video_id)
     except ValueError as exc:
         return _error("invalid_studio_video", str(exc), 400)
@@ -1307,6 +1468,8 @@ def smi_studio_video_content(video_id: str):
     """Proxy one completed Studio video artifact through the first-party Founder origin."""
 
     try:
+        if not workspaces.owns_studio_video(_chat_identity(), video_id):
+            return _error("studio_video_not_found", "Owner-bound video job not found.", 404)
         body, mime_type = studio_intelligence.generation_content(video_id)
     except ValueError as exc:
         return _error("invalid_studio_video", str(exc), 400)
@@ -1457,3 +1620,73 @@ def smi_connector_status():
         )
     ), 200))
 
+
+
+@bp.get("/studio/tda")
+@web_security.login_required(founder_only=True)
+def smi_tda_preview():
+    """Private preview and explicit Founder promotion control on port 5000."""
+    from flask import current_app
+
+    from . import studio_tda_preview
+
+    if not master_upgrade_contract.private_origin_allowed(request.environ.get("SERVER_PORT")):
+        return _error("private_port_required", "Open the private 5000 route.", 404)
+    try:
+        version, data = studio_tda_preview.candidate(current_app.instance_path)
+        studio_tda_preview.document(data)
+    except (OSError, ValueError, AttributeError):
+        return _no_store(make_response(render_template(
+            "smi_tda_preview.html", version=None, csrf=web_security.csrf_token()
+        ), 503))
+    return _no_store(make_response(render_template(
+        "smi_tda_preview.html", version=version, csrf=web_security.csrf_token()
+    )))
+
+
+@bp.get("/studio/tda/preview/<version>")
+@web_security.login_required(founder_only=True)
+def smi_tda_preview_content(version):
+    from flask import current_app
+
+    from . import studio_tda_preview
+
+    if not master_upgrade_contract.private_origin_allowed(request.environ.get("SERVER_PORT")):
+        return _error("private_port_required", "Open the private 5000 route.", 404)
+    try:
+        actual, data = studio_tda_preview.candidate(current_app.instance_path)
+        if version != actual:
+            raise ValueError("candidate_version_changed")
+        response = make_response(studio_tda_preview.document(data))
+    except (OSError, ValueError, AttributeError):
+        return _error("candidate_unavailable", "Stage the verified candidate again.", 409)
+    response.headers["Content-Security-Policy"] = (
+        "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' blob:; "
+        "style-src 'unsafe-inline'; img-src data: blob:; worker-src blob:; "
+        "connect-src 'none'; form-action 'none'; frame-ancestors 'self'; base-uri 'none'"
+    )
+    return _no_store(response)
+
+
+@bp.post("/studio/tda/update")
+@web_security.login_required(api=True, founder_only=True)
+def smi_tda_update():
+    """Real preflight, never a simulated public release."""
+    from flask import current_app
+
+    from . import studio_tda_preview
+
+    if not master_upgrade_contract.private_origin_allowed(request.environ.get("SERVER_PORT")):
+        return _error("private_port_required", "Open the private 5000 route.", 404)
+    if not web_security.csrf_valid(request):
+        return _error("csrf_failed", "Refresh the private page.", 403)
+    try:
+        result = studio_tda_preview.publication_preflight(
+            current_app.instance_path, request.form.get("version", "")
+        )
+    except (OSError, ValueError, AttributeError):
+        return _error("candidate_changed", "Refresh and inspect the exact build.", 409)
+    return _no_store(make_response(render_template(
+        "smi_tda_preview.html", version=result["version"],
+        csrf=web_security.csrf_token(), result=result
+    ), 409))

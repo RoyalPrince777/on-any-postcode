@@ -500,6 +500,9 @@ def execute_generation(
                 "provider": "openai",
                 "model": str(artifact.get("model") or ""),
                 "artifact_proven": artifact_proven,
+                "artifact_sha256": artifact.get("artifact_sha256"),
+                "artifact_size_bytes": artifact.get("artifact_size_bytes"),
+                "artifact_verification": artifact.get("artifact_verification"),
                 "video_job_id_present": bool(artifact.get("id")),
                 "character_lock": lock_enabled,
                 "source_reference_used": bool(source_data),
@@ -528,8 +531,8 @@ def generation_content(video_id: object) -> tuple[bytes, str]:
     """Return one completed video artifact without expanding publishing authority."""
 
     clean_id = str(video_id or "").strip()
-    status_payload = studio_media_backend.video_status(clean_id)
-    if not status_payload.get("artifact_proven"):
+    status_payload = studio_media_backend.video_status(clean_id, verify_artifact=False)
+    if not status_payload.get("provider_completed"):
         raise RuntimeError("studio_video_not_completed")
     return studio_media_backend.video_content(clean_id)
 
@@ -551,6 +554,9 @@ def generation_status(video_id: object) -> dict[str, Any]:
             "founder_final": "required_for_full_green",
             "safe_payload": {
                 "video_job_id_present": bool(artifact.get("id")),
+                "artifact_sha256": artifact.get("artifact_sha256"),
+                "artifact_size_bytes": artifact.get("artifact_size_bytes"),
+                "artifact_verification": artifact.get("artifact_verification"),
                 "status": str(artifact.get("status") or ""),
                 "progress": int(artifact.get("progress") or 0),
                 "artifact_proven": artifact_proven,
@@ -569,6 +575,75 @@ def generation_status(video_id: object) -> dict[str, Any]:
         "publishing_granted": False,
         "distribution_granted": False,
         "human_authority_final": True,
+    }
+
+
+def no_boundaries_scene_plan() -> dict[str, Any]:
+    """Prepare the approved 21-second scene against existing video duration limits.
+
+    This is a deterministic edit plan, not rendered media or provider approval.
+    """
+    beats = (
+        ("Reveal Mitcham town", "environmental_vision"),
+        ("Founder enters", "motion_intelligence"),
+        ("Bagheera emerges", "animal_anatomy"),
+        ("Shere Khan joins", "character_continuity"),
+        ("All three walk together", "physics_animation"),
+        ("Jewellery catches sunlight", "lighting_materials"),
+        ("Cinematic brand reveal", "editing_audio"),
+    )
+    camera_moves = (
+        ("crane_reveal", 24), ("low_tracking", 35), ("side_dolly", 50),
+        ("low_angle_push", 50), ("parallel_tracking", 35),
+        ("macro_push", 85), ("wide_pullback", 24),
+    )
+    shots = [
+        {
+            "shot": index + 1,
+            "camera_move": camera_moves[index][0],
+            "lens_mm_target": camera_moves[index][1],
+            "start_ms": index * 3000,
+            "end_ms": (index + 1) * 3000,
+            "provider_seconds": 4,
+            "trim_start_ms": 0,
+            "trim_end_ms": 3000,
+            "scene": scene,
+            "capability": capability,
+            "artifact_verified": False,
+        }
+        for index, (scene, capability) in enumerate(beats)
+    ]
+    return {
+        "id": "no_boundaries_scene_01",
+        "duration_ms": 21000,
+        "source_duration_ms": 28000,
+        "picture_edit_profile": "cinema",
+        "master_width": 1920,
+        "master_height": 1080,
+        "master_fps": 24,
+        "master_frame_count": 504,
+        "vertical_profile": "cinema_vertical",
+        "native_source_resolution_verified": False,
+        "cinematic_quality_verified": False,
+        "audio_mastered": False,
+        "natural_motion_review_required": True,
+        "lighting_continuity_review_required": True,
+        "camera_continuity_review_required": True,
+        "shots": shots,
+        "approved_reference_required": True,
+        "location_reference_required": True,
+        "identity_continuity_required": True,
+        "brand": "ON ANY POSTCODE",
+        "state": "prepared",
+        "artifact_verified": False,
+        "render_submitted": False,
+        "composition_verified": False,
+        "execution_granted": False,
+        "payment_authorised": False,
+        "publishing_granted": False,
+        "guardian_required": True,
+        "hrm_required": True,
+        "founder_final": True,
     }
 
 
@@ -597,6 +672,7 @@ def factory_structure() -> dict[str, Any]:
         "public_media_generation_proven": False,
         "public_studio_surface": "read_only_or_bounded_public_assistant",
         "creative_division": STUDIO_ID,
+        "scene_01_plan": no_boundaries_scene_plan(),
         "creative_division_name": STUDIO_NAME,
         "factory_is_second_studio_engine": False,
         "factory_is_separate_auth_system": False,
@@ -635,8 +711,11 @@ def status() -> dict[str, Any]:
         and asset_store.get("schema_ready")
         and receipt_config.get("durable_backend_configured")
     )
-    generated_artifact_proven = bool(asset_store.get("studio_generated_asset_count", 0))
-    full_live_certificate = bool(machine_dependencies_configured and generated_artifact_proven)
+    # Historical index entries are metadata, not current runtime evidence.
+    # Until the independent runtime and Founder approval receipts are wired,
+    # this status endpoint must never certify the entire Studio.
+    indexed_artifact_count = int(asset_store.get("studio_generated_asset_count", 0))
+    full_live_certificate = False
     return {
         "id": STUDIO_ID,
         "name": STUDIO_NAME,
@@ -655,7 +734,8 @@ def status() -> dict[str, Any]:
         "studio_21_stages": list(STUDIO_21_STAGES),
         "generation_backend": backend,
         "project_shell": studio_project_shell.status(),
-        "generation_backend_proven": bool(backend["configured"]),
+        "generation_backend_configured": bool(backend.get("configured")),
+        "generation_backend_proven": False,
         "owner_asset_store": {
             "schema_ready": bool(asset_store.get("schema_ready")),
             "raw_content_retained": False,
@@ -669,11 +749,12 @@ def status() -> dict[str, Any]:
         "machine_scope_complete": machine_dependencies_configured,
         "full_live_certificate": full_live_certificate,
         "full_live_certificate_reason": (
-            "proven_generated_artifact_indexed"
-            if full_live_certificate
+            "independent_runtime_and_founder_receipts_required"
+            if machine_dependencies_configured and indexed_artifact_count
             else ("real_generated_artifact_receipt_required" if machine_dependencies_configured else "machine_dependency_not_configured")
         ),
-        "proven_generated_artifact_count": int(asset_store.get("studio_generated_asset_count", 0)),
+        "indexed_generated_artifact_count": indexed_artifact_count,
+        "proven_generated_artifact_count": 0,
         "auto_workspace_routing": True,
         "threat_posture": threat_posture(),
         "media": list(MEDIA),

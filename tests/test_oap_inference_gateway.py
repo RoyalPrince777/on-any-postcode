@@ -184,3 +184,21 @@ def test_offline_status_does_not_claim_network_proof(monkeypatch):
     assert status["offline_only_policy_enabled"] is True
     assert status["offline_only_model_available"] is True
     assert status["device_wide_no_egress_proven"] is False
+
+
+def test_private_business_profiles_reach_existing_local_message_context(monkeypatch):
+    gateway = oap_inference_gateway
+    captured = {}
+
+    def capture(message, history, brain, memory, *, code_mode):
+        captured.update(brain)
+        messages = gateway._local_messages(message, history, brain, memory, code_mode=code_mode)
+        assert '"id":"seo"' in messages[0]["content"]
+        assert '"execution_granted":false' in messages[0]["content"]
+        return "local test response"
+
+    monkeypatch.setattr(gateway, "_call_local", capture)
+    gateway.generate(lambda *args, **kwargs: "fallback", "Review SEO and pricing strategy")
+    assert {item["id"] for item in captured["business_task_profiles"]} == {"seo", "pricing_strategy"}
+    public = gateway._public_messages("Review SEO", None, None, code_mode=False)
+    assert "business_task_profiles" not in public[0]["content"]
