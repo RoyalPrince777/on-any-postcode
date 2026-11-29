@@ -107,7 +107,7 @@ def authenticate_settlement_callback(
         raise ValueError("final_settlement_event_required")
     if not isinstance(payload["event_id"], str) or not re.fullmatch(r"[A-Za-z0-9._:-]{8,120}", payload["event_id"]):
         raise ValueError("invalid_settlement_event_id")
-    if not isinstance(payload["amount"], str) or not re.fullmatch(r"[0-9]{1,20}\\.[0-9]{2}", payload["amount"]):
+    if not isinstance(payload["amount"], str) or not re.fullmatch(r"[0-9]{1,20}[.][0-9]{2}", payload["amount"]):
         raise ValueError("invalid_settlement_amount")
     if not isinstance(payload["currency"], str) or not re.fullmatch(r"[A-Z]{3}", payload["currency"]):
         raise ValueError("invalid_settlement_currency")
