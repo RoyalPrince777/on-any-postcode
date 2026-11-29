@@ -618,6 +618,14 @@ a:hover,a:focus-visible{border-color:var(--gold)}a:focus-visible{outline:3px sol
 {% endfor %}
 {% for level in reporting.star_levels %}<div class="gate"><span>{{ loop.index }}/7</span><small>{{ level }}</small></div>{% endfor %}
 </section></details>
+<details class="evidence"><summary>Public transport · local dataset</summary>
+<section aria-label="Local public transport dataset evidence">
+<div class="gate"><span>01 · Regional GTFS files</span><small>{{ transit_dataset.present_files }}/{{ transit_dataset.required_files }} · {% if transit_dataset.package_present %}🟣 Present · validation required{% else %}🔴 Package incomplete or unavailable{% endif %}</small></div>
+<div class="gate"><span>02 · Source authenticity</span><small>⚪ Independent proof required</small></div>
+<div class="gate"><span>03 · Timetable routing</span><small>🔴 Not available</small></div>
+<div class="gate"><span>04 · Live departures and fares</span><small>⚪ Unverified</small></div>
+<a class="control" href="/map-intelligence/transit/status"><strong>Dataset evidence</strong><span>Read-only package status</span></a>
+</section></details>
 <details class="evidence"><summary>Commander · Mission to 100</summary>
 <section aria-label="Commander milestone evidence">
 <p>{{ reporting.commander_status }} · Operational readiness: Unknown</p>
@@ -672,11 +680,14 @@ a:hover,a:focus-visible{border-color:var(--gold)}a:focus-visible{outline:3px sol
 @web_security.login_required(founder_only=True)
 def founder_transport_control_room():
     """Founder-only command links and evidence status, without execution bypass."""
+    from . import local_transit_data
+
     readiness = execution_readiness()
     return _no_store(make_response(render_template_string(
         _FOUNDER_TRANSPORT_PAGE,
         controls=_FOUNDER_TRANSPORT_CONTROLS,
         reporting=founder_transport_reporting(readiness),
+        transit_dataset=local_transit_data.status(),
         areas=readiness.get("areas") or {},
         evidence_reachable=readiness.get("evidence_store_reachable") is True,
         recorded=readiness.get("live_execution_authorised") is True,
