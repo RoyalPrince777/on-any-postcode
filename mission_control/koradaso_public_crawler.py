@@ -7,8 +7,6 @@ Network requests use pinned, publicly routable IPs after DNS validation.
 from __future__ import annotations
 
 import http.client
-import ipaddress
-import socket
 import ssl
 import time
 from collections import deque
@@ -16,7 +14,8 @@ from pathlib import Path
 from urllib.parse import urljoin, urlsplit, urlunsplit
 from urllib.robotparser import RobotFileParser
 
-from .koradaso_crawler import _PublicText
+from . import koradaso_crawler as seed_crawler
+from .koradaso_crawler import socket as socket
 from .koradaso_web_index import _safe_public_url, ingest_public_page
 
 USER_AGENT = "KORADASO-PublicBot/0.1 (+https://onanypostcode.global/koradaso)"
@@ -43,28 +42,11 @@ def _target(url: str) -> tuple[str, str]:
 
 
 def _public_ips(host: str) -> tuple[str, ...]:
+    """Reuse seed crawler DNS policy while preserving the public API."""
     try:
-        answers = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
-    except OSError as exc:
-        raise CrawlDenied("dns_unavailable") from exc
-    ips = {item[4][0] for item in answers}
-    if not ips or any(not ipaddress.ip_address(ip).is_global for ip in ips):
-        raise CrawlDenied("non_public_dns_destination")
-    return tuple(sorted(ips))
-
-
-class _PinnedHTTPS(http.client.HTTPSConnection):
-    def __init__(self, host: str, ip: str):
-        super().__init__(host, port=443, timeout=TIMEOUT, context=ssl.create_default_context())
-        self._validated_ip = ip
-
-    def connect(self) -> None:
-        raw = socket.create_connection((self._validated_ip, 443), self.timeout)
-        try:
-            self.sock = self._context.wrap_socket(raw, server_hostname=self.host)
-        except BaseException:
-            raw.close()
-            raise
+        return tuple(sorted(seed_crawler._public_addresses(host)))
+    except seed_crawler.CrawlerRejected as exc:
+        raise CrawlDenied(str(exc)) from exc
 
 
 def _fetch(url: str, *, max_bytes: int = MAX_BYTES) -> tuple[str, bytes]:
@@ -75,7 +57,7 @@ def _fetch(url: str, *, max_bytes: int = MAX_BYTES) -> tuple[str, bytes]:
     path = parts.path or "/"
     if parts.query:
         path += "?" + parts.query
-    connection = _PinnedHTTPS(host, ips[0])
+    connection = seed_crawler._PinnedHTTPS(host, ips[0])
     try:
         connection.request(
             "GET", path,
@@ -102,7 +84,7 @@ def _fetch(url: str, *, max_bytes: int = MAX_BYTES) -> tuple[str, bytes]:
         connection.close()
 
 
-class _Page(_PublicText):
+class _Page(seed_crawler._PublicText):
     """Reuse canonical text, link and robots metadata extraction."""
 
 
