@@ -200,3 +200,57 @@ def test_pod_and_payment_are_separate_secret_scopes(monkeypatch):
     for secret in ("super-secret-token", "webhook-secret", "pod-secret", "pod-hook"):
         assert secret not in encoded
     assert status["zero_bypass_policy"] is True
+
+
+def test_settlement_readback_requires_separate_explicit_configuration(monkeypatch):
+    _set_payment_env(monkeypatch)
+    monkeypatch.delenv("OAP_PAYMENT_PROVIDER_READBACK_ENABLED", raising=False)
+    args = {"provider_id": "private-provider", "payment_id": "pay-1", "provider_reference": "ref-1"}
+    with pytest.raises(runtime.SecureProviderError, match="readback_disabled"):
+        runtime.read_settlement(**args)
+    monkeypatch.setenv("OAP_PAYMENT_PROVIDER_READBACK_ENABLED", "true")
+    monkeypatch.setenv("OAP_PAYMENT_PROVIDER_EXECUTION_ENABLED", "false")
+    monkeypatch.setenv("OAP_PAYMENT_PROVIDER_SETTLEMENT_READBACK_URL", "https://payments.example.test/settlement")
+    monkeypatch.setenv("OAP_PAYMENT_PROVIDER_READBACK_TOKEN", "super-secret-token")
+    with pytest.raises(runtime.SecureProviderError, match="separate_credential_required"):
+        runtime.read_settlement(**args)
+    monkeypatch.setenv("OAP_PAYMENT_PROVIDER_READBACK_TOKEN", "read-only-token")
+    captured = {}
+    payload = {
+        **args, "status": "SETTLED", "event_type": "payment.settled",
+        "amount": "12.00", "currency": "GBP",
+    }
+
+    class Response:
+        status = 200
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self, limit):
+            return json.dumps(payload).encode()
+
+    class Opener:
+        def open(self, req, timeout):
+            captured["method"] = req.get_method()
+            captured["url"] = req.full_url
+            captured["authorization"] = req.headers.get("Authorization")
+            return Response()
+
+    monkeypatch.setattr(runtime.request, "build_opener", lambda *args: Opener())
+    result = runtime.read_settlement(**args)
+    assert captured["method"] == "GET"
+    assert captured["url"] == "https://payments.example.test/settlement?payment_id=pay-1&provider_reference=ref-1"
+    assert captured["authorization"] == "Bearer read-only-token"
+    assert result["provider_readback_observed"] is True
+    assert result["independent_settlement_verified"] is False
+    assert result["money_moved"] is False
+    payload["status"] = "CAPTURED"
+    with pytest.raises(runtime.SecureProviderError, match="final_receipt_required"):
+        runtime.read_settlement(**args)
+    monkeypatch.setenv("OAP_PAYMENT_PROVIDER_SETTLEMENT_READBACK_URL", "https://other.example.test/settlement")
+    with pytest.raises(runtime.SecureProviderError, match="destination_rejected"):
+        runtime.read_settlement(**args)
