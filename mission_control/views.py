@@ -864,6 +864,47 @@ def smi_founder_library():
         )
 
 
+@bp.route("/founder-library/<asset_id>/original", methods=["GET", "POST", "DELETE"])
+@web_security.login_required(api=True, founder_only=True)
+def smi_founder_library_original(asset_id: str):
+    """Explicit, owner-only original storage, retrieval and revocation."""
+    if request.method != "GET" and not web_security.csrf_valid(request):
+        return _error("csrf_failed", "Secure session expired.", 403)
+    try:
+        with postgres_db.connect(readonly=True) as connection:
+            identity = _chat_identity()
+            if request.method == "POST":
+                if (request.content_length is None
+                        or request.content_length > smi_founder_assets.VAULT_MAX_BYTES + 65536):
+                    return _error("vault_size_invalid", "Original exceeds the upload limit.", 413)
+                if request.form.get("consent") != "retain_private_30_days":
+                    return _error("vault_consent_required", "Explicit private storage consent required.", 400)
+                upload = request.files.get("original")
+                if upload is None:
+                    return _error("vault_original_required", "Choose the original file.", 400)
+                raw = upload.stream.read(smi_founder_assets.VAULT_MAX_BYTES + 1)
+                result = smi_founder_assets.save_private_original(
+                    connection, identity_id=identity, asset_id=asset_id, raw=raw, consent=True,
+                )
+            elif request.method == "DELETE":
+                result = smi_founder_assets.delete_private_original(
+                    connection, identity_id=identity, asset_id=asset_id,
+                )
+            else:
+                raw, mime = smi_founder_assets.read_private_original(
+                    connection, identity_id=identity, asset_id=asset_id,
+                )
+                response = Response(raw, mimetype=mime)
+                response.headers["Content-Disposition"] = 'attachment; filename="oap-studio-original"'
+                response.headers["X-Content-Type-Options"] = "nosniff"
+                return _no_store(response)
+        return _no_store(make_response(jsonify(result)))
+    except ValueError:
+        return _error("vault_original_unavailable", "Original unavailable or does not match the indexed asset.", 404)
+    except RuntimeError:
+        return _error("vault_unavailable", "Private media vault unavailable.", 503)
+
+
 @bp.post("/ui/interaction-proof")
 @web_security.login_required(api=True, founder_only=True)
 def smi_interaction_proof():
