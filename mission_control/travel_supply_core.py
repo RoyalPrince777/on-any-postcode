@@ -16,7 +16,7 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
-from . import postgres_db
+from . import authority, postgres_db
 
 SUPPLY_CORE_MIGRATION_VERSION = "0007_oap_supply_core"
 SUPPLY_CORE_REVISION = "2026-09-04-v1"
@@ -924,3 +924,156 @@ class PostgresTravelSupplyStore:
             "pass_issued": False,
             "commission_settled": False,
         }
+
+
+# Separate additive migration: never alter the checksum of installed Supply Core.
+OPERATOR_SUBSCRIPTION_MIGRATION = "oap_supply_operator_subscription_v1"
+OPERATOR_SUBSCRIPTION_STATEMENTS = (
+    """CREATE TABLE IF NOT EXISTS oap_supply_operator_subscription_offers (
+        offer_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        supplier_id UUID NOT NULL REFERENCES oap_supply_suppliers(supplier_id),
+        terms_version TEXT NOT NULL,
+        monthly_fee_minor BIGINT NOT NULL CHECK (monthly_fee_minor BETWEEN 0 AND 10000000),
+        currency TEXT NOT NULL CHECK (currency='GBP'),
+        terms_sha256 TEXT NOT NULL,
+        offered_by UUID NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE(supplier_id,terms_version)
+    )""",
+    """CREATE TABLE IF NOT EXISTS oap_supply_operator_subscription_consent (
+        offer_id UUID PRIMARY KEY REFERENCES oap_supply_operator_subscription_offers(offer_id),
+        owner_identity_id UUID NOT NULL,
+        state TEXT NOT NULL CHECK (state IN ('ACCEPTED','CANCELLED')),
+        accepted_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        cancelled_at TIMESTAMPTZ,
+        CHECK ((state='ACCEPTED' AND cancelled_at IS NULL)
+            OR (state='CANCELLED' AND cancelled_at IS NOT NULL))
+    )""",
+)
+OPERATOR_SUBSCRIPTION_CHECKSUM = hashlib.sha256(
+    "\n".join(OPERATOR_SUBSCRIPTION_STATEMENTS).encode()
+).hexdigest()
+
+
+def init_operator_subscription_schema(*, assume_yes=False, dry_run=False):
+    if not assume_yes:
+        raise RuntimeError("explicit_human_approval_required")
+    result = {"migration": OPERATOR_SUBSCRIPTION_MIGRATION,
+              "checksum": OPERATOR_SUBSCRIPTION_CHECKSUM, "dry_run": dry_run}
+    if dry_run:
+        return result
+    with postgres_db.connect() as connection:
+        connection.execute("SELECT pg_advisory_xact_lock(%s)", (25800007,))
+        row = connection.execute(
+            "SELECT checksum FROM oap_schema_migrations WHERE version=%s",
+            (OPERATOR_SUBSCRIPTION_MIGRATION,),
+        ).fetchone()
+        if row is not None and row[0] != OPERATOR_SUBSCRIPTION_CHECKSUM:
+            raise RuntimeError("operator_subscription_checksum_mismatch")
+        if row is None:
+            for sql in OPERATOR_SUBSCRIPTION_STATEMENTS:
+                connection.execute(sql)
+            connection.execute(
+                "INSERT INTO oap_schema_migrations(version,checksum) VALUES (%s,%s)",
+                (OPERATOR_SUBSCRIPTION_MIGRATION, OPERATOR_SUBSCRIPTION_CHECKSUM),
+            )
+        connection.commit()
+    return result | {"schema_applied": True}
+
+
+def offer_operator_subscription(*, actor_id, supplier_id, terms_version, monthly_fee_minor, terms_sha256):
+    """Founder-specific software-service offer only. No charge or transport authority."""
+    actor = _uuid(actor_id, "actor_id")
+    supplier = _uuid(supplier_id, "supplier_id")
+    version = _text(terms_version, name="terms_version", maximum=80)
+    if type(monthly_fee_minor) is not int or not 0 <= monthly_fee_minor <= 10000000:
+        raise ValueError("invalid_monthly_fee_minor")
+    if not isinstance(terms_sha256, str) or not re.fullmatch(r"[0-9a-f]{64}", terms_sha256):
+        raise ValueError("invalid_terms_sha256")
+    with postgres_db.connect() as connection:
+        authority.require_human_authority(connection, actor)
+        row = connection.execute(
+            """INSERT INTO oap_supply_operator_subscription_offers
+               (supplier_id,terms_version,monthly_fee_minor,currency,terms_sha256,offered_by)
+               SELECT supplier_id,%s,%s,'GBP',%s,%s FROM oap_supply_suppliers
+               WHERE supplier_id=%s AND supplier_type='mobility'
+                 AND state='CERTIFIED' AND commercial_terms_state='CERTIFIED'
+               ON CONFLICT (supplier_id,terms_version) DO NOTHING
+               RETURNING offer_id""",
+            (version, monthly_fee_minor, terms_sha256, actor, supplier),
+        ).fetchone()
+        if row is None:
+            raise ValueError("operator_ineligible_or_terms_version_exists")
+        connection.commit()
+    return {"offer_id": str(row[0]), "monthly_fee_minor": monthly_fee_minor,
+            "currency": "GBP", "terms_version": version, "billing_enabled": False,
+            "money_moved": False}
+
+
+def operator_subscription_offers(*, owner_identity_id):
+    owner = _uuid(owner_identity_id, "owner_identity_id")
+    with postgres_db.connect(readonly=True) as connection:
+        rows = connection.execute(
+            """SELECT o.offer_id,o.terms_version,o.monthly_fee_minor,o.currency,o.terms_sha256,
+                      c.state,s.state,s.commercial_terms_state
+               FROM oap_supply_operator_subscription_offers o
+               JOIN oap_supply_suppliers s ON s.supplier_id=o.supplier_id
+               LEFT JOIN oap_supply_operator_subscription_consent c ON c.offer_id=o.offer_id
+               WHERE s.owner_identity_id=%s
+               ORDER BY o.created_at DESC,o.offer_id LIMIT 100""",
+            (owner,),
+        ).fetchall()
+    return {"offers": [
+        {"offer_id": str(row[0]), "terms_version": row[1], "monthly_fee_minor": int(row[2]),
+         "currency": row[3], "terms_sha256": row[4], "consent": row[5],
+         "eligible": row[6] == "CERTIFIED" and row[7] == "CERTIFIED"}
+        for row in rows
+    ], "billing_enabled": False, "money_moved": False}
+
+
+def consent_operator_subscription(*, owner_identity_id, offer_id, terms_sha256, decision):
+    owner = _uuid(owner_identity_id, "owner_identity_id")
+    offer = _uuid(offer_id, "offer_id")
+    if decision not in {"ACCEPT", "CANCEL"}:
+        raise ValueError("invalid_subscription_decision")
+    with postgres_db.connect() as connection:
+        row = connection.execute(
+            """SELECT o.terms_sha256,s.state,s.commercial_terms_state,s.supplier_type,s.supplier_id
+               FROM oap_supply_operator_subscription_offers o
+               JOIN oap_supply_suppliers s ON s.supplier_id=o.supplier_id
+               WHERE o.offer_id=%s AND s.owner_identity_id=%s FOR UPDATE OF s""",
+            (offer, owner),
+        ).fetchone()
+        if row is None:
+            raise PermissionError("operator_offer_not_owned")
+        if decision == "ACCEPT":
+            if terms_sha256 != row[0] or tuple(row[1:4]) != ("CERTIFIED","CERTIFIED","mobility"):
+                raise ValueError("operator_terms_or_eligibility_changed")
+            # Do not create overlapping accepted subscriptions for the same supplier.
+            active = connection.execute(
+                """SELECT 1 FROM oap_supply_operator_subscription_consent c
+                   JOIN oap_supply_operator_subscription_offers o ON o.offer_id=c.offer_id
+                   WHERE o.supplier_id=%s AND c.state='ACCEPTED' LIMIT 1""",
+                (row[4],),
+            ).fetchone()
+            if active is not None:
+                raise ValueError("operator_subscription_already_accepted")
+            changed = connection.execute(
+                """INSERT INTO oap_supply_operator_subscription_consent
+                   (offer_id,owner_identity_id,state) VALUES (%s,%s,'ACCEPTED')
+                   ON CONFLICT (offer_id) DO NOTHING RETURNING state""",
+                (offer, owner),
+            ).fetchone()
+        else:
+            changed = connection.execute(
+                """UPDATE oap_supply_operator_subscription_consent
+                   SET state='CANCELLED',cancelled_at=CURRENT_TIMESTAMP
+                   WHERE offer_id=%s AND owner_identity_id=%s AND state='ACCEPTED'
+                   RETURNING state""",
+                (offer, owner),
+            ).fetchone()
+        if changed is None:
+            raise ValueError("operator_consent_transition_unavailable")
+        connection.commit()
+    return {"offer_id": offer, "consent": str(changed[0]), "billing_enabled": False,
+            "service_entitlement_granted": False, "money_moved": False}
