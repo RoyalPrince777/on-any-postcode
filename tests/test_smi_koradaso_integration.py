@@ -269,6 +269,16 @@ def test_cyber_capability_review_preserves_all_49_without_false_green(client, mo
     for entry in entries:
         assert entry["name"] in html or entry["name"].replace("&", "&amp;") in html
 
+    assert "Secret exposure detection" in html
+    redacted = surface_security.capability_review(redacted_api=True)
+    labels = {
+        entry["name"] for division in redacted["divisions"]
+        for entry in division["capabilities"]
+    }
+    assert len(labels) == 49
+    assert "Credential exposure detection" in labels
+    assert "Secret exposure detection" not in labels
+
     monkeypatch.delenv("OAP_SURFACE_ROLE", raising=False)
     legacy = surface_security.capability_review()
     assert "not active" in legacy["divisions"][0]["capabilities"][0]["evidence"]
