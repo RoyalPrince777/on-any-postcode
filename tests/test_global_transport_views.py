@@ -934,3 +934,26 @@ def test_transport_places_ignores_oversized_coordinates(monkeypatch):
     assert response.get_json()["results"] == [
         {"label": "Invalid"}, {"label": "Mitcham", "lat": 51.4, "lon": -0.17},
     ]
+
+
+def test_founder_transport_exposes_actual_local_dataset_coverage(client, monkeypatch, tmp_path):
+    from mission_control import web_security
+
+    monkeypatch.setattr(web_security, "private_authority_allowed", lambda user: True)
+    monkeypatch.setenv("OAP_TRANSIT_GTFS_ROOT", str(tmp_path))
+    for name in ("stops.txt", "routes.txt"):
+        (tmp_path / name).write_text("unverified", encoding="utf-8")
+    response = client.get("/my-world/transport-control")
+    assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store, private"
+    html = response.get_data(as_text=True)
+    assert "2/4 ·" in html
+    assert "Package incomplete or unavailable" in html
+    assert "Independent proof required" in html
+    assert 'href="/map-intelligence/transit/status"' in html
+    for name in ("trips.txt", "stop_times.txt"):
+        (tmp_path / name).write_text("unverified", encoding="utf-8")
+    html = client.get("/my-world/transport-control").get_data(as_text=True)
+    assert "4/4 ·" in html
+    assert "Present · validation required" in html
+    assert "Not available" in html
