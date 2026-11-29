@@ -647,6 +647,7 @@ class PostgresTravelSupplyStore:
                    JOIN oap_supply_listings l ON l.listing_id=s.listing_id
                    JOIN oap_supply_suppliers p ON p.supplier_id=l.supplier_id
                    WHERE l.listing_id=%s AND s.starts_at=%s AND s.ends_at=%s
+                     AND s.ends_at>CURRENT_TIMESTAMP
                      AND s.state='ACTIVE' AND l.state='ACTIVE' AND p.state='CERTIFIED'
                      AND p.commercial_terms_state='CERTIFIED'
                    LIMIT 1""",
@@ -742,6 +743,7 @@ class PostgresTravelSupplyStore:
                    JOIN oap_supply_listings l ON l.listing_id=s.listing_id
                    JOIN oap_supply_suppliers p ON p.supplier_id=l.supplier_id
                    WHERE l.listing_id=%s AND s.starts_at=%s AND s.ends_at=%s
+                     AND s.ends_at>CURRENT_TIMESTAMP
                      AND s.state='ACTIVE' AND l.state='ACTIVE' AND p.state='CERTIFIED'
                      AND p.commercial_terms_state='CERTIFIED'
                    FOR UPDATE""",
