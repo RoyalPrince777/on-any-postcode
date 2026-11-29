@@ -805,6 +805,41 @@ refreshOps();
         if(!response.ok)throw new Error(payload?.error?.message||title+" unavailable");
         const proof=await recordButtonProof(actionId,target,response.status);
         const proofText=proof?.receipt_id?"\nButton Proof "+proof.receipt_id:"\nButton Proof pending";
+        if(actionId==="founder-library"){
+          const assets=Array.isArray(payload.assets)?payload.assets:[];
+          const card=addCard("Founder Library · Saved Work",
+            payload.ready!==true?"Index unavailable":assets.length
+              ?"Metadata only · original files must be re-uploaded."
+              :"No indexed assets.", "purple");
+          if(payload.ready===true){
+            for(const asset of assets){
+              const line=document.createElement("div");
+              line.className="tool-meta";
+              line.textContent=String(asset.filename||"Saved asset")+" · Fresh upload required";
+              card.append(line);
+              const kind=String(asset.kind||"").toLowerCase();
+              const selector=["image","studio_image"].includes(kind)?"#image-input":
+                ["video","studio_video","audio","document"].includes(kind)?"#media-input":null;
+              if(!selector)continue;
+              const action=document.createElement("button");
+              action.type="button";
+              action.className="action-btn";
+              action.textContent="Re-upload for Studio";
+              action.onclick=()=>{
+                const picker=q(selector);
+                if(!picker){setStatus("Compatible file picker unavailable · no media sent");return;}
+                picker.value="";
+                picker.click();
+              };
+              card.append(action);
+            }
+          }
+          if(chip){
+            chip.textContent=payload.ready===true?"Index only":"Unavailable";
+            chip.classList.remove("ready");
+          }
+          return;
+        }
         addCard(title,JSON.stringify(payload,null,2).slice(0,2600)+proofText,proof?.receipt_id?"green":"purple");
         if(chip){
           chip.textContent=proof?.receipt_id?"Proven":"Reached";
