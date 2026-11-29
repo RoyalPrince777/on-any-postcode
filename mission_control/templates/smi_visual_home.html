@@ -81,6 +81,9 @@ body.smi-chat-open .smi-welcome{opacity:0;animation:none}
      <div class="ci-receipt-content">
        <p>{{ route_inventory.registered_route_methods }} registered route/method pairs. Registration only; runtime unknown.</p>
        <p>Commander: {{ route_inventory.commander_runtime }} · Publication locked.</p>
+       {% set cyber = route_inventory.cyber_security %}
+       <p>Cyber Security: {{ cyber.policy }} · Public role: {{ 'yes' if cyber.role_public else 'no' }} · Legacy gateway exception: {{ 'available' if cyber.gateway_bypass_enabled else 'disabled' }}.</p>
+       <p>Network isolation: {{ cyber.network_isolation }}. Configuration is not live firewall or VPN evidence.</p>
        {% set index = route_inventory.internet_index %}
        <p>WWW Index: {{ index.state }} · Pages: {{ index.pages if index.pages is not none else 'Unknown' }} · Last indexed: {{ index.latest_indexed_at or 'Unknown' }}.</p>
        <p>Index read-back does not certify crawler execution, freshness or public release.</p>
