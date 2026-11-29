@@ -95,6 +95,125 @@ def isolation_status() -> dict[str, object]:
 
 
 
+# Founder-approved capability inventory. These are review entries, not
+# independent security engines, deployment permissions or executable controls.
+_SECURITY_DIVISIONS = (
+    ("Network Defence", (
+        ("Local-only SMI access", "local_peer"),
+        ("Public/private network isolation", "public_boundary"),
+        ("Packet firewall", "gap"),
+        ("Native VPN", "gap"),
+        ("DNS leak protection", "unknown"),
+        ("Intrusion detection", "denials"),
+        ("DDoS protection", "unknown"),
+    )),
+    ("Identity and Access", (
+        ("Founder authentication", "source"),
+        ("Guardian permission enforcement", "source"),
+        ("Biometric authentication", "unknown"),
+        ("Session protection", "source"),
+        ("Gateway spoofing prevention", "local_peer"),
+        ("Untrusted hostname rejection", "local_peer"),
+        ("Compromised device revocation", "unknown"),
+    )),
+    ("Internet Defence", (
+        ("Secure HTTPS connections", "source"),
+        ("Malicious website detection", "unknown"),
+        ("Phishing detection", "unknown"),
+        ("Secure crawler DNS validation", "source"),
+        ("Private IP destination blocking", "source"),
+        ("Website reputation intelligence", "unknown"),
+        ("Malicious download detection", "unknown"),
+    )),
+    ("Threat Intelligence", (
+        ("AEGIS threat detection", "source"),
+        ("Dark web threat monitoring", "unknown"),
+        ("Data breach detection", "unknown"),
+        ("Malware analysis", "unknown"),
+        ("Ransomware detection", "unknown"),
+        ("Network anomaly detection", "denials"),
+        ("Vulnerability intelligence", "unknown"),
+    )),
+    ("SMI Intelligence Protection", (
+        ("Prompt injection detection", "source"),
+        ("Agent permission boundaries", "source"),
+        ("Private memory protection", "source"),
+        ("Unauthorised execution blocking", "source"),
+        ("Local model isolation", "source"),
+        ("Intelligence poisoning detection", "unknown"),
+        ("Autonomous threat containment", "unknown"),
+    )),
+    ("Data and Infrastructure", (
+        ("Database access isolation", "unknown"),
+        ("Encryption at rest", "unknown"),
+        ("Encryption in transit", "source"),
+        ("Secret exposure detection", "unknown"),
+        ("Software supply-chain protection", "source"),
+        ("Signed application releases", "source"),
+        ("Secure backup and restoration", "unknown"),
+    )),
+    ("Response and Recovery", (
+        ("Emergency STOP", "source"),
+        ("Automatic network quarantine", "unknown"),
+        ("Credential rotation", "unknown"),
+        ("Secure rollback", "unknown"),
+        ("HRM security evidence", "unknown"),
+        ("Commander incident coordination", "unknown"),
+        ("Founder Final release authority", "source"),
+    )),
+)
+
+
+def capability_review() -> dict[str, object]:
+    """Read-only inventory with bounded configuration observations.
+
+    Never infer operating-system, device, or independent evidence from
+    application configuration. A missing adapter stays unknown.
+    """
+    boundary = isolation_status()
+    local = boundary["policy"] == "local_private_peer_boundary"
+    public = (
+        boundary["policy"] == "exact_public_read_allowlist"
+        and boundary["role_public"] is True
+    )
+    descriptions = {
+        "local_peer": (
+            "partial",
+            "Local application policy configured; device proof required."
+            if local else "Local application policy is not active in this process.",
+        ),
+        "public_boundary": (
+            "partial",
+            "Exact public read allowlist configured; network isolation unverified."
+            if public else "Application boundary exists in source; network isolation unverified.",
+        ),
+        "denials": (
+            "unknown",
+            "Aggregate request denials are available when recorded; "
+            "not an intrusion or anomaly detection engine.",
+        ),
+        "source": ("partial", "Related source controls exist; end-to-end proof required."),
+        "gap": ("blocked", "Native enforcement not delivered in this integration."),
+        "unknown": ("unknown", "Independent runtime evidence not established."),
+    }
+    divisions = []
+    for name, entries in _SECURITY_DIVISIONS:
+        capabilities = []
+        for label, source in entries:
+            state, evidence = descriptions[source]
+            capabilities.append({
+                "name": label, "state": state, "evidence": evidence,
+                "independently_verified": False,
+            })
+        divisions.append({"name": name, "capabilities": capabilities})
+    return {
+        "divisions": divisions,
+        "total": sum(len(item["capabilities"]) for item in divisions),
+        "independently_verified": 0,
+        "publication_authorised": False,
+    }
+
+
 def local_private_requested() -> bool:
     return os.environ.get("OAP_SURFACE_ROLE", "").strip().casefold() == "local-private"
 
