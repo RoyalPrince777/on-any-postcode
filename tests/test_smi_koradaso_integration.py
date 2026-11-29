@@ -95,3 +95,41 @@ def test_koradaso_compass_posts_to_server_enforced_chat(client):
     assert "fetch('/koradaso/chat',options)" in page
     assert "fetch('/studio/chat',options)" in page
     assert "source:koradasoMode?'koradaso':'studio'" in page
+
+
+def test_smi_route_inventory_does_not_dispatch_or_certify():
+    from flask import Flask
+    from mission_control.views import _smi_route_inventory
+
+    app = Flask(__name__, static_folder=None)
+    def forbidden():
+        raise AssertionError("Inventory must not dispatch handlers")
+    app.add_url_rule("/koradaso", "browser", forbidden, methods=["GET"])
+    app.add_url_rule("/koradaso", "browser_duplicate", forbidden, methods=["GET"])
+    app.add_url_rule("/world", "world", forbidden, methods=["GET"])
+    app.add_url_rule("/koradaso/chat", "chat", forbidden, methods=["POST"])
+    with app.app_context():
+        inventory = _smi_route_inventory()
+    assert inventory["registered_route_methods"] == 3
+    assert inventory["duplicate_route_methods"] == 1
+    assert inventory["duplicates"][0]["endpoints"] == ["browser", "browser_duplicate"]
+    routes = {row["name"]: row for row in inventory["routes"]}
+    assert routes["KORADASO"]["registration"] == "review"
+    assert routes["OAP World"]["registration"] == "registered"
+    assert routes["Public SMI chat"]["method"] == "POST"
+    assert routes["WWW Index"]["registration"] == "missing"
+    assert all(row["runtime"] == "unknown" for row in routes.values())
+    assert inventory["publication_authorised"] is False
+    assert inventory["commander_runtime"] == "unknown"
+
+
+def test_smi_route_inventory_is_founder_only(client, anonymous_client):
+    assert anonymous_client.get("/mission/smi", follow_redirects=False).status_code in (302, 401, 403, 404)
+    assert anonymous_client.get("/mission/smi/status").status_code in (401, 403, 404)
+    page = client.get("/mission/smi")
+    assert page.status_code == 200
+    assert "no-store" in page.headers.get("Cache-Control", "")
+    html = page.get_data(as_text=True)
+    assert 'id="smi-route-inventory"' in html
+    assert "Publication locked" in html
+    assert "Registration only; runtime unknown" in html
