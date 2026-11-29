@@ -408,11 +408,11 @@ def test_local_transit_stops_are_read_only_and_truth_gated(client, monkeypatch, 
     assert local_transit_data.status()["package_present"] is False
     monkeypatch.setenv("OAP_TRANSIT_GTFS_ROOT", str(tmp_path))
     (tmp_path / "stops.txt").write_text(
-        "stop_id,stop_name,stop_lat,stop_lon,location_type\\n"
-        "a,Mitcham Test Stop,51.4,-0.16,0\\n"
-        "b,Mitcham Invalid,NaN,0,0\\n"
-        "c,Mitcham Entrance,51.4,-0.16,2\\n"
-        "d,Other Stop,51.5,-0.17,0\\n".replace("\\n", "\n"),
+        "stop_id,stop_name,stop_lat,stop_lon,location_type\n"
+        "a,Mitcham Test Stop,51.4,-0.16,0\n"
+        "b,Mitcham Invalid,NaN,0,0\n"
+        "c,Mitcham Entrance,51.4,-0.16,2\n"
+        "d,Other Stop,51.5,-0.17,0\n",
         encoding="utf-8",
     )
     response = client.get("/map-intelligence/transit/stops?q=Mitcham")
