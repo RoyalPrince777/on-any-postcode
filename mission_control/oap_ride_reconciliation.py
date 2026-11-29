@@ -202,3 +202,51 @@ def record_authenticated_settlement(*, actor_id: object, result: dict[str, Any])
         "replay_recorded": replay, "evidence_fingerprint": fingerprint,
         "independent_settlement_verified": False, "money_moved": False,
     }
+
+
+def readback_ride_settlement(*, actor_id: object, booking_id: object, journal: object) -> dict[str, Any]:
+    """Read provider settlement only for a canonical Ride payment and audited match."""
+    actor = str(uuid.UUID(str(actor_id)))
+    projection = oap_ride_payment_bridge.projection(booking_id=booking_id)
+    evidence = projection.get("submission_evidence") or {}
+    if (projection.get("bound") is not True or projection.get("payment_status") != "SETTLED"
+            or evidence.get("outcome") != "ACCEPTED"
+            or not evidence.get("provider_id") or not evidence.get("provider_reference")):
+        raise ValueError("settlement_readback_binding_required")
+    payment_id = str(projection["payment_id"])
+    journal_id = str(getattr(journal, "journal_id", ""))
+    payment_hash = hashlib.sha256(payment_id.encode()).hexdigest()
+    journal_hash = hashlib.sha256(journal_id.encode()).hexdigest()
+    with postgres_db.connect(readonly=True) as connection:
+        record = authority.require_human_authority(connection, actor)
+        if int(record["authority_level"]) != 0:
+            raise PermissionError("human_authority_level_required")
+        previous = connection.execute(
+            """SELECT 1 FROM audit_events
+               WHERE action=%s AND metadata->>'payment_hash'=%s
+                 AND metadata->>'journal_hash'=%s
+                 AND metadata->>'callback_signature_verified'='true'
+                 AND metadata->>'journal_matched'='true' LIMIT 1""",
+            (SETTLEMENT_AUDIT_ACTION, payment_hash, journal_hash),
+        ).fetchone()
+        if previous is None:
+            raise ValueError("signed_settlement_audit_required")
+    observed = sika_secure_provider_runtime.read_settlement(
+        provider_id=evidence["provider_id"], payment_id=payment_id,
+        provider_reference=evidence["provider_reference"],
+    )
+    result = reconcile_ride_payment(
+        booking_id=booking_id, journal=journal,
+        provider_id=observed["provider_id"], provider_reference=observed["provider_reference"],
+        journal_reference=f"payment:{payment_id}", amount=observed["amount"],
+        currency=observed["currency"], settlement_status=observed["status"],
+        evidence_hash=observed["response_sha256"],
+    )
+    if result["state"] != "MATCHED":
+        raise ValueError("settlement_readback_reconciliation_mismatch")
+    return {
+        **result, "provider_readback_observed": True,
+        "response_sha256": observed["response_sha256"],
+        "independent_settlement_verified": False,
+        "durable_readback_recorded": False, "money_moved": False,
+    }
