@@ -310,3 +310,73 @@ def test_private_vault_requires_consent_and_exact_owner_original(tmp_path, monke
     with pytest.raises(ValueError, match="original_not_found"):
         smi_founder_assets.read_private_original(store, identity_id=OWNER, asset_id=ASSET)
 
+@pytest.mark.parametrize("mime", ["audio/wav", "video/mp4"])
+def test_private_media_import_indexes_exact_original_and_reads_back(tmp_path, monkeypatch, mime):
+    import hashlib
+    import shutil
+    import subprocess
+
+    from cryptography.fernet import Fernet
+
+    if not shutil.which("ffmpeg"):
+        pytest.skip("Local media decoder unavailable")
+    original = tmp_path / ("original.wav" if mime == "audio/wav" else "original.mp4")
+    source = ["-f", "lavfi", "-i", "sine=frequency=440:duration=1"] if mime == "audio/wav" else [
+        "-f", "lavfi", "-i", "color=c=red:s=160x90:r=24:d=1",
+        "-c:v", "libx264", "-pix_fmt", "yuv420p",
+    ]
+    subprocess.run(["ffmpeg", "-v", "error", *source, str(original)],
+                   check=True, capture_output=True, timeout=30)
+    raw = original.read_bytes()
+    root = tmp_path / "vault"
+    root.mkdir(mode=0o700)
+    monkeypatch.setenv("OAP_FOUNDER_MEDIA_VAULT_ROOT", str(root))
+    monkeypatch.setenv("OAP_FOUNDER_MEDIA_VAULT_KEY", Fernet.generate_key().decode("ascii"))
+    conversation = "44444444-4444-4444-8444-444444444444"
+
+    class ImportedStore:
+        record = None
+
+        def execute(self, sql, params=()):
+            if "information_schema.tables" in sql:
+                return FakeResult((1,))
+            if "FROM smi_conversations" in sql:
+                return FakeResult((1,) if params == (conversation, OWNER) else None)
+            if "INSERT INTO smi_founder_assets" in sql:
+                assert params[0:2] == (OWNER, conversation)
+                assert params[-1] == hashlib.sha256(raw).hexdigest()
+                self.record = ("chat_attachment", params[3], params[5], params[6])
+                return FakeResult((ASSET,))
+            if "FROM smi_founder_assets WHERE identity_id=%s AND asset_id=%s" in sql:
+                return FakeResult(self.record if params == (OWNER, ASSET) else None)
+            raise AssertionError(sql)
+
+    store = ImportedStore()
+    with pytest.raises(ValueError, match="conversation_not_owned"):
+        smi_founder_assets.index_private_media_import(
+            store, identity_id=OTHER, conversation_id=conversation, raw=raw, mime=mime,
+        )
+    asset = smi_founder_assets.index_private_media_import(
+        store, identity_id=OWNER, conversation_id=conversation, raw=raw, mime=mime,
+    )
+    assert asset == ASSET
+    saved = smi_founder_assets.save_private_original(
+        store, identity_id=OWNER, asset_id=asset, raw=raw, consent=True,
+    )
+    assert saved["readback_verified"] is True
+    assert smi_founder_assets.read_private_original(
+        store, identity_id=OWNER, asset_id=asset,
+    ) == (raw, mime)
+    store.record = ("chat_attachment", "video", "video/sampled-frames", "a" * 64)
+    with pytest.raises(ValueError, match="asset_unsupported"):
+        smi_founder_assets.read_private_original(store, identity_id=OWNER, asset_id=asset)
+
+
+def test_private_audio_rejects_invalid_content():
+    import shutil
+
+    if not shutil.which("ffmpeg"):
+        pytest.skip("Local audio decoder unavailable")
+    with pytest.raises(ValueError, match="audio_decode_failed"):
+        smi_founder_assets._validate_vault_media(b"not a wave file", "audio/wav")
+
