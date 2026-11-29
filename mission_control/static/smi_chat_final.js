@@ -1138,6 +1138,7 @@ refreshOps();
       check.addEventListener("click",refresh);
     }
 
+    const pendingVideoRequests=new Map();
     async function runStudioTool(toolId,button){
       const projectShell=toolId==="scene_builder"?window.OAP_SMI_PENDING_PROJECT_SHELL:null;
       window.OAP_SMI_PENDING_PROJECT_SHELL=null;
@@ -1172,26 +1173,35 @@ refreshOps();
             throw new Error("OAP Studio video renderer unavailable or unconfigured. No generation was submitted.");
           }
         }
+        const payload={
+          tool_id:toolId,
+          prompt:prompt||(toolId==="bring_alive"?"Bring this image alive with natural cinematic motion.":""),
+          source_image_data:sourceImage,
+          character_lock:Boolean(window.OAP_SMI_CHARACTER_LOCK),
+          ...(projectShell?{
+            character_lock:true,
+            video_size:projectShell.video_size,
+            video_seconds:projectShell.video_seconds
+          }:{}),
+          conversation_id:conversationId||""
+        };
+        const isVideo=["scene_builder","bring_alive"].includes(toolId);
+        let pendingKey="";
+        if(isVideo){
+          if(!globalThis.crypto?.subtle||!globalThis.crypto?.randomUUID)
+            throw new Error("Secure request identity unavailable; no video submitted.");
+          const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(payload)));
+          pendingKey=Array.from(new Uint8Array(hash),value=>value.toString(16).padStart(2,"0")).join("");
+          if(!pendingVideoRequests.has(pendingKey)){
+            if(pendingVideoRequests.size>=20)throw new Error("Resolve pending video requests in the Founder Library first.");
+            pendingVideoRequests.set(pendingKey,crypto.randomUUID());
+          }
+        }
+        payload.studio_request_id=isVideo?pendingVideoRequests.get(pendingKey):(globalThis.crypto?.randomUUID?.()||"");
         const response=await fetch(cfg.studioGenerateUrl,{
-          method:"POST",
-          credentials:"same-origin",
-          headers:{
-            "Content-Type":"application/json",
-            "X-OAP-CSRF":window.csrfToken||cfg.csrfToken||""
-          },
-          body:JSON.stringify({
-            tool_id:toolId,
-            prompt:prompt||(toolId==="bring_alive"?"Bring this image alive with natural cinematic motion.":""),
-            source_image_data:sourceImage,
-            character_lock:Boolean(window.OAP_SMI_CHARACTER_LOCK),
-            ...(projectShell?{
-              character_lock:true,
-              video_size:projectShell.video_size,
-              video_seconds:projectShell.video_seconds
-            }:{}),
-            conversation_id:conversationId||"",
-            studio_request_id:(globalThis.crypto?.randomUUID?.()||"")
-          })
+          method:"POST", credentials:"same-origin",
+          headers:{"Content-Type":"application/json","X-OAP-CSRF":window.csrfToken||cfg.csrfToken||""},
+          body:JSON.stringify(payload)
         });
         const result=await response.json();
         if(!response.ok)throw new Error(result?.error?.message||"Studio generation unavailable");
@@ -1218,6 +1228,7 @@ refreshOps();
           messages.scrollTop=messages.scrollHeight;
         }else if(artifact.kind==="video_job"&&artifact.id){
           appendVideoCard(result,toolName);
+          if(pendingKey)pendingVideoRequests.delete(pendingKey);
         }else{
           addCard(toolName,JSON.stringify(result,null,2).slice(0,2600),result.output_generated?"green":"purple");
         }
