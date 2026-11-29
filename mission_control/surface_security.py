@@ -4,9 +4,10 @@ from __future__ import annotations
 import hmac
 import ipaddress
 import os
+from threading import Lock
 from urllib import parse as urlparse
 
-from flask import Flask, Request, make_response, redirect, request
+from flask import Flask, Request, current_app, has_app_context, make_response, redirect, request
 
 _GATEWAY_HEADER = "X-OAP-SMI-Gateway"
 _CLIENT_IP_HEADER = "X-OAP-Client-IP"
@@ -72,6 +73,7 @@ def isolation_status() -> dict[str, object]:
     """Report configuration only, never claim packet-level enforcement."""
     requested = isolated_public_requested()
     return {
+        "observed_denials": _boundary_denial_snapshot(),
         "policy": ("conflicting_roles_locked" if requested and local_private_requested()
                    else "local_private_peer_boundary" if local_private_requested()
                    else "exact_public_read_allowlist" if requested else "local_or_legacy"),
@@ -215,6 +217,31 @@ def _is_private_path(path: str) -> bool:
     )
 
 
+_DENIAL_REASONS = ("local_peer_or_identity", "public_allowlist", "private_origin")
+
+
+def _boundary_denial_snapshot() -> dict[str, object]:
+    """Process-local observations only; no user details or invented HRM receipt."""
+    if not has_app_context():
+        return {"scope": "unavailable", "counts": None}
+    state = current_app.extensions.get("oap_surface_denials")
+    if state is None:
+        return {"scope": "unavailable", "counts": None}
+    with state["lock"]:
+        return {"scope": "current_process_since_start", "counts": dict(state["counts"])}
+
+
+def _record_boundary_denial(reason: str) -> None:
+    state = current_app.extensions["oap_surface_denials"]
+    with state["lock"]:
+        count = state["counts"][reason] + 1
+        state["counts"][reason] = count
+    # Log first and exponentially spaced observations to limit log flooding.
+    # Never include URLs, IP addresses, cookies, request bodies or credentials.
+    if count & (count - 1) == 0:
+        current_app.logger.warning("oap_security_boundary_denial reason=%s count=%d", reason, count)
+
+
 def _private_not_found():
     response = make_response("", 404)
     response.headers["Cache-Control"] = "no-store"
@@ -263,6 +290,10 @@ def register(app: Flask) -> None:
     )
 
     app.request_class = OAPRequest
+    app.extensions.setdefault("oap_surface_denials", {
+        "lock": Lock(),
+        "counts": dict.fromkeys(_DENIAL_REASONS, 0),
+    })
     pulse_routes.register(app)
     signal_health.register(app)
     app.register_blueprint(founder_recovery_views.bp)
@@ -287,6 +318,7 @@ def register(app: Flask) -> None:
                 or request.headers.get("X-Forwarded-For")
                 or request.headers.get("X-Forwarded-Host")
             ):
+                _record_boundary_denial("local_peer_or_identity")
                 return _private_not_found()
             # Route-level Founder authentication still applies.
             return None
@@ -300,6 +332,7 @@ def register(app: Flask) -> None:
                 or request.url_rule is None
                 or _is_private_path(request.path)
             ):
+                _record_boundary_denial("public_allowlist")
                 return _private_not_found()
             return None
         if not _is_private_path(request.path):
@@ -318,6 +351,7 @@ def register(app: Flask) -> None:
             if handoff is not None:
                 return handoff
         if public_surface_enforced() or gateway_configured():
+            _record_boundary_denial("private_origin")
             return _private_not_found()
         return None
 
