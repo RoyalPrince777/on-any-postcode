@@ -136,3 +136,49 @@ def test_authenticated_settlement_callback_requires_exact_signed_final_event(mon
         adapter.authenticate_settlement_callback(**(arguments | {
             "body": captured, "signature": captured_signature,
         }))
+
+
+def test_signed_settlement_audit_deduplicates_and_rejects_conflicting_event(monkeypatch):
+    from contextlib import contextmanager
+
+    adapter = oap_ride_reconciliation
+    saved = []
+
+    class Connection:
+        def execute(self, sql, params):
+            return self
+
+        def fetchone(self):
+            return (saved[0]["fingerprint"],) if saved else None
+
+        def commit(self):
+            pass
+
+    @contextmanager
+    def connect():
+        yield Connection()
+
+    monkeypatch.setattr(adapter.postgres_db, "connect", connect)
+    monkeypatch.setattr(adapter.authority, "require_human_authority", lambda *args: {"authority_level": 0})
+    monkeypatch.setattr(
+        adapter.approval_service, "_write_audit",
+        lambda connection, **kwargs: saved.append(kwargs["metadata"]),
+    )
+    actor = "00000000-0000-0000-0000-000000000001"
+    result = {
+        "state": "MATCHED", "callback_signature_verified": True,
+        "durable_journal_readback": True, "provider_id": "p",
+        "provider_event_id": "event-0001", "callback_body_sha256": "a" * 64,
+        "booking_id": "b1", "payment_id": "pay-1", "journal_id": "j1",
+    }
+    first = adapter.record_authenticated_settlement(actor_id=actor, result=result)
+    assert first["durable_callback_evidence_recorded"] is True
+    assert first["replay_recorded"] is False
+    assert first["independent_settlement_verified"] is False
+    assert adapter.record_authenticated_settlement(actor_id=actor, result=result)["replay_recorded"] is True
+    assert len(saved) == 1
+    with pytest.raises(ValueError, match="conflicting_settlement_event_replay"):
+        adapter.record_authenticated_settlement(actor_id=actor, result=result | {"callback_body_sha256": "b" * 64})
+    with pytest.raises(ValueError, match="authenticated_settlement_match_required"):
+        adapter.record_authenticated_settlement(actor_id=actor, result=result | {"callback_signature_verified": False})
+    assert len(saved) == 1
