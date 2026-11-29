@@ -1136,7 +1136,7 @@ def reserve_studio_video(identity_id: object, request_id: object, fingerprint: s
         raise ValueError("invalid_studio_video_reservation")
     try:
         with postgres_db.connect() as connection:
-            connection.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (identity + title,))
+            connection.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (identity + fingerprint,))
             row = connection.execute(
                 """SELECT body FROM oap_workspace_records
                    WHERE identity_id=%s AND workspace_id='governance' AND title=%s
@@ -1146,6 +1146,18 @@ def reserve_studio_video(identity_id: object, request_id: object, fingerprint: s
                 record = json.loads(row[0])
                 if record.get("fingerprint") != fingerprint or record.get("tool_id") != tool_id:
                     raise ValueError("studio_video_request_conflict")
+                return {**record, "submit": False}
+            # After a reload the client may lose its in-memory request ID.
+            # Never submit the same unresolved payload under another UUID.
+            pending = connection.execute(
+                """SELECT body FROM oap_workspace_records
+                   WHERE identity_id=%s AND workspace_id='governance' AND title LIKE %s
+                     AND body::jsonb->>'fingerprint'=%s
+                     AND body::jsonb->>'state'='submission_uncertain'
+                   LIMIT 1""", (identity, _STUDIO_VIDEO_PREFIX + "%", fingerprint),
+            ).fetchone()
+            if pending:
+                record = json.loads(pending[0])
                 return {**record, "submit": False}
             record = {"request_id": str(uuid.UUID(str(request_id))), "fingerprint": fingerprint,
                       "tool_id": tool_id, "state": "submission_uncertain", "video_id": None}
@@ -1172,7 +1184,7 @@ def finish_studio_video(identity_id: object, request_id: object, fingerprint: st
     clean_id = _validated_video_id(video_id)
     try:
         with postgres_db.connect() as connection:
-            connection.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (identity + title,))
+            connection.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (identity + fingerprint,))
             row = connection.execute(
                 """SELECT body FROM oap_workspace_records
                    WHERE identity_id=%s AND workspace_id='governance' AND title=%s LIMIT 1""",
@@ -1214,3 +1226,23 @@ def list_studio_video_jobs(identity_id: object) -> list[dict]:
         return result
     except Exception as exc:
         raise WorkspaceUnavailable("studio_video_recovery_unavailable") from exc
+
+
+def owns_studio_video(identity_id: object, video_id: object) -> bool:
+    """An actual saved owner/job binding is required before provider retrieval."""
+    from .studio_media_backend import _validated_video_id
+
+    identity = _identity(identity_id)
+    clean_id = _validated_video_id(video_id)
+    try:
+        with postgres_db.connect(readonly=True) as connection:
+            return connection.execute(
+                """SELECT 1 FROM oap_workspace_records
+                   WHERE identity_id=%s AND workspace_id='governance' AND title LIKE %s
+                     AND body::jsonb->>'video_id'=%s
+                     AND body::jsonb->>'state'='submitted'
+                   LIMIT 1""",
+                (identity, _STUDIO_VIDEO_PREFIX + "%", clean_id),
+            ).fetchone() is not None
+    except Exception as exc:
+        raise WorkspaceUnavailable("studio_video_owner_lookup_failed") from exc
