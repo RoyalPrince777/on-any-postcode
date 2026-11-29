@@ -22,6 +22,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 from oap.smi.capability_fabric import capability_descriptions, select_capabilities
 from oap.smi.capability_fabric import status as capability_fabric_status
+from oap.smi.intelligence_capability_registry import business_profiles
 
 from . import home_node_bridge
 
@@ -130,7 +131,9 @@ def _local_messages(
         "You may recommend and write reviewable code, but never claim an apply, commit, merge, "
         "deploy, payment, dispatch or other protected action occurred unless verified evidence "
         "says it did. Use the OAP intelligence capabilities supplied in routing context as "
-        "task strategies, not as proof that a tool/provider was actually used."
+        "task strategies, not as proof that a tool/provider was actually used. Business task "
+        "profiles are advisory guidance only; use verified business data and do not invent "
+        "results, agent votes or execution. No outreach, spending or publication is authorised."
     )
     if code_mode:
         system += (
@@ -149,6 +152,7 @@ def _local_messages(
         "capability_guidance": (brain or {}).get(
             "intelligence_capability_descriptions", ()
         ),
+        "business_task_profiles": (brain or {}).get("business_task_profiles", ()),
         "hrm_lessons": [str(item)[:300] for item in (adaptive_memory or [])[-5:]],
     }
     messages: list[dict[str, str]] = [
@@ -411,6 +415,7 @@ def generate(
     if cancel_check is not None:
         cancel_check()
     enriched_brain = _enrich_brain(message, brain)
+    enriched_brain["business_task_profiles"] = list(business_profiles(message))
     use_first_party = (
         not image_data
         and not (media or {}).get("content_items")
