@@ -12,6 +12,7 @@ import json
 import os
 import shutil
 import subprocess
+import time
 import uuid
 from pathlib import Path
 
@@ -37,7 +38,7 @@ def _owner_file(root: Path, name: str, suffixes: frozenset[str]) -> Path:
     return path
 
 
-def _verify_mp4(binary_path: Path, *, expected_seconds: float) -> None:
+def _verify_mp4(binary_path: Path, *, expected_seconds: float) -> int:
     """Require a decoder-readable video stream before declaring a render complete."""
     ffprobe = shutil.which("ffprobe")
     if not ffprobe:
@@ -45,14 +46,14 @@ def _verify_mp4(binary_path: Path, *, expected_seconds: float) -> None:
     try:
         result = subprocess.run(
             [
-                ffprobe, "-v", "error", "-select_streams", "v:0",
-                "-show_entries", "format=duration:stream=codec_type,width,height",
+                ffprobe, "-v", "error", "-select_streams", "v:0", "-count_frames",
+                "-show_entries", "format=duration:stream=codec_type,width,height,nb_read_frames",
                 "-of", "json", str(binary_path),
             ],
             stdin=subprocess.DEVNULL, capture_output=True, text=True,
             timeout=20, check=False,
         )
-        if result.returncode:
+        if result.returncode or result.stderr:
             raise StudioRenderUnavailable("studio_mp4_probe_failed")
         metadata = json.loads(result.stdout)
         tracks = metadata.get("streams") or []
@@ -63,8 +64,10 @@ def _verify_mp4(binary_path: Path, *, expected_seconds: float) -> None:
             and int(tracks[0].get("height", 0)) > 0
             and duration > 0
             and abs(duration - expected_seconds) <= 0.2
+            and int(tracks[0].get("nb_read_frames") or 0) > 0
         ):
             raise StudioRenderUnavailable("studio_mp4_probe_invalid")
+        return int(tracks[0]["nb_read_frames"])
     except (OSError, subprocess.TimeoutExpired, ValueError, TypeError, KeyError) as exc:
         raise StudioRenderUnavailable("studio_mp4_probe_failed") from exc
 
@@ -73,6 +76,7 @@ def render_still_video(
     *, owner_directory: str, image_name: str, output_name: str,
     seconds: int = 4, audio_name: str | None = None,
     ffmpeg_binary: str = "ffmpeg",
+    preview: bool = False,
 ) -> dict[str, object]:
     """Render a 24fps MP4 from previously verified, owner-local assets.
 
@@ -112,6 +116,12 @@ def render_still_video(
             "-loop", "1", "-framerate", "24", "-i", str(source)]
     if audio:
         args.extend(["-i", str(audio)])
+    # Preserve full-size default exports. Preview is explicit and bounded.
+    if preview:
+        args.extend(["-vf", "scale=1280:1280:force_original_aspect_ratio=decrease:force_divisible_by=2",
+                     "-preset", "veryfast"])
+    else:
+        args.extend(["-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2"])
     args.extend(["-t", str(seconds), "-c:v", "libx264", "-pix_fmt", "yuv420p"])
     if audio:
         args.extend(["-c:a", "aac", "-af", "apad"])
@@ -119,8 +129,10 @@ def render_still_video(
         args.append("-an")
     args.extend(["-movflags", "+faststart", str(temp)])
     try:
+        started = time.perf_counter()
         result = subprocess.run(args, stdin=subprocess.DEVNULL, capture_output=True,
                                 text=True, timeout=90, check=False)
+        encode_seconds = max(time.perf_counter() - started, 1e-9)
         if result.returncode != 0 or not temp.is_file():
             raise StudioRenderUnavailable("studio_ffmpeg_render_failed")
         count = temp.stat().st_size
@@ -130,7 +142,9 @@ def render_still_video(
             header = file.read(32)
         if b"ftyp" not in header[:16]:
             raise StudioRenderUnavailable("studio_mp4_header_invalid")
-        _verify_mp4(temp, expected_seconds=seconds)
+        decoded_frames = _verify_mp4(temp, expected_seconds=seconds)
+        if decoded_frames != seconds * 24:
+            raise StudioRenderUnavailable("studio_mp4_frame_count_invalid")
         # Avoid replacing any existing user asset.
         try:
             os.link(temp, target)
@@ -140,6 +154,10 @@ def render_still_video(
             digest = hashlib.file_digest(file, "sha256").hexdigest()
         return {"filename": output_name, "mime_type": "video/mp4",
                 "size_bytes": count, "sha256": digest, "rendered": True,
+                "decoded_frames": decoded_frames, "output_fps": 24,
+                "encode_seconds": encode_seconds,
+                "measured_encode_fps": decoded_frames / encode_seconds,
+                "preview": preview, "render_engine_700_fps_proven": False,
                 "published": False, "founder_final": True}
     except subprocess.TimeoutExpired as exc:
         raise StudioRenderUnavailable("studio_ffmpeg_timeout") from exc
@@ -207,19 +225,21 @@ def export_owned_gif_as_mp4(
         raise StudioRenderUnavailable("studio_gif_probe_failed") from exc
     temp = candidate / ("." + uuid.uuid4().hex + ".mp4")
     try:
+        started = time.perf_counter()
         result = subprocess.run(
             [ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-n",
              "-stream_loop", "-1", "-i", str(source), "-t", f"{duration:.3f}",
-             "-vf", "fps=25,format=yuv420p", "-c:v", "libx264",
+             "-vf", "fps=25,pad=ceil(iw/2)*2:ceil(ih/2)*2,format=yuv420p", "-c:v", "libx264",
              "-movflags", "+faststart", str(temp)],
             stdin=subprocess.DEVNULL, capture_output=True, timeout=90, check=False,
         )
+        encode_seconds = max(time.perf_counter() - started, 1e-9)
         if result.returncode or not temp.is_file():
             raise StudioRenderUnavailable("studio_gif_export_failed")
         size = temp.stat().st_size
         if not 0 < size <= _MAX_OUTPUT_BYTES:
             raise StudioRenderUnavailable("studio_mp4_size_invalid")
-        _verify_mp4(temp, expected_seconds=duration)
+        decoded_frames = _verify_mp4(temp, expected_seconds=duration)
         try:
             os.link(temp, target)
         except FileExistsError as exc:
@@ -232,6 +252,10 @@ def export_owned_gif_as_mp4(
             "filename": output_name, "mime_type": "video/mp4",
             "sha256": digest, "source_sha256": source_digest,
             "size_bytes": size, "rendered": True, "ai_generated_in_smi": False,
+            "decoded_frames": decoded_frames, "output_fps": 25,
+            "encode_seconds": encode_seconds,
+            "measured_encode_fps": decoded_frames / encode_seconds,
+            "render_engine_700_fps_proven": False,
             "kind": "existing_gif_export", "published": False,
             "payment_authorised": False, "founder_final": True,
         }
