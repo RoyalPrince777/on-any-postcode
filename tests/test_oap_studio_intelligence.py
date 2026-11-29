@@ -592,3 +592,17 @@ def test_studio_video_recovery_reserves_before_provider_and_reuses_existing_job(
     assert "pendingVideoRequests.get(pendingKey)" in client
     assert "Resume saved video job" in client
     assert "Submission uncertain · review before retrying" in client
+
+
+def test_studio_video_routes_require_owner_job_binding_before_provider_access():
+    views = (ROOT / "mission_control" / "views.py").read_text()
+    for route, provider in (
+        ("def smi_studio_video_status", "studio_intelligence.generation_status("),
+        ("def smi_studio_video_content", "studio_intelligence.generation_content("),
+    ):
+        body = views.split(route, 1)[1].split("@bp.", 1)[0]
+        assert body.index("workspaces.owns_studio_video(") < body.index(provider)
+        assert "studio_video_not_found" in body
+    store = (ROOT / "mission_control" / "workspaces.py").read_text()
+    assert "AND body::jsonb->>'state'='submission_uncertain'" in store
+    assert "AND body::jsonb->>'state'='submitted'" in store
