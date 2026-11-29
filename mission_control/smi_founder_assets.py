@@ -12,11 +12,13 @@ import base64
 import hashlib
 import os
 import re
+import shutil
 import stat
+import subprocess
 import tempfile
 from pathlib import Path
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from cryptography.fernet import Fernet, InvalidToken
 
@@ -424,7 +426,43 @@ def prepare_studio_handoff(
 # Vault storage is opt-in and uses a dedicated, operator-configured private root.
 VAULT_MAX_BYTES = 20 * 1024 * 1024
 VAULT_ACCESS_SECONDS = 30 * 24 * 60 * 60
-_VAULT_MIMES = frozenset({"image/png", "image/jpeg", "image/webp"})
+_VAULT_IMAGE_MIMES = frozenset({"image/png", "image/jpeg", "image/webp"})
+_VAULT_AUDIO_FORMATS = {
+    "audio/wav": "wav", "audio/x-wav": "wav",
+    "audio/mpeg": "mp3", "audio/mp3": "mp3",
+}
+_VAULT_MIMES = _VAULT_IMAGE_MIMES | frozenset(_VAULT_AUDIO_FORMATS) | {"video/mp4"}
+
+
+def _validate_vault_media(raw: bytes, mime: str) -> None:
+    """Decode a bounded original locally; never fetch external media."""
+    if mime in _VAULT_IMAGE_MIMES:
+        studio_media_backend._verified_image_metadata(base64.b64encode(raw).decode("ascii"), mime)
+        return
+    if mime == "video/mp4":
+        studio_media_backend._verify_video_bytes(raw)
+        return
+    demuxer = _VAULT_AUDIO_FORMATS.get(mime)
+    if demuxer is None:
+        raise ValueError("founder_vault_asset_unsupported")
+    binary = shutil.which("ffmpeg")
+    if binary is None:
+        raise RuntimeError("founder_vault_audio_decoder_unavailable")
+    try:
+        result = subprocess.run(
+            [binary, "-nostdin", "-v", "error", "-xerror",
+             "-protocol_whitelist", "pipe", "-f", demuxer, "-i", "pipe:0",
+             "-map", "0:a:0", "-vn", "-sn", "-dn", "-t", "600",
+             "-progress", "pipe:1", "-nostats", "-f", "null", "-"],
+            input=raw, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            timeout=45, check=False,
+        )
+        times = [int(line.split(b"=", 1)[1]) for line in result.stdout.splitlines()
+                 if line.startswith(b"out_time_us=") and line.split(b"=", 1)[1].isdigit()]
+        if result.returncode or not times or not 0 < max(times) < 600_000_000:
+            raise ValueError("founder_vault_audio_decode_failed")
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise RuntimeError("founder_vault_audio_decode_failed") from exc
 
 
 def _vault_configuration() -> tuple[Path, Fernet]:
@@ -456,8 +494,13 @@ def _vault_record(connection: object, identity_id: object, asset_id: object) -> 
     if row is None:
         raise ValueError("founder_vault_asset_not_found")
     source, kind, mime, digest = map(str, row)
-    if (source != "studio_generation" or kind != "studio_image"
-            or mime not in _VAULT_MIMES or not re.fullmatch(r"[a-f0-9]{64}", digest)):
+    supported = (
+        (source == "studio_generation" and kind == "studio_image" and mime in _VAULT_IMAGE_MIMES)
+        or (source == "chat_attachment" and kind == "audio" and mime in _VAULT_AUDIO_FORMATS)
+        or (source in {"chat_attachment", "studio_generation"}
+            and kind in {"video", "studio_video"} and mime == "video/mp4")
+    )
+    if not supported or not re.fullmatch(r"[a-f0-9]{64}", digest):
         raise ValueError("founder_vault_asset_unsupported")
     return owner, asset, mime, digest
 
@@ -493,13 +536,13 @@ def _vault_read(root: Path, cipher: Fernet, owner: str, asset: str, digest: str)
 
 def save_private_original(connection: object, *, identity_id: object, asset_id: object,
                           raw: bytes, consent: bool) -> dict[str, Any]:
-    """Retain only an exact, explicitly selected Studio image; never auto-save."""
+    """Retain only an exact, explicitly selected and validated original."""
     if consent is not True:
         raise ValueError("founder_vault_consent_required")
     owner, asset, mime, digest = _vault_record(connection, identity_id, asset_id)
     if not 0 < len(raw) <= VAULT_MAX_BYTES or hashlib.sha256(raw).hexdigest() != digest:
         raise ValueError("founder_vault_original_mismatch")
-    studio_media_backend._verified_image_metadata(base64.b64encode(raw).decode("ascii"), mime)
+    _validate_vault_media(raw, mime)
     root, cipher = _vault_configuration()
     target = root / (owner + "_" + asset + ".vault")
     token = cipher.encrypt((owner + ":" + asset + ":").encode("ascii") + raw)
@@ -545,3 +588,35 @@ def delete_private_original(connection: object, *, identity_id: object,
         raise RuntimeError("founder_vault_delete_failed") from exc
     return {"asset_id": asset, "vault_copy_removed": True, "metadata_retained": True}
 
+def index_private_media_import(connection: object, *, identity_id: object,
+                               conversation_id: object, raw: bytes, mime: str) -> str:
+    """Register an explicit audio/video original, not an old sampled-frame record."""
+    owner = _uuid(identity_id, "identity_id")
+    conversation = _uuid(conversation_id, "conversation_id")
+    if not _table_available(connection):
+        raise RuntimeError("founder_asset_schema_pending")
+    if not connection.execute(
+        "SELECT 1 FROM smi_conversations WHERE conversation_id=%s AND identity_id=%s",
+        (conversation, owner),
+    ).fetchone():
+        raise ValueError("studio_conversation_not_owned")
+    if mime not in _VAULT_AUDIO_FORMATS and mime != "video/mp4":
+        raise ValueError("founder_vault_asset_unsupported")
+    if not 0 < len(raw) <= VAULT_MAX_BYTES:
+        raise ValueError("founder_vault_original_mismatch")
+    _vault_configuration()
+    request_id = str(uuid4())
+    kind = "video" if mime == "video/mp4" else "audio"
+    suffix = "mp4" if kind == "video" else _VAULT_AUDIO_FORMATS[mime]
+    row = connection.execute(
+        """INSERT INTO smi_founder_assets
+           (identity_id,conversation_id,request_id,source,asset_kind,filename,
+            mime_type,content_sha256,frame_count,raw_content_retained)
+           VALUES (%s,%s,%s,'chat_attachment',%s,%s,%s,%s,0,FALSE)
+           RETURNING asset_id""",
+        (owner, conversation, request_id, kind, f"oap-original-{request_id[:8]}.{suffix}",
+         mime, hashlib.sha256(raw).hexdigest()),
+    ).fetchone()
+    if not row:
+        raise RuntimeError("founder_vault_index_failed")
+    return str(row[0])
