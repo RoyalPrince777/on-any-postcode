@@ -76,7 +76,7 @@ body.smi-chat-open .smi-welcome{opacity:0;animation:none}
    <div class="status"><span>Green Gate</span><b class="unknown">NOT CHECKED</b></div>
 <a class="evidence-link" href="/mission/smi/status">Check evidence ↗</a>
    {% if route_inventory is defined %}
-   <details class="ci-receipt" id="smi-route-inventory">
+   <details class="ci-receipt route-inventory" id="smi-route-inventory">
      <summary><span>Routes</span><span>{{ route_inventory.duplicate_route_methods }} duplicate registrations</span></summary>
      <div class="ci-receipt-content">
        <p>{{ route_inventory.registered_route_methods }} registered route/method pairs. Registration only; runtime unknown.</p>
