@@ -56,6 +56,40 @@ body.smi-chat-open .smi-welcome{opacity:0;animation:none}
  .character-art img{animation:none!important;will-change:auto!important;transform:translateX(-50%)}
  .smi-welcome{animation:none!important;opacity:1!important;transform:translateX(-50%)}
 }
+
+/* Evidence controls reuse the original royal palette and existing status panel. */
+.mission-evidence-heading{display:flex;flex-wrap:wrap;justify-content:space-between;gap:5px;padding:10px 12px;color:var(--gold);font-size:11px}
+.mission-evidence-heading strong{color:#d7bdf3;font-weight:600}
+.mission-evidence{margin:0 10px 10px;border:1px solid #67527f;border-radius:10px;background:#0b1024;overflow:hidden}
+.mission-evidence>summary{display:flex;align-items:center;gap:9px;min-height:48px;padding:9px 10px;cursor:pointer;list-style:none;color:var(--gold);font-size:12px}
+.mission-evidence>summary::-webkit-details-marker{display:none}
+.mission-evidence>summary svg{width:22px;height:22px;color:#bb9be6}
+.mission-evidence>summary span{flex:1;min-width:0;font-weight:700}
+.mission-evidence>summary small{display:block;color:var(--muted);font-size:10px;font-weight:400}
+.mission-evidence>summary b{font-size:10px;font-weight:500;color:#c9b4e7}
+.mission-evidence>summary:after{content:"+";font-size:17px}
+.mission-evidence[open]>summary:after{content:"−"}
+.mission-evidence-body{padding:0 10px 10px;color:var(--muted);font-size:11px;overflow-wrap:anywhere}
+.mission-evidence-body h3{font-size:12px;color:var(--gold);margin:10px 0 6px}
+.mission-evidence-body p{margin:8px 0;line-height:1.5}
+.mission-facts{margin:0}
+.mission-facts div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 8px;padding:7px 0;border-top:1px solid #4e485e60}
+.mission-facts dd{margin:0;color:#e3d4f5}
+.mission-counts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.mission-counts div{padding:8px 3px;text-align:center;background:#10152b;border:1px solid #55476a;border-radius:6px}
+.mission-counts strong,.mission-counts small{display:block}
+.mission-counts strong{font-size:17px;color:var(--gold);font-variant-numeric:tabular-nums}
+.mission-counts small{font-size:10px}
+.mission-system-list{list-style:none;padding:0;margin:8px 0}
+.mission-system-list li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid #4e485e60}
+.mission-system-list strong,.mission-system-list small{display:block}
+.mission-system-list strong{color:#f0e7fc;font-size:12px}
+.mission-system-list small{font-size:10px;margin-top:3px}
+.mission-system-list b{font-size:10px;font-weight:600;text-align:right;color:#c4b7d1;flex-shrink:0}
+.mission-system-list b.observed{color:#d9bcf7}
+.mission-system-list b.missing{color:#e9a9b0}
+.mission-action{display:flex;align-items:center;min-height:44px;padding:7px 0;color:var(--gold);border-top:1px solid #4e485e60}
+@media(max-width:760px){.mission-evidence>summary{font-size:14px;min-height:52px}.mission-evidence-body{font-size:13px}.mission-system-list strong{font-size:13px}.mission-system-list small{font-size:11px}.mission-system-list b{font-size:11px}.mission-evidence-heading{font-size:12px}}
 </style></head>
 <body><a class="skip" href="#main">Skip to SMI</a><svg class="symbols" aria-hidden="true"><symbol id="i-world" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18M5 6h14M5 18h14"/></symbol><symbol id="i-signal" viewBox="0 0 24 24"><path d="m12 3 8 17-8-4-8 4 8-17Zm0 5v8"/></symbol><symbol id="i-link" viewBox="0 0 24 24"><path d="M7 6a8 8 0 0 0 0 12M17 6a8 8 0 0 1 0 12M10 9a4 4 0 0 0 0 6M14 9a4 4 0 0 1 0 6"/><circle cx="12" cy="12" r="1"/></symbol><symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 4h16v12H9l-5 4V4Z"/><path d="M8 9h8M8 12h5"/></symbol><symbol id="i-tv" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m9 2 3 3 3-3M8 22h8m-6-13 5 3-5 3V9Z"/></symbol><symbol id="i-home" viewBox="0 0 24 24"><path d="m3 11 9-8 9 8M5 10v11h5v-7h4v7h5V10"/></symbol><symbol id="i-arena" viewBox="0 0 24 24"><path d="m12 3 9 17H3L12 3Zm-5 9h10M8 20l4-17 4 17"/></symbol><symbol id="i-music" viewBox="0 0 24 24"><path d="M10 17V5l10-2v12M10 8l10-2"/><ellipse cx="6" cy="18" rx="4" ry="3"/><ellipse cx="16" cy="16" rx="4" ry="3"/></symbol><symbol id="i-market" viewBox="0 0 24 24"><path d="M4 8h16l-1 13H5L4 8Zm4 0V6a4 4 0 0 1 8 0v2"/></symbol><symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 22v-4a8 8 0 0 1 16 0v4H4Z"/></symbol><symbol id="i-shield" viewBox="0 0 24 24"><path d="m12 2 8 4v7c0 4-4 7-8 9-4-2-8-5-8-9V6l8-4Z"/><path d="m8 12 3 3 5-6"/></symbol><symbol id="i-sika" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15 7H9v5h6v5H9m3-12v14"/></symbol><symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="m10 2 4 0 1 4 3-1 3 3-2 3 3 2-2 4-4-1-1 4h-5l-1-4-4 1-2-4 3-2-2-3 3-3 3 1 1-4Z"/></symbol><symbol id="i-book" viewBox="0 0 24 24"><path d="M12 5C8 2 4 3 2 4v16c4-2 7-1 10 1 3-2 6-3 10-1V4c-2-1-6-2-10 1Zm0 0v16"/></symbol><symbol id="i-lab" viewBox="0 0 24 24"><path d="M8 2h8M10 2v8L3 21h18l-7-11V2M7 15h10"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 7 7"/></symbol><symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v4m-4 0h8"/></symbol><symbol id="i-war" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/><path d="M12 0v4m0 16v4M0 12h4m16 0h4"/></symbol><symbol id="i-brain" viewBox="0 0 24 24"><path d="M12 4C9 0 5 3 6 6 1 5 1 11 4 12 0 15 4 20 7 18c0 5 5 5 5 1V4Zm0 0c3-4 7-1 6 2 5-1 5 5 2 6 4 3 0 8-3 6 0 5-5 5-5 1M7 8l5 2m0 5-5-1m10-6-5 2m0 5 5-1"/></symbol><symbol id="i-infinity" viewBox="0 0 24 24"><path d="M12 12C7 3 1 6 1 12s6 9 11 0c5-9 11-6 11 0s-6 9-11 0Z"/></symbol><symbol id="i-menu" viewBox="0 0 24 24"><path d="M3 5h18M3 12h18M3 19h18"/></symbol><symbol id="i-leaf" viewBox="0 0 24 24"><path d="M21 3C8 1 1 10 6 18s17-1 15-15ZM5 21 17 7M10 16v-6m1 4h6"/></symbol></svg>
 <div class="shell">
@@ -76,27 +110,58 @@ body.smi-chat-open .smi-welcome{opacity:0;animation:none}
    <div class="status"><span>Green Gate</span><b class="unknown">NOT CHECKED</b></div>
 <a class="evidence-link" href="/mission/smi/status">Check evidence ↗</a>
    {% if route_inventory is defined %}
+   <div class="mission-evidence-heading"><span>Commander</span><strong>Publication locked</strong></div>
+   <details class="mission-evidence" id="smi-cyber-security">
+     <summary><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#i-shield"/></svg><span>Cyber Security<small>Guardian · AEGIS</small></span><b>Review</b></summary>
+     <div class="mission-evidence-body">
+       {% set cyber = route_inventory.cyber_security %}
+       <dl class="mission-facts">
+         <div><dt>Access policy</dt><dd>{{ cyber.policy|replace('_',' ') }}</dd></div>
+         <div><dt>Public role</dt><dd>{{ 'Yes' if cyber.role_public else 'No' }}</dd></div>
+         <div><dt>Legacy gateway</dt><dd>{{ 'Available' if cyber.gateway_bypass_enabled else 'Disabled' }}</dd></div>
+         <div><dt>Network isolation</dt><dd>{{ cyber.network_isolation }}</dd></div>
+         <div><dt>Firewall / VPN</dt><dd>Not certified</dd></div>
+       </dl>
+       {% if cyber.observed_denials and cyber.observed_denials.counts is not none %}
+       <h3>Observed request denials</h3>
+       <div class="mission-counts">
+         <div><strong>{{ cyber.observed_denials.counts.local_peer_or_identity }}</strong><small>Local boundary</small></div>
+         <div><strong>{{ cyber.observed_denials.counts.public_allowlist }}</strong><small>Public allowlist</small></div>
+         <div><strong>{{ cyber.observed_denials.counts.private_origin }}</strong><small>Private origin</small></div>
+       </div>
+       <p>Current server process. Counts reset on restart. Zero does not prove safety. Not an HRM receipt.</p>
+       {% endif %}
+       <p>Configuration is not live firewall or VPN evidence.</p>
+       <a class="mission-action" href="/guardian">Guardian controls ↗</a>
+     </div>
+   </details>
+   <details class="mission-evidence" id="smi-full-organism">
+     <summary><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#i-brain"/></svg><span>Full Organism<small>{{ route_inventory.organism_systems|length }} canonical systems</small></span><b>Evidence</b></summary>
+     <div class="mission-evidence-body">
+       {% set receipt = route_inventory.organism_health_receipt %}
+       {% if receipt and receipt.observed is sameas true %}
+       <p>Organism health receipt: {{ receipt.receipt_id }} · <time>{{ receipt.created_at }}</time>.</p>
+       <p>Current worker revision: {{ receipt.current_worker_revision }}. Independent certification outstanding.</p>
+       {% else %}
+       <p>Organism health receipt: {{ 'no recent successful receipt' if receipt and receipt.observed is sameas false else 'unknown' }}.</p>
+       {% endif %}
+       <ul class="mission-system-list">
+       {% for system in route_inventory.organism_systems %}
+         {% set observation = receipt.system_observations.get(system.id) if receipt and receipt.observed is sameas true else none %}
+         <li><span><strong>{{ system.name }}</strong><small>{{ system.anatomy }}{% if observation %} · {{ observation[0]|replace('_',' ') }}{% endif %}</small></span><b class="{{ 'observed' if observation and observation[1] is sameas true else 'missing' if observation and observation[1] is sameas false else 'unknown' }}">{{ 'Observed' if observation and observation[1] is sameas true else ('Not observed' if observation and observation[1] is sameas false else 'Unknown') }}</b></li>
+       {% endfor %}
+       </ul>
+       <p>Observed does not mean independently verified.</p>
+       <a class="mission-action" href="/mission/organism">Full anatomy ↗</a>
+       <a class="mission-action" href="/mission/war-room">War Room ↗</a>
+       <a class="mission-action" href="/mission/smi">Refresh evidence</a>
+     </div>
+   </details>
    <details class="ci-receipt route-inventory" id="smi-route-inventory">
      <summary><span>Routes</span><span>{{ route_inventory.duplicate_route_methods }} duplicate registrations</span></summary>
      <div class="ci-receipt-content">
        <p>{{ route_inventory.registered_route_methods }} registered route/method pairs. Registration only; runtime unknown.</p>
        <p>Commander: {{ route_inventory.commander_runtime }} · Publication locked.</p>
-       {% set receipt = route_inventory.organism_health_receipt %}
-       {% if receipt and receipt.observed is sameas true %}
-       <p>Organism health receipt: {{ receipt.receipt_id }} · {{ receipt.created_at }}. Current worker revision: {{ receipt.current_worker_revision }}. Independent certification outstanding.</p>
-       {% if receipt.system_observations %}
-       <ul>{% for system, observation in receipt.system_observations.items() %}<li>{{ system }} · {{ observation[0] }} · {{ 'observed' if observation[1] is sameas true else ('not observed' if observation[1] is sameas false else 'unknown') }}</li>{% endfor %}</ul>
-       {% endif %}
-       {% else %}
-       <p>Organism health receipt: {{ 'no recent successful receipt' if receipt and receipt.observed is sameas false else 'unknown' }}.</p>
-       {% endif %}
-       {% set cyber = route_inventory.cyber_security %}
-       <p>Cyber Security: {{ cyber.policy }} · Public role: {{ 'yes' if cyber.role_public else 'no' }} · Legacy gateway exception: {{ 'available' if cyber.gateway_bypass_enabled else 'disabled' }}.</p>
-       <p>Network isolation: {{ cyber.network_isolation }}. Configuration is not live firewall or VPN evidence.</p>
-       {% if cyber.observed_denials and cyber.observed_denials.counts is not none %}
-       <p>Observed request denials (current server process): local boundary {{ cyber.observed_denials.counts.local_peer_or_identity }} · public allowlist {{ cyber.observed_denials.counts.public_allowlist }} · private origin {{ cyber.observed_denials.counts.private_origin }}.</p>
-       <p>Counts reset on restart; zero is not evidence of safety. Not an HRM receipt.</p>
-       {% endif %}
        {% set index = route_inventory.internet_index %}
        <p>WWW Index: {{ index.state }} · Pages: {{ index.pages if index.pages is not none else 'Unknown' }} · Last indexed: {{ index.latest_indexed_at or 'Unknown' }}.</p>
        <p>Index read-back does not certify crawler execution, freshness or public release.</p>
