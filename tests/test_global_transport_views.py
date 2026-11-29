@@ -1037,3 +1037,62 @@ def test_commander_live_status_does_not_reuse_unavailable_gate_counts():
     assert state["operational_percent"] is None
     assert "Evidence unavailable" in state["status"]
     assert state["quality_score"] is None
+
+
+def test_commercial_commander_is_private_and_never_certifies_revenue(client, monkeypatch):
+    from mission_control import transport_commercial_evidence, web_security
+
+    url = "/my-world/transport-control?format=commercial"
+    with client.application.test_client() as anonymous:
+        assert anonymous.get(url, follow_redirects=False).status_code in {302, 303}
+    monkeypatch.setattr(web_security, "private_authority_allowed", lambda user: False)
+    assert client.get(url).status_code == 403
+    monkeypatch.setattr(web_security, "private_authority_allowed", lambda user: True)
+    monkeypatch.setattr(transport_commercial_evidence.postgres_db, "configured", lambda: False)
+    response = client.get(url)
+    assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store, private"
+    data = response.get_json()
+    assert data["state"] == "unavailable"
+    assert all(value is None for value in data["groups"].values())
+    assert data["operating_cost_minor"] is None
+    assert data["independently_settled_minor"] is None
+    assert data["actual_profit_minor"] is None
+    assert data["external_settlement_verified"] is False
+
+
+def test_commercial_evidence_reads_existing_tables_and_preserves_money_precision(monkeypatch):
+    from contextlib import contextmanager
+
+    from mission_control import transport_commercial_evidence as commercial
+
+    class Rows:
+        def __init__(self, rows):
+            self.rows = rows
+
+        def fetchall(self):
+            return self.rows
+
+    class Connection:
+        def execute(self, sql):
+            if sql.startswith("SET LOCAL"):
+                return Rows([])
+            if "information_schema.tables" in sql:
+                return Rows([(name,) for name in commercial.TABLES["rides"]])
+            assert sql == commercial.QUERIES["rides"]
+            return Rows([("GBP", 2, 1, 9007199254740993, 0, None, None)])
+
+    @contextmanager
+    def connect(*, readonly=False):
+        assert readonly is True
+        yield Connection()
+
+    monkeypatch.setattr(commercial.postgres_db, "configured", lambda: True)
+    monkeypatch.setattr(commercial.postgres_db, "connect", connect)
+    state = commercial.snapshot()
+    assert state["state"] == "partial"
+    assert state["groups"]["rides"][0]["gross_minor"] == "9007199254740993"
+    assert state["groups"]["rides"][0]["driver_projection_minor"] is None
+    assert state["groups"]["payments"] is None
+    assert state["actual_profit_minor"] is None
+    assert state["money_moved"] is False
