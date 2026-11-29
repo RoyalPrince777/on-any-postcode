@@ -673,6 +673,7 @@ a:hover,a:focus-visible{border-color:var(--gold)}a:focus-visible{outline:3px sol
 <div class="gate"><span>Attributed posted operating costs</span><small data-commercial-costs>Unknown · dedicated SIKA expense accounts required</small></div>
 <div class="gate"><span>SIKA settlement review candidates</span><small data-commercial="settlement_candidates">Unknown</small></div>
 <div class="gate"><span>Signed settlement audit records (all time)</span><small data-signed-settlement-audit>Unknown</small></div>
+<div class="gate"><span>Provider readback audit records (all time)</span><small data-provider-readback-audit>Unknown</small></div>
 <div class="gate"><span>Ride reconciliation exceptions</span><small data-commercial-reconciliation>Unknown</small></div>
 <div class="gate"><span>Attributed posted income less posted expenses</span><small data-commercial-result>Unknown · dedicated income and expense accounts required</small></div>
 <div class="gate"><span>Independently settled revenue / actual profit</span><small>⚪ Unknown · final settlement and costs required</small></div>
@@ -750,6 +751,7 @@ a:hover,a:focus-visible{border-color:var(--gold)}a:focus-visible{outline:3px sol
   const commercialResult = document.querySelector("[data-commercial-result]");
   const commercialReconciliation = document.querySelector("[data-commercial-reconciliation]");
   const signedSettlementAudit = document.querySelector("[data-signed-settlement-audit]");
+  const providerReadbackAudit = document.querySelector("[data-provider-readback-audit]");
   function commercialUnknown() {
     commercial.textContent = "⚪ Commercial evidence unavailable or stale";
     commercialFields.forEach(field => { field.textContent = "Unknown"; });
@@ -757,6 +759,7 @@ a:hover,a:focus-visible{border-color:var(--gold)}a:focus-visible{outline:3px sol
     commercialResult.textContent = "Unknown";
     commercialReconciliation.textContent = "Unknown";
     signedSettlementAudit.textContent = "Unknown";
+    providerReadbackAudit.textContent = "Unknown";
   }
   const commercialLine = {
     rules: r => r.count + " active · driver " + r.driver_bps/100 + "% / platform " + r.platform_bps/100 + "%",
@@ -796,6 +799,8 @@ a:hover,a:focus-visible{border-color:var(--gold)}a:focus-visible{outline:3px sol
         data.posted_accounting_result.map(r => r.currency + " · " + r.jurisdiction
           + " · income " + r.net_posted_income_minor + " − costs " + r.net_posted_expense_minor
           + " = " + r.net_posted_result_minor + " minor units · incomplete scope, not certified cash profit").join(" | ");
+      providerReadbackAudit.textContent = data.provider_readback_audit_count === null ? "Unknown" :
+        data.provider_readback_audit_count + " distinct payment records · historical, not independently certified";
       signedSettlementAudit.textContent = data.signed_match_audit_count === null ? "Unknown" :
         data.signed_match_audit_count + " distinct recorded matches · historical, not certified cash";
       commercialReconciliation.textContent = data.reconciliation_cases === null ? "Unknown" :
