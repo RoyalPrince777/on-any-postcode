@@ -388,7 +388,18 @@ def map_intelligence_status():
 def map_intelligence_route():
     origin = " ".join(str(request.args.get("from") or request.args.get("location") or "").strip().split())[:120]
     destination = " ".join(str(request.args.get("to") or "").strip().split())[:120]
-    profile = str(request.args.get("profile") or "driving")[:20]
+    profile = str(request.args.get("profile") or "driving")[:20].strip().casefold()
+    if profile in {"transit", "bus", "rail", "train"}:
+        response = jsonify({
+            "error": {"code": "public_transport_timetable_unavailable"},
+            "requested_profile": profile,
+            "road_route_substituted": False,
+            "timetable_verified": False,
+            "fare_verified": False,
+            "operator_reference": "https://tfl.gov.uk/plan-a-journey/",
+        })
+        response.headers["Cache-Control"] = "no-store"
+        return response, 503
     from_lat = request.args.get("from_lat")
     from_lon = request.args.get("from_lon")
     coordinate_origin = from_lat is not None or from_lon is not None
