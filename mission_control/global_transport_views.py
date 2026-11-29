@@ -393,7 +393,7 @@ _INSIDE_DOORS = {
         (
             ("Shared bikes", "Mitcham discovery information", "/transport/shared-bikes/mitcham"),
             ("Provider status", "Technical availability data", "/transport/shared-bikes/status"),
-            ("Ride", "OAP Rider and Driver", "/transport/ride"),
+            ("Software subscriptions", "Private operator offer and consent records", "/transport/operators/subscriptions"),
         ),
     ),
     "control-center": (
@@ -946,6 +946,74 @@ def transport_guardian_home():
 @bp.get("/transport/operators")
 def transport_operators_home():
     return _inside_door("operators")
+
+
+@bp.get("/transport/operators/subscriptions")
+@web_security.login_required(api=True)
+def operator_subscriptions():
+    from . import travel_supply_core
+
+    try:
+        result = travel_supply_core.operator_subscription_offers(
+            owner_identity_id=web_security.authenticated_identity(),
+        )
+    except Exception:  # noqa: BLE001 - no database details exposed.
+        return _no_store(make_response(jsonify(error="operator_subscriptions_unavailable"), 503))
+    return _no_store(make_response(jsonify(result)))
+
+
+@bp.post("/transport/operators/subscriptions")
+@web_security.login_required(api=True)
+def operator_subscription_decision():
+    from . import travel_supply_core
+
+    if not web_security.csrf_valid(request):
+        return _no_store(make_response(jsonify(error="csrf_failed"), 403))
+    identity = web_security.authenticated_identity()
+    if not web_security.PUBLIC_WRITE_LIMITER.allow(identity):
+        return _no_store(make_response(jsonify(error="rate_limited"), 429))
+    if request.content_length is None or not 0 < request.content_length <= 4096:
+        return _no_store(make_response(jsonify(error="invalid_request_size"), 400))
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict) or set(payload) != {"offer_id", "terms_sha256", "decision"}:
+        return _no_store(make_response(jsonify(error="invalid_subscription_fields"), 400))
+    try:
+        result = travel_supply_core.consent_operator_subscription(owner_identity_id=identity, **payload)
+    except PermissionError:
+        return _no_store(make_response(jsonify(error="operator_subscription_denied"), 403))
+    except (TypeError, ValueError):
+        return _no_store(make_response(jsonify(error="operator_subscription_invalid"), 400))
+    except Exception:  # noqa: BLE001
+        return _no_store(make_response(jsonify(error="operator_subscriptions_unavailable"), 503))
+    return _no_store(make_response(jsonify(result)))
+
+
+@bp.post("/my-world/transport-control/subscription-offer")
+@web_security.login_required(api=True, founder_only=True)
+def founder_operator_subscription_offer():
+    from . import travel_supply_core
+
+    if not web_security.csrf_valid(request):
+        return _no_store(make_response(jsonify(error="csrf_failed"), 403))
+    identity = web_security.authenticated_identity()
+    if not web_security.PUBLIC_WRITE_LIMITER.allow(identity):
+        return _no_store(make_response(jsonify(error="rate_limited"), 429))
+    if request.content_length is None or not 0 < request.content_length <= 4096:
+        return _no_store(make_response(jsonify(error="invalid_request_size"), 400))
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict) or set(payload) != {
+        "supplier_id", "terms_version", "monthly_fee_minor", "terms_sha256",
+    }:
+        return _no_store(make_response(jsonify(error="invalid_subscription_fields"), 400))
+    try:
+        result = travel_supply_core.offer_operator_subscription(actor_id=identity, **payload)
+    except PermissionError:
+        return _no_store(make_response(jsonify(error="operator_subscription_denied"), 403))
+    except (TypeError, ValueError):
+        return _no_store(make_response(jsonify(error="operator_subscription_invalid"), 400))
+    except Exception:  # noqa: BLE001
+        return _no_store(make_response(jsonify(error="operator_subscriptions_unavailable"), 503))
+    return _no_store(make_response(jsonify(result)))
 
 
 @bp.get("/transport/control-center")
