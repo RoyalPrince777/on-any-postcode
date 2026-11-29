@@ -957,3 +957,41 @@ def test_founder_transport_exposes_actual_local_dataset_coverage(client, monkeyp
     assert "4/4 ·" in html
     assert "Present · validation required" in html
     assert "Not available" in html
+
+
+def test_transport_gates_reject_unreachable_or_incomplete_evidence(monkeypatch):
+    requirements = list(global_transport_views.EXECUTION_READINESS["ride_dispatch"]["requires"])
+    for reachable, verified in ((False, requirements), (True, requirements[:1])):
+        monkeypatch.setattr(
+            global_transport_views.transport_execution_evidence, "status",
+            lambda: {"store_reachable": reachable, "areas": {"ride_dispatch": {
+                "live_execution_authorised": True, "verified": verified, "missing": [],
+            }}},
+        )
+        readiness = global_transport_views.execution_readiness()
+        area = readiness["areas"]["ride_dispatch"]
+        assert area["live_execution_authorised"] is False
+        assert area["verified"] == (verified if reachable else [])
+        assert area["missing"] == [
+            item for item in requirements if item not in area["verified"]
+        ]
+        assert not any(global_transport_views.live_execution_gates().values())
+
+
+def test_transport_status_uses_one_execution_evidence_snapshot(monkeypatch):
+    calls = []
+
+    def evidence():
+        calls.append(True)
+        return {"store_reachable": False, "areas": {}}
+
+    monkeypatch.setattr(global_transport_views.transport_execution_evidence, "status", evidence)
+    monkeypatch.setattr(global_transport_views.operator_gateway, "status", lambda: {})
+    monkeypatch.setattr(global_transport_views.operator_gateway, "shared_bikes_status", lambda: {})
+    state = global_transport_views.status()
+    assert len(calls) == 1
+    assert state["live_external_transport_execution"] is False
+    assert state["live_execution_gates"] == {
+        key: area["live_execution_authorised"]
+        for key, area in state["execution_readiness"]["areas"].items()
+    }
