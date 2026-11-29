@@ -185,6 +185,67 @@ def runtime_status(*, stale_after_seconds: int = 90) -> dict[str, object]:
         return result
 
 
+def latest_health_receipt() -> dict[str, object]:
+    """Read an actual recent completed health job from the existing store.
+
+    A receipt is an observed runtime result, never independent certification.
+    Require a current worker heartbeat and a matching successful job.
+    """
+    result: dict[str, object] = {
+        "observed": None, "receipt_id": None, "created_at": None,
+        "revision": None, "independently_verified": False,
+        "system_observations": {},
+    }
+    try:
+        if not postgres_db.configured():
+            return result
+        with postgres_db.connect(readonly=True) as connection:
+            row = connection.execute(
+                """SELECT r.receipt_id, r.created_at, w.revision, r.detail
+                   FROM oap_runtime_receipts r
+                   JOIN oap_runtime_jobs j ON j.job_id=r.job_id
+                   JOIN oap_runtime_workers w ON w.worker_id=r.worker_id
+                   WHERE r.event_type='JOB_SUCCEEDED' AND r.state='SUCCEEDED'
+                     AND j.job_type='RUNTIME_HEALTH_PROBE' AND j.state='SUCCEEDED'
+                     AND w.status='ACTIVE'
+                     AND w.heartbeat_at BETWEEN CURRENT_TIMESTAMP - INTERVAL '90 seconds'
+                                            AND CURRENT_TIMESTAMP
+                     AND r.created_at BETWEEN CURRENT_TIMESTAMP - INTERVAL '600 seconds'
+                                          AND CURRENT_TIMESTAMP
+                     AND r.created_at >= w.started_at
+                   ORDER BY r.created_at DESC LIMIT 1"""
+            ).fetchone()
+        if row is None:
+            return {**result, "observed": False}
+        detail = row[3]
+        if not isinstance(detail, dict) or detail.get("consequential_action") is not False:
+            return result
+        cycle = detail.get("organism_autonomy") or {}
+        if not isinstance(cycle, dict) or cycle.get("consequential_action") is not False:
+            return result
+        observation = cycle.get("observation") or {}
+        if not isinstance(observation, dict):
+            return result
+        systems = observation.get("system_observations") or {}
+        if not isinstance(systems, dict):
+            return result
+        # Only short, well-typed observation entries may leave the receipt.
+        safe = {
+            key: value for key, value in systems.items()
+            if isinstance(key, str) and len(key) <= 40
+            and isinstance(value, list) and len(value) == 2
+            and isinstance(value[0], str) and len(value[0]) <= 80
+            and (value[1] is None or isinstance(value[1], bool))
+        }
+        return {
+            **result, "observed": True, "receipt_id": str(row[0]),
+            "created_at": row[1].isoformat(), "revision": str(row[2]),
+            "system_observations": safe,
+        }
+    except Exception:  # noqa: BLE001 - unavailable evidence stays unknown.
+        return result
+
+
 def inference_worker_status(*, stale_after_seconds: int = 60) -> dict[str, object]:
     """Return durable readiness for an authenticated Home Node inference worker.
 
