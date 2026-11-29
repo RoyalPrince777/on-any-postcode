@@ -1,5 +1,5 @@
-import pytest
 # ruff: noqa: SIM115
+import pytest
 from flask import Flask
 
 from mission_control import global_transport_views
