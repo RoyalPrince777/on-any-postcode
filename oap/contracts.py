@@ -10,6 +10,10 @@ from enum import StrEnum
 from typing import Any
 
 
+class ContextWindowError(ValueError):
+    """Terminal inference-integrity failure; never retry through another provider."""
+
+
 def utc_now() -> datetime:
     """Return an aware UTC timestamp."""
 

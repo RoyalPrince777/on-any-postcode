@@ -21,7 +21,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 from oap.smi.capability_fabric import capability_descriptions, select_capabilities
 from oap.smi.capability_fabric import status as capability_fabric_status
-from oap.smi.memory_orchestrator import provider_memory_context
+from oap.smi.memory_orchestrator import provider_memory_context, reject_context_overflow
 
 from . import home_node_bridge
 
@@ -268,6 +268,10 @@ def _payload(
     num_predict = max(1000, 500 + (requested_count * 230)) if requested_count else 1000
     return {
         "model": LOCAL_MODEL,
+        # Let a supporting backend reject the full rendered prompt rather than
+        # silently removing Founder authority or shifting it out during generation.
+        "truncate": False,
+        "shift": False,
         "messages": _local_messages(
             message,
             history,
@@ -302,9 +306,16 @@ def _call_local(
         with urlrequest.urlopen(req, timeout=2.0) as response:
             body = json.loads(response.read().decode("utf-8", errors="replace"))
     except HTTPError as exc:
+        raw_error = (exc.read(4096) or b"").decode("utf-8", errors="replace")
+        try:
+            error_body = json.loads(raw_error)
+        except json.JSONDecodeError:
+            error_body = raw_error
+        reject_context_overflow(error_body)
         raise RuntimeError(f"local_inference_http_{exc.code}") from exc
     except (URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
         raise RuntimeError("local_inference_unavailable") from exc
+    reject_context_overflow(body)
     text = str((body.get("message") or {}).get("content", "")).strip() or str(
         body.get("response", "")
     ).strip()

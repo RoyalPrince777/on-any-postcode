@@ -15,6 +15,7 @@ from urllib import request as urlrequest
 from urllib.error import HTTPError, URLError
 
 from mission_control.organism_runtime import PostgresRuntimeStore
+from oap.smi.memory_orchestrator import reject_context_overflow
 
 BASE_URL = os.environ.get("OAP_HOME_NODE_BRIDGE_URL", "https://oap-smi.onrender.com/mission").strip().rstrip("/")
 TOKEN = os.environ.get("OAP_HOME_NODE_BRIDGE_SECRET", "").strip()
@@ -58,8 +59,18 @@ def _run_local(payload: dict) -> str:
         headers={"Content-Type": "application/json", "Accept": "application/json"},
         method="POST",
     )
-    with urlrequest.urlopen(req, timeout=120.0) as response:
-        body = json.loads(response.read().decode("utf-8", errors="replace"))
+    try:
+        with urlrequest.urlopen(req, timeout=120.0) as response:
+            body = json.loads(response.read().decode("utf-8", errors="replace"))
+    except HTTPError as exc:
+        raw_error = (exc.read(4096) or b"").decode("utf-8", errors="replace")
+        try:
+            error_body = json.loads(raw_error)
+        except json.JSONDecodeError:
+            error_body = raw_error
+        reject_context_overflow(error_body)
+        raise
+    reject_context_overflow(body)
     text = str((body.get("message") or {}).get("content", "")).strip() or str(body.get("response", "")).strip()
     if not text:
         raise RuntimeError("local_inference_empty")

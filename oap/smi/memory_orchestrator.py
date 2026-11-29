@@ -13,7 +13,7 @@ import hashlib
 import json
 from collections.abc import Iterable
 
-from oap.contracts import MemoryItem
+from oap.contracts import ContextWindowError, MemoryItem
 
 from .canonical_memory import canonical_memory_items
 from .canonical_memory import status as canonical_status
@@ -38,6 +38,20 @@ FOUNDER_SYNC_BUDGET = 2
 OPERATIONAL_BUDGET = 3
 DYNAMIC_BUDGET = 3
 PROVIDER_MEMORY_CHAR_BUDGET = 32000
+
+
+def reject_context_overflow(body: object) -> None:
+    """Classify backend context rejection without retaining its raw error text.
+
+    Request controls are documented in upstream ollama/api/types.go (truncate,
+    shift). Their enforcement by the installed runtime still requires live proof.
+    """
+    message = str(body.get("error", "") if isinstance(body, dict) else body)[:4096].casefold()
+    context_limit = any(term in message for term in ("context length", "context window", "context size"))
+    overflow = any(term in message for term in ("exceed", "too long", "too large", "full"))
+    shift_rejected = "context shift" in message and "disabled" in message
+    if (context_limit and overflow) or shift_rejected:
+        raise ContextWindowError("local_context_window_exceeded")
 
 
 def _founder_locks() -> tuple[MemoryItem, ...]:
