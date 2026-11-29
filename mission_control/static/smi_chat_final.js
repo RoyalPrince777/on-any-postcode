@@ -812,10 +812,43 @@ refreshOps();
               ?"Metadata index · private originals require explicit save and verified retrieval."
               :"No indexed assets.", "purple");
           if(payload.ready===true){
+            const importMedia=document.createElement("button");
+            importMedia.type="button";importMedia.className="action-btn";
+            importMedia.textContent="Import original audio or MP4 privately · 30-day access";
+            importMedia.onclick=()=>{
+              if(!conversationId){setStatus("Open or start a saved conversation first");return;}
+              const choose=document.createElement("input");
+              choose.type="file";choose.accept="audio/wav,audio/x-wav,audio/mpeg,audio/mp3,video/mp4";
+              choose.onchange=async()=>{
+                const file=choose.files?.[0];
+                if(!file)return;
+                importMedia.disabled=true;
+                try{
+                  const form=new FormData();
+                  form.append("consent","retain_private_30_days");
+                  form.append("conversation_id",conversationId);
+                  form.append("original",file);
+                  const url=String(cfg.founderLibraryUrl).replace(/\/$/,"")+"/import-original";
+                  const response=await fetch(url,{method:"POST",credentials:"same-origin",
+                    headers:{"X-OAP-CSRF":window.csrfToken||cfg.csrfToken||""},body:form});
+                  const result=await response.json();
+                  if(!response.ok||result.readback_verified!==true)throw new Error("Private import failed");
+                  setStatus("Original saved privately · read-back verified");
+                  await inspectJson(actionId,title,target,button);
+                }catch(error){setStatus(error?.message||"Private import unavailable");}
+                finally{importMedia.disabled=false;}
+              };
+              choose.click();
+            };
+            card.append(importMedia);
             for(const asset of assets){
               const line=document.createElement("div");
               line.className="tool-meta";
-              line.textContent=String(asset.filename||"Saved asset")+" · Fresh upload required";
+              const eligible=asset.kind==="studio_image"||
+                (asset.kind==="audio"&&["audio/wav","audio/x-wav","audio/mpeg","audio/mp3"].includes(asset.mime_type))||
+                (["video","studio_video"].includes(asset.kind)&&asset.mime_type==="video/mp4");
+              line.textContent=String(asset.filename||"Saved asset")+" · "+
+                (eligible?"Private original availability requires retrieval":"Fresh upload required");
               card.append(line);
               const kind=String(asset.kind||"").toLowerCase();
               const selector=["image","studio_image"].includes(kind)?"#image-input":
@@ -832,7 +865,7 @@ refreshOps();
                 picker.click();
               };
               card.append(action);
-              if(kind==="studio_image"&&asset.asset_id){
+              if(eligible&&asset.asset_id){
                 const target=String(cfg.founderLibraryUrl).replace(/\/$/,"")+"/"+
                   encodeURIComponent(asset.asset_id)+"/original";
                 const csrf=()=>window.csrfToken||cfg.csrfToken||"";
@@ -841,7 +874,7 @@ refreshOps();
                 save.textContent="Save exact original privately · 30-day access";
                 save.onclick=()=>{
                   const choose=document.createElement("input");
-                  choose.type="file";choose.accept="image/png,image/jpeg,image/webp";
+                  choose.type="file";choose.accept=kind==="studio_image"?"image/png,image/jpeg,image/webp":String(asset.mime_type);
                   choose.onchange=async()=>{
                     const file=choose.files?.[0];
                     if(!file)return;
@@ -870,8 +903,8 @@ refreshOps();
                     const response=await fetch(target,{credentials:"same-origin",cache:"no-store"});
                     if(!response.ok)throw new Error("Private original unavailable");
                     const blob=await response.blob();
-                    const picker=q("#image-input");
-                    if(!picker||typeof DataTransfer==="undefined")throw new Error("Image picker unavailable");
+                    const picker=q(selector);
+                    if(!picker||typeof DataTransfer==="undefined")throw new Error("Media picker unavailable");
                     const transfer=new DataTransfer();
                     transfer.items.add(new File([blob],String(asset.filename||"original.png"),{type:blob.type}));
                     picker.files=transfer.files;
