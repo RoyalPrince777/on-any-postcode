@@ -254,3 +254,59 @@ def test_recovered_library_handoff_uses_existing_file_picker():
     assert 'picker.click()' in source
     assert '"#image-input"' in source
     assert '"#media-input"' in source
+
+def test_private_vault_requires_consent_and_exact_owner_original(tmp_path, monkeypatch):
+    import hashlib
+    import io
+
+    from cryptography.fernet import Fernet
+    from PIL import Image
+
+    class VaultStore:
+        def execute(self, sql, params=()):
+            if "information_schema.tables" in sql:
+                return FakeResult((1,))
+            assert "WHERE identity_id=%s AND asset_id=%s" in sql
+            if params == (OWNER, ASSET):
+                return FakeResult(("studio_generation", "studio_image", "image/png", digest))
+            return FakeResult(None)
+
+    buffer = io.BytesIO()
+    Image.new("RGB", (16, 12), "red").save(buffer, format="PNG")
+    raw = buffer.getvalue()
+    digest = hashlib.sha256(raw).hexdigest()
+    root = tmp_path / "vault"
+    root.mkdir(mode=0o700)
+    monkeypatch.setenv("OAP_FOUNDER_MEDIA_VAULT_ROOT", str(root))
+    monkeypatch.setenv("OAP_FOUNDER_MEDIA_VAULT_KEY", Fernet.generate_key().decode("ascii"))
+    store = VaultStore()
+
+    with pytest.raises(ValueError, match="consent_required"):
+        smi_founder_assets.save_private_original(
+            store, identity_id=OWNER, asset_id=ASSET, raw=raw, consent=False,
+        )
+    with pytest.raises(ValueError, match="original_mismatch"):
+        smi_founder_assets.save_private_original(
+            store, identity_id=OWNER, asset_id=ASSET, raw=b"wrong", consent=True,
+        )
+    saved = smi_founder_assets.save_private_original(
+        store, identity_id=OWNER, asset_id=ASSET, raw=raw, consent=True,
+    )
+    assert saved["readback_verified"] is True
+    assert saved["encrypted_at_rest"] is True
+    assert raw not in next(root.glob("*.vault")).read_bytes()
+    assert smi_founder_assets.read_private_original(
+        store, identity_id=OWNER, asset_id=ASSET,
+    ) == (raw, "image/png")
+    with pytest.raises(ValueError, match="asset_not_found"):
+        smi_founder_assets.read_private_original(store, identity_id=OTHER, asset_id=ASSET)
+    with pytest.raises(ValueError, match="already_saved"):
+        smi_founder_assets.save_private_original(
+            store, identity_id=OWNER, asset_id=ASSET, raw=raw, consent=True,
+        )
+    assert smi_founder_assets.delete_private_original(
+        store, identity_id=OWNER, asset_id=ASSET,
+    )["vault_copy_removed"] is True
+    with pytest.raises(ValueError, match="original_not_found"):
+        smi_founder_assets.read_private_original(store, identity_id=OWNER, asset_id=ASSET)
+
