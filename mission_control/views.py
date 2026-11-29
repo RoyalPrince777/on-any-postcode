@@ -348,6 +348,10 @@ def _smi_route_inventory():
         "internet_index": koradaso_web_index.index_evidence(),
         "cyber_security": surface_security.isolation_status(),
         "organism_health_receipt": organism_runtime.latest_health_receipt(),
+        "organism_systems": [
+            {"id": system["id"], "name": system["name"], "anatomy": system["anatomy"]}
+            for system in organism.ORGANISM_SYSTEMS
+        ],
         "publication_authorised": False,
     }
 
