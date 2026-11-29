@@ -90,6 +90,18 @@ body.smi-chat-open .smi-welcome{opacity:0;animation:none}
 .mission-system-list b.missing{color:#e9a9b0}
 .mission-action{display:flex;align-items:center;min-height:44px;padding:7px 0;color:var(--gold);border-top:1px solid #4e485e60}
 @media(max-width:760px){.mission-evidence>summary{font-size:14px;min-height:52px}.mission-evidence-body{font-size:13px}.mission-system-list strong{font-size:13px}.mission-system-list small{font-size:11px}.mission-system-list b{font-size:11px}.mission-evidence-heading{font-size:12px}}
+
+.cyber-division{margin:7px 0;border:1px solid #55476a;border-radius:8px;background:#0a1021}
+.cyber-division>summary{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:5px 8px;min-height:44px;padding:9px;color:var(--gold);cursor:pointer}
+.cyber-division>summary span{font-size:10px;color:var(--muted)}
+.cyber-capabilities{padding:0 9px;margin:0;list-style:none}
+.cyber-capabilities li{border-top:1px solid #4e485e60;padding:9px 0}
+.cyber-capabilities li div{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.cyber-capabilities li strong{font-weight:600;color:#f0e7fc}
+.cyber-capabilities li b{font-size:10px;white-space:nowrap}
+.cyber-capabilities li small{display:block;margin-top:4px;line-height:1.45;color:var(--muted)}
+.cyber-state-partial{color:#d9bcf7}.cyber-state-blocked{color:#e9a9b0}.cyber-state-unknown{color:#c4b7d1}
+@media(max-width:760px){.cyber-division>summary{min-height:48px}.cyber-capabilities li b{font-size:11px}}
 </style></head>
 <body><a class="skip" href="#main">Skip to SMI</a><svg class="symbols" aria-hidden="true"><symbol id="i-world" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18M5 6h14M5 18h14"/></symbol><symbol id="i-signal" viewBox="0 0 24 24"><path d="m12 3 8 17-8-4-8 4 8-17Zm0 5v8"/></symbol><symbol id="i-link" viewBox="0 0 24 24"><path d="M7 6a8 8 0 0 0 0 12M17 6a8 8 0 0 1 0 12M10 9a4 4 0 0 0 0 6M14 9a4 4 0 0 1 0 6"/><circle cx="12" cy="12" r="1"/></symbol><symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 4h16v12H9l-5 4V4Z"/><path d="M8 9h8M8 12h5"/></symbol><symbol id="i-tv" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m9 2 3 3 3-3M8 22h8m-6-13 5 3-5 3V9Z"/></symbol><symbol id="i-home" viewBox="0 0 24 24"><path d="m3 11 9-8 9 8M5 10v11h5v-7h4v7h5V10"/></symbol><symbol id="i-arena" viewBox="0 0 24 24"><path d="m12 3 9 17H3L12 3Zm-5 9h10M8 20l4-17 4 17"/></symbol><symbol id="i-music" viewBox="0 0 24 24"><path d="M10 17V5l10-2v12M10 8l10-2"/><ellipse cx="6" cy="18" rx="4" ry="3"/><ellipse cx="16" cy="16" rx="4" ry="3"/></symbol><symbol id="i-market" viewBox="0 0 24 24"><path d="M4 8h16l-1 13H5L4 8Zm4 0V6a4 4 0 0 1 8 0v2"/></symbol><symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 22v-4a8 8 0 0 1 16 0v4H4Z"/></symbol><symbol id="i-shield" viewBox="0 0 24 24"><path d="m12 2 8 4v7c0 4-4 7-8 9-4-2-8-5-8-9V6l8-4Z"/><path d="m8 12 3 3 5-6"/></symbol><symbol id="i-sika" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15 7H9v5h6v5H9m3-12v14"/></symbol><symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="m10 2 4 0 1 4 3-1 3 3-2 3 3 2-2 4-4-1-1 4h-5l-1-4-4 1-2-4 3-2-2-3 3-3 3 1 1-4Z"/></symbol><symbol id="i-book" viewBox="0 0 24 24"><path d="M12 5C8 2 4 3 2 4v16c4-2 7-1 10 1 3-2 6-3 10-1V4c-2-1-6-2-10 1Zm0 0v16"/></symbol><symbol id="i-lab" viewBox="0 0 24 24"><path d="M8 2h8M10 2v8L3 21h18l-7-11V2M7 15h10"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 7 7"/></symbol><symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v4m-4 0h8"/></symbol><symbol id="i-war" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/><path d="M12 0v4m0 16v4M0 12h4m16 0h4"/></symbol><symbol id="i-brain" viewBox="0 0 24 24"><path d="M12 4C9 0 5 3 6 6 1 5 1 11 4 12 0 15 4 20 7 18c0 5 5 5 5 1V4Zm0 0c3-4 7-1 6 2 5-1 5 5 2 6 4 3 0 8-3 6 0 5-5 5-5 1M7 8l5 2m0 5-5-1m10-6-5 2m0 5 5-1"/></symbol><symbol id="i-infinity" viewBox="0 0 24 24"><path d="M12 12C7 3 1 6 1 12s6 9 11 0c5-9 11-6 11 0s-6 9-11 0Z"/></symbol><symbol id="i-menu" viewBox="0 0 24 24"><path d="M3 5h18M3 12h18M3 19h18"/></symbol><symbol id="i-leaf" viewBox="0 0 24 24"><path d="M21 3C8 1 1 10 6 18s17-1 15-15ZM5 21 17 7M10 16v-6m1 4h6"/></symbol></svg>
 <div class="shell">
@@ -132,6 +144,20 @@ body.smi-chat-open .smi-welcome{opacity:0;animation:none}
        <p>Current server process. Counts reset on restart. Zero does not prove safety. Not an HRM receipt.</p>
        {% endif %}
        <p>Configuration is not live firewall or VPN evidence.</p>
+
+       {% set review = route_inventory.cyber_capability_review %}
+       <h3>{{ review.total }} capabilities · {{ review.independently_verified }} independently verified</h3>
+       <p>Evidence review only. Missing functions remain unavailable; no activation or publication is authorised here.</p>
+       {% for division in review.divisions %}
+       <details class="cyber-division">
+         <summary><strong>{{ division.name }}</strong><span>{{ division.capabilities|length }} capabilities</span></summary>
+         <ul class="cyber-capabilities">
+         {% for capability in division.capabilities %}
+           <li><div><strong>{{ capability.name }}</strong><b class="cyber-state-{{ capability.state }}">{{ {'partial':'Partial','blocked':'Blocked','unknown':'Unknown'}[capability.state] }}</b></div><small>{{ capability.evidence }}</small></li>
+         {% endfor %}
+         </ul>
+       </details>
+       {% endfor %}
        <a class="mission-action" href="/guardian">Guardian controls ↗</a>
      </div>
    </details>
