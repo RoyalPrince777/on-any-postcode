@@ -113,15 +113,16 @@ def render_still_video(
         raise StudioRenderUnavailable("studio_ffmpeg_unavailable")
     temp = root / ("." + uuid.uuid4().hex + ".mp4")
     args = [binary, "-nostdin", "-hide_banner", "-loglevel", "error", "-n",
-            "-loop", "1", "-framerate", "24", "-i", str(source)]
+            "-framerate", "24", "-i", str(source)]
     if audio:
         args.extend(["-i", str(audio)])
-    # Preserve full-size default exports. Preview is explicit and bounded.
+    # Decode, size and convert the still once, then reuse its frame buffer.
+    # Animated inputs belong to the separate GIF export path.
+    geometry = "pad=ceil(iw/2)*2:ceil(ih/2)*2"
     if preview:
-        args.extend(["-vf", "scale=1280:1280:force_original_aspect_ratio=decrease:force_divisible_by=2",
-                     "-preset", "veryfast"])
-    else:
-        args.extend(["-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2"])
+        geometry = "scale=1280:1280:force_original_aspect_ratio=decrease:force_divisible_by=2"
+        args.extend(["-preset", "veryfast"])
+    args.extend(["-vf", geometry + ",format=yuv420p,loop=loop=-1:size=1:start=0,setpts=N/(24*TB)"])
     args.extend(["-t", str(seconds), "-c:v", "libx264", "-pix_fmt", "yuv420p"])
     if audio:
         args.extend(["-c:a", "aac", "-af", "apad"])
