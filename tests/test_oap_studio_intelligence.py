@@ -293,7 +293,9 @@ def test_public_studio_has_no_fake_percentage_unlock_copy():
 def test_studio_ui_sends_owner_context_for_generated_artifact_indexing():
     final = (ROOT / "mission_control" / "static" / "smi_chat_final.js").read_text()
     assert "conversation_id:conversationId" in final
-    assert "studio_request_id:" in final
+    assert "payload.studio_request_id=" in final
+    assert "body:JSON.stringify(payload)" in final
+    assert "pendingVideoRequests.get(pendingKey)" in final
     assert "Founder Library indexed" in final
 
 
