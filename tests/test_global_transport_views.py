@@ -1121,3 +1121,22 @@ def test_attributed_expenses_require_explicit_dedicated_accounts(monkeypatch):
     assert commercial._expenses(Connection(), commercial._EXPENSE_TABLES) is None
     monkeypatch.setattr(Connection, "fetchall", lambda self: [("GBP", "UK", 2, 3, 1250, 1)])
     assert commercial._expenses(Connection(), commercial._EXPENSE_TABLES) is None
+
+
+def test_posted_transport_result_never_assumes_missing_costs_or_cash_profit():
+    from mission_control import transport_commercial_evidence as commercial
+
+    income = [{"currency": "GBP", "jurisdiction": "UK", "net_income_minor": "1200"}]
+    expenses = [{"currency": "GBP", "jurisdiction": "UK", "net_expense_minor": "500"}]
+    assert commercial._posted_result(income, None) is None
+    assert commercial._posted_result(income, []) is None
+    assert commercial._posted_result(income, [expenses[0] | {"currency": "EUR"}]) is None
+    assert commercial._posted_result(income, expenses) == [{
+        "currency": "GBP", "jurisdiction": "UK",
+        "net_posted_income_minor": "1200", "net_posted_expense_minor": "500",
+        "net_posted_result_minor": "700", "scope_complete": False,
+        "settlement_verified": False,
+    }]
+    assert "a.account_class='income'" in commercial._INCOME_QUERY
+    assert "WHEN l.side='credit' THEN l.amount" in commercial._INCOME_QUERY
+    assert "WHEN l.side='debit' THEN -l.amount" in commercial._INCOME_QUERY
