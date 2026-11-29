@@ -1,9 +1,12 @@
 # ruff: noqa: I001
 """Ride adapter over canonical SIKA runtime reconciliation."""
 from __future__ import annotations
+import hashlib
+import json
+import re
 from decimal import Decimal
 from typing import Any
-from . import oap_ride_payment_bridge, sika_journal_store, sika_runtime_reconciliation
+from . import oap_ride_payment_bridge, sika_journal_store, sika_runtime_reconciliation, sika_secure_provider_runtime
 
 def reconcile_ride_payment(
     *,
@@ -65,3 +68,73 @@ def reconcile_ride_payment(
         "money_moved_by_ride_adapter":False,
     })
     return payload
+
+
+def _unique_json_fields(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate_settlement_field")
+        result[key] = value
+    return result
+
+
+def authenticate_settlement_callback(
+    *, booking_id: object, journal: object, body: bytes,
+    timestamp: object, signature: object,
+) -> dict[str, Any]:
+    """Read-only check of a new provider callback against canonical Ride evidence.
+
+    HMAC proves possession of a configured shared secret, not independent
+    bank settlement. No historical callback is retroactively authenticated.
+    The normalized final-settlement contract must be supported by the provider.
+    """
+    if not isinstance(body, bytes) or not 0 < len(body) <= 16384:
+        raise ValueError("invalid_settlement_callback_body")
+    verification = sika_secure_provider_runtime.verify_webhook(
+        kind="payment", body=body, timestamp=timestamp, signature=signature,
+    )
+    if verification.get("signature_verified") is not True or verification.get("timestamp_verified") is not True:
+        raise PermissionError("settlement_callback_signature_invalid")
+    payload = json.loads(body.decode("utf-8"), object_pairs_hook=_unique_json_fields)
+    required = {
+        "event_id", "event_type", "payment_id", "provider_reference",
+        "amount", "currency", "status",
+    }
+    if not isinstance(payload, dict) or not required <= payload.keys():
+        raise ValueError("settlement_callback_fields_required")
+    if payload["event_type"] != "payment.settled" or payload["status"] != "SETTLED":
+        raise ValueError("final_settlement_event_required")
+    if not isinstance(payload["event_id"], str) or not re.fullmatch(r"[A-Za-z0-9._:-]{8,120}", payload["event_id"]):
+        raise ValueError("invalid_settlement_event_id")
+    if not isinstance(payload["amount"], str) or not re.fullmatch(r"[0-9]{1,20}\\.[0-9]{2}", payload["amount"]):
+        raise ValueError("invalid_settlement_amount")
+    if not isinstance(payload["currency"], str) or not re.fullmatch(r"[A-Z]{3}", payload["currency"]):
+        raise ValueError("invalid_settlement_currency")
+    projection = oap_ride_payment_bridge.projection(booking_id=booking_id)
+    if projection.get("bound") is not True or payload["payment_id"] != projection.get("payment_id"):
+        raise ValueError("settlement_callback_payment_mismatch")
+    if projection.get("payment_status") != "SETTLED":
+        raise ValueError("settlement_intent_not_final")
+    normalized = sika_secure_provider_runtime.webhook_receipt(
+        kind="payment", payload=payload, idempotency_key=payload["event_id"],
+    )
+    digest = hashlib.sha256(body).hexdigest()
+    result = reconcile_ride_payment(
+        booking_id=booking_id, journal=journal,
+        provider_id=normalized["provider_id"],
+        provider_reference=payload["provider_reference"],
+        journal_reference=f"payment:{payload['payment_id']}",
+        amount=payload["amount"], currency=payload["currency"],
+        settlement_status="SETTLED", evidence_hash=digest,
+    )
+    return {
+        **result,
+        "callback_signature_verified": True,
+        "callback_body_sha256": digest,
+        "provider_event_id": payload["event_id"],
+        "independent_settlement_verified": False,
+        "durable_callback_evidence_recorded": False,
+        "replay_recorded": False,
+        "money_moved": False,
+    }
