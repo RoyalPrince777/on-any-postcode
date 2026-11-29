@@ -5,9 +5,68 @@ payment state is not independently reconciled cash or recognized revenue.
 """
 from __future__ import annotations
 
+import os
+import re
+
 from . import postgres_db
 
 WINDOW_DAYS = 30
+_EXPENSE_ID = re.compile(r"^[A-Za-z0-9_.:-]{1,120}$")
+_EXPENSE_TABLES = {
+    "oap_sika_chart_accounts", "oap_sika_journals", "oap_sika_journal_lines",
+}
+_EXPENSE_QUERY = """
+    SELECT a.currency,a.jurisdiction,COUNT(DISTINCT a.account_id),
+           COUNT(l.journal_id),
+           SUM(CASE WHEN l.side='debit' THEN l.amount
+                    WHEN l.side='credit' THEN -l.amount END)*100,
+           COUNT(*) FILTER (WHERE l.currency<>a.currency)
+    FROM oap_sika_chart_accounts a
+    LEFT JOIN (
+        SELECT ln.account_id,ln.journal_id,ln.side,ln.amount,ln.currency
+        FROM oap_sika_journal_lines ln
+        JOIN oap_sika_journals j ON j.journal_id=ln.journal_id
+        WHERE j.created_at>=CURRENT_TIMESTAMP-INTERVAL '30 days'
+          AND j.created_at<=CURRENT_TIMESTAMP
+    ) l ON l.account_id=a.account_id
+    WHERE a.account_class='expense' AND a.account_id=ANY(%s)
+    GROUP BY a.currency,a.jurisdiction
+    ORDER BY a.currency,a.jurisdiction
+    LIMIT 100
+"""
+_RECONCILIATION_QUERY = """
+    SELECT COUNT(*) FILTER (WHERE state IN ('OPEN','IN_REVIEW')),
+           COUNT(*) FILTER (WHERE state IN ('RESOLVED','CLOSED'))
+    FROM oap_ride_reconciliation_cases
+    WHERE created_at>=CURRENT_TIMESTAMP-INTERVAL '30 days'
+      AND created_at<=CURRENT_TIMESTAMP
+"""
+
+
+def _expense_ids():
+    raw = os.environ.get("OAP_TRANSPORT_DEDICATED_EXPENSE_ACCOUNTS", "").strip()
+    if not raw or len(raw) > 8000:
+        return ()
+    ids = tuple(dict.fromkeys(part.strip() for part in raw.split(",")))
+    return ids if len(ids) <= 50 and all(_EXPENSE_ID.fullmatch(item) for item in ids) else ()
+
+
+def _expenses(connection, tables):
+    ids = _expense_ids()
+    if not ids or not _EXPENSE_TABLES <= tables:
+        return None
+    rows = connection.execute(_EXPENSE_QUERY, (list(ids),)).fetchall()
+    if (not rows or len(rows) >= 100
+            or sum(int(row[2]) for row in rows) != len(ids)
+            or any(row[5] for row in rows)):
+        return None
+    return [
+        {"currency": str(row[0]), "jurisdiction": str(row[1]),
+         "account_count": int(row[2]), "posted_line_count": int(row[3]),
+         "net_expense_minor": str(int(row[4])) if row[4] is not None else "0"}
+        for row in rows
+    ]
+
 TABLES = {
     "rules": {"oap_ride_split_rules"},
     "rides": {"oap_ride_receipts", "oap_ride_split_snapshots"},
@@ -116,6 +175,9 @@ def snapshot():
         "independently_settled_minor": None,
         "actual_profit_minor": None,
         "cost_source_connected": False,
+        "attributed_expenses": None,
+        "expense_scope_complete": False,
+        "reconciliation_cases": None,
         "external_settlement_verified": False,
         "money_moved": False,
         "founder_final": True,
@@ -136,9 +198,21 @@ def snapshot():
                     cap = 10001 if key == "rules" else 100
                     if len(rows) < cap:
                         result["groups"][key] = _group(key, rows)
+            result["attributed_expenses"] = _expenses(connection, tables)
+            result["cost_source_connected"] = result["attributed_expenses"] is not None
+            if "oap_ride_reconciliation_cases" in tables:
+                row = connection.execute(_RECONCILIATION_QUERY).fetchone()
+                if row is not None:
+                    result["reconciliation_cases"] = {
+                        "open_or_in_review": int(row[0]),
+                        "resolved_or_closed": int(row[1]),
+                    }
         result["state"] = "observed" if all(
             value is not None for value in result["groups"].values()
         ) else "partial"
     except Exception:  # noqa: BLE001 - fail closed without leaking database details.
         result["groups"] = {key: None for key in TABLES}
+        result["attributed_expenses"] = None
+        result["cost_source_connected"] = False
+        result["reconciliation_cases"] = None
     return result
