@@ -1,3 +1,4 @@
+import pytest
 # ruff: noqa: SIM115
 from flask import Flask
 
@@ -1163,3 +1164,51 @@ def test_founder_settlement_check_is_private_and_csrf_guarded(client, csrf, monk
     assert response.status_code == 200
     assert response.headers["Cache-Control"] == "no-store, private"
     assert response.get_json()["money_moved"] is False
+
+
+def test_operator_subscription_migration_and_invalid_terms_fail_closed():
+    from mission_control import travel_supply_core as supply
+
+    with pytest.raises(RuntimeError, match="explicit_human_approval_required"):
+        supply.init_operator_subscription_schema()
+    dry = supply.init_operator_subscription_schema(assume_yes=True, dry_run=True)
+    assert dry["dry_run"] is True
+    assert len(dry["checksum"]) == 64
+    assert dry["migration"] != supply.SUPPLY_CORE_MIGRATION_VERSION
+    args = {
+        "actor_id": "00000000-0000-0000-0000-000000000001",
+        "supplier_id": "00000000-0000-0000-0000-000000000002",
+        "terms_version": "v1", "terms_sha256": "a" * 64,
+    }
+    with pytest.raises(ValueError, match="invalid_monthly_fee_minor"):
+        supply.offer_operator_subscription(**args, monthly_fee_minor=True)
+    with pytest.raises(ValueError, match="invalid_monthly_fee_minor"):
+        supply.offer_operator_subscription(**args, monthly_fee_minor=-1)
+    with pytest.raises(ValueError, match="invalid_subscription_decision"):
+        supply.consent_operator_subscription(
+            owner_identity_id=args["actor_id"], offer_id=args["supplier_id"],
+            terms_sha256="a" * 64, decision="CHARGE",
+        )
+
+
+def test_operator_subscription_routes_require_session_and_csrf(client, csrf, monkeypatch):
+    from mission_control import travel_supply_core, web_security
+
+    url = "/transport/operators/subscriptions"
+    with client.application.test_client() as anonymous:
+        assert anonymous.get(url).status_code == 401
+        assert anonymous.post(url, json={}).status_code == 401
+    assert client.post(url, json={}).status_code == 403
+    monkeypatch.setattr(
+        travel_supply_core, "operator_subscription_offers",
+        lambda **kwargs: {"offers": [], "billing_enabled": False},
+    )
+    result = client.get(url)
+    assert result.status_code == 200
+    assert result.get_json()["billing_enabled"] is False
+    monkeypatch.setattr(web_security, "private_authority_allowed", lambda user: False)
+    response = client.post(
+        "/my-world/transport-control/subscription-offer", json={},
+        headers={"X-OAP-CSRF": csrf["csrf_token"]},
+    )
+    assert response.status_code == 403
