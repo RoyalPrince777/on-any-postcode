@@ -864,6 +864,29 @@ def smi_founder_library():
         )
 
 
+@bp.post("/founder-library/cleanup-expired")
+@web_security.login_required(api=True, founder_only=True)
+def smi_founder_library_cleanup_expired():
+    """Apply the previously selected retention policy to visible owner assets."""
+    if not web_security.csrf_valid(request):
+        return _error("csrf_failed", "Secure session expired.", 403)
+    if request.content_length is None or request.content_length > 8192:
+        return _error("vault_cleanup_scope_invalid", "Cleanup scope too large.", 400)
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return _error("vault_cleanup_scope_invalid", "Select owner assets.", 400)
+    try:
+        with postgres_db.connect(readonly=True) as connection:
+            result = smi_founder_assets.cleanup_expired_originals(
+                connection, identity_id=_chat_identity(), asset_ids=payload.get("asset_ids"),
+            )
+        return _no_store(make_response(jsonify(result)))
+    except ValueError:
+        return _error("vault_cleanup_scope_invalid", "Invalid cleanup scope.", 400)
+    except RuntimeError:
+        return _error("vault_cleanup_unavailable", "Private cleanup unavailable.", 503)
+
+
 @bp.post("/founder-library/import-original")
 @web_security.login_required(api=True, founder_only=True)
 def smi_founder_library_import_original():
