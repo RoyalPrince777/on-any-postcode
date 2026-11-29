@@ -209,3 +209,32 @@ def test_fare_comparison_route_is_read_only_and_no_store(monkeypatch):
     assert calls == [payload]
     assert client.post("/transport/travel/compare-fares", data="x" * 8193).status_code == 400
     assert len(calls) == 1
+
+
+def test_existing_travel_page_exposes_official_affordability_references():
+    from pathlib import Path
+
+    from flask import render_template_string
+
+    template = Path("mission_control/templates/travel.html").read_text(encoding="utf-8")
+    app = _app()
+    with app.test_request_context("/travel"):
+        html = render_template_string(
+            template, catalogue={"direct_count": 0, "direct": {"offers": []}},
+        )
+    assert 'id="affordable-travel"' in html
+    assert "https://tfl.gov.uk/how-to-pay/check-travel-costs/bus-and-tram-fares" in html
+    assert "https://tfl.gov.uk/how-to-pay/discounts-and-photocards/bus-and-tram-discount" in html
+    assert "https://www.gov.uk/guidance/find-and-use-bus-open-data" in html
+    assert "External reference links only" in html
+    assert "No fare or saving is guaranteed" in html
+    assert 'href="/travel?category=transport#direct-title"' in html
+
+
+def test_direct_supply_quote_and_hold_filter_expired_inventory():
+    from inspect import getsource
+
+    from mission_control.travel_supply_core import PostgresTravelSupplyStore
+
+    for method in (PostgresTravelSupplyStore.quote, PostgresTravelSupplyStore.create_hold):
+        assert "AND s.ends_at>CURRENT_TIMESTAMP" in getsource(method)
