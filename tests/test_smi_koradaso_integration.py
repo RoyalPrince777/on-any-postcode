@@ -207,3 +207,37 @@ def test_boundary_denial_observation_counts_real_requests_without_identity(clien
     page = client.get("/mission/smi")
     assert page.status_code == 200
     assert "Observed request denials" in page.get_data(as_text=True)
+
+
+def test_canonical_security_and_organism_controls_show_unknown_without_receipt(client, monkeypatch):
+    from mission_control import organism, organism_runtime
+
+    monkeypatch.setattr(organism_runtime, "latest_health_receipt", lambda: {
+        "observed": None, "system_observations": {},
+    })
+    response = client.get("/mission/smi")
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    assert html.count('id="smi-cyber-security"') == 1
+    assert html.count('id="smi-full-organism"') == 1
+    assert "13 canonical systems" in html
+    assert "Organism health receipt: unknown" in html
+    for system in organism.ORGANISM_SYSTEMS:
+        assert system["name"] in html
+    assert "Observed does not mean independently verified" in html
+    assert "Publication locked" in html
+
+
+def test_organism_evidence_does_not_promote_other_systems(client, monkeypatch):
+    from mission_control import organism_runtime
+
+    monkeypatch.setattr(organism_runtime, "latest_health_receipt", lambda: {
+        "observed": True, "receipt_id": "receipt-example",
+        "created_at": "2026-11-29T12:00:00Z", "current_worker_revision": "example",
+        "system_observations": {"oasis": ["worker_heartbeat", True]},
+    })
+    html = client.get("/mission/smi").get_data(as_text=True)
+    assert "receipt-example" in html
+    assert '<b class="observed">Observed</b>' in html
+    assert html.count('<b class="unknown">Unknown</b>') == 12
+    assert "Independent certification outstanding" in html
