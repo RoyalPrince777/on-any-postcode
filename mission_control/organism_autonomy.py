@@ -19,6 +19,7 @@ from .organism import (
     BLOCKED_CONSEQUENTIAL_ACTIONS,
     BODY_ORGANS,
     ORGANISM_SIGNAL_PATH,
+    ORGANISM_SYSTEMS,
     SAFE_AUTONOMY_ACTIONS,
     validate_architecture,
 )
@@ -88,6 +89,29 @@ def observe() -> dict[str, Any]:
         }
         for organ in BODY_ORGANS
     )
+    # Read the canonical registry on every cycle. Evidence from one organ
+    # never certifies the others. Unknown is explicit, not a simulated result.
+    checks = architecture.get("checks") or {}
+    observations = {
+        "oasis": ("worker_heartbeat", runtime.get("worker_fresh")),
+        "sp_signals": ("sensor_delivery_receipt", None),
+        "oap_core": ("autonomy_configuration", oap_core.get("configured")),
+        "nexus": ("signal_delivery_receipt", None),
+        "identity": ("passport_registry_validation", checks.get("roster_complete")),
+        "smi": ("autonomy_configuration", smi.get("configured")),
+        "aegis": ("independent_containment_receipt", None),
+        "guardian": ("independent_enforcement_receipt", None),
+        "war_room": ("recorded_review_receipt", None),
+        "human_authority": ("current_founder_decision_receipt", None),
+        "living_kernel": ("runtime_schema", runtime.get("schema_ready")),
+        "body_systems": ("product_schema", products.get("schema_ready")),
+        "memory": ("durable_receipt_readback", None),
+    }
+    system_observations = {
+        system["id"]: list(observations.get(system["id"], ("unmapped", None)))
+        for system in ORGANISM_SYSTEMS
+    }
+
     return {
         "kind": "organism_observation",
         "architecture_ready": bool(architecture.get("passed")),
@@ -99,6 +123,8 @@ def observe() -> dict[str, Any]:
         "oap_core_autonomy_ready": bool(oap_core.get("configured")),
         "smi_autonomy_ready": bool(smi.get("configured")),
         "body_organs": organs,
+        "system_observations": system_observations,
+        "independent_system_certification": False,
         "read_only": True,
         "consequential_action": False,
     }
