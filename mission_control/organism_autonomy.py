@@ -164,6 +164,11 @@ def coherence_review(observation: dict[str, Any] | None = None) -> dict[str, Any
         "coherent": not issues,
         "issues": tuple(issues[:20]),
         "body_organs_checked": len(evidence.get("body_organs", ())),
+        "systems_requiring_evidence": tuple(
+            system["id"] for system in ORGANISM_SYSTEMS
+            if (evidence.get("system_observations") or {}).get(system["id"], (None, None))[1] is not True
+        ),
+        "independent_system_certification": False,
         "review_only": True,
         "consequential_action": False,
     }
