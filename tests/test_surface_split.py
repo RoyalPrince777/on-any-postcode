@@ -300,3 +300,47 @@ def test_render_blueprint_keeps_public_and_smi_image_services_free():
     assert "plan: starter" not in content
     assert "type: worker" not in content
     assert "name: oap-routing" not in content
+
+
+def test_isolated_public_denies_private_even_with_legacy_secret(monkeypatch):
+    monkeypatch.setenv("OAP_SURFACE_ROLE", "public")
+    monkeypatch.setenv("OAP_PUBLIC_ISOLATION", "true")
+    monkeypatch.setenv("OAP_SMI_GATEWAY_SECRET", "s" * 48)
+    monkeypatch.setenv("OAP_PRIVATE_SMI_HANDOFF_ENABLED", "true")
+    app = Flask(__name__, static_folder=None)
+    surface_security.register(app)
+
+    def must_not_dispatch():
+        pytest.fail("Unapproved handler reached")
+
+    for index, path in enumerate((
+        "/mission/smi", "/auth", "/my-world", "/internal/eiot/persistence/init",
+        "/api/smi", "/static/private.json", "/new-private-route",
+    )):
+        app.add_url_rule(path, f"blocked_{index}", must_not_dispatch, methods=["GET", "POST"])
+    app.add_url_rule("/koradaso", "browser", lambda: "public", methods=["GET", "POST"])
+    client = app.test_client()
+    headers = {"X-OAP-SMI-Gateway": "s" * 48, "X-OAP-Client-IP": "192.0.2.10"}
+    assert client.get("/koradaso", headers=headers).status_code == 200
+    assert client.head("/koradaso").status_code == 200
+    assert client.post("/koradaso", headers=headers).status_code == 404
+    for path in ("/mission/smi", "/auth", "/my-world", "/internal/eiot/persistence/init",
+                 "/api/smi", "/static/private.json", "/new-private-route"):
+        for method in ("GET", "POST"):
+            response = client.open(path, method=method, headers=headers)
+            assert response.status_code == 404
+            assert response.headers["Cache-Control"] == "no-store"
+            assert "Location" not in response.headers
+
+
+def test_isolation_policy_wrong_role_fails_closed(monkeypatch):
+    monkeypatch.setenv("OAP_PUBLIC_ISOLATION", "true")
+    monkeypatch.delenv("OAP_SURFACE_ROLE", raising=False)
+    app = Flask(__name__)
+    surface_security.register(app)
+    app.add_url_rule("/koradaso", "browser", lambda: "public")
+    assert app.test_client().get("/koradaso").status_code == 404
+    evidence = surface_security.isolation_status()
+    assert evidence["network_isolation"] == "unknown"
+    assert evidence["publication_authorised"] is False
+    assert evidence["gateway_bypass_enabled"] is False
