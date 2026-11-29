@@ -811,6 +811,16 @@ refreshOps();
             payload.ready!==true?"Index unavailable":assets.length
               ?"Metadata index · private originals require explicit save and verified retrieval."
               :"No indexed assets.", "purple");
+          for(const job of (Array.isArray(payload.video_jobs)?payload.video_jobs:[])){
+            const resume=document.createElement("button");
+            resume.type="button";
+            resume.className="action-btn";
+            resume.textContent=job.video_id?"Resume saved video job":"Submission uncertain · review before retrying";
+            resume.disabled=!job.video_id;
+            resume.onclick=()=>appendVideoCard({artifact:{id:job.video_id,kind:"video_job",
+              status:"submitted",artifact_proven:false}},job.tool_id||"Studio video");
+            card.append(resume);
+          }
           if(payload.ready===true){
             // Apply the already selected 30-day policy only to this owner's visible records.
             const cleanupIds=assets.map(asset=>asset.asset_id).filter(Boolean).slice(0,100);
@@ -992,8 +1002,13 @@ refreshOps();
 
     function appendVideoCard(result,toolName){
       const artifact=result?.artifact||{};
+      if(!artifact.id)return;
+      const existing=Array.from(messages.querySelectorAll("[data-studio-video-job]"))
+        .find(item=>item.dataset.studioVideoJob===String(artifact.id));
+      if(existing){existing.scrollIntoView({block:"nearest"});return;}
       const card=document.createElement("div");
       card.className="msg tool-result smi-studio-artifact";
+      card.dataset.studioVideoJob=String(artifact.id);
       const title=document.createElement("strong");
       title.textContent="🟣 "+toolName;
       const meta=document.createElement("span");
