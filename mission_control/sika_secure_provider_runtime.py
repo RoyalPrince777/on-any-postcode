@@ -366,6 +366,73 @@ def webhook_receipt(
 
 
 
+def read_settlement(*, provider_id: str, payment_id: str, provider_reference: str) -> dict[str, object]:
+    """Read an explicitly configured settlement endpoint, never submit or capture.
+
+    The operator must configure the provider-specific read-only contract and a
+    separate scoped credential. No inferred URL or execution-token fallback.
+    """
+    if not _bool_env("OAP_PAYMENT_PROVIDER_READBACK_ENABLED"):
+        raise SecureProviderError("settlement_readback_disabled")
+    expected_provider = _env("OAP_PAYMENT_PROVIDER_ID")
+    endpoint = _env("OAP_PAYMENT_PROVIDER_SETTLEMENT_READBACK_URL")
+    token = _env("OAP_PAYMENT_PROVIDER_READBACK_TOKEN")
+    allowed = _env("OAP_PAYMENT_PROVIDER_ALLOWED_HOST").lower()
+    parsed = parse.urlsplit(endpoint)
+    if not all((expected_provider, endpoint, token, allowed)):
+        raise SecureProviderError("settlement_readback_configuration_incomplete")
+    if provider_id != expected_provider:
+        raise SecureProviderError("settlement_readback_provider_mismatch")
+    if token == _env("OAP_PAYMENT_PROVIDER_TOKEN"):
+        raise SecureProviderError("settlement_readback_separate_credential_required")
+    if (parsed.scheme != "https" or parsed.hostname != allowed
+            or parsed.username or parsed.password or parsed.query or parsed.fragment
+            or parsed.port not in (None, 443) or not parsed.path
+            or parsed.path == "/"):
+        raise SecureProviderError("settlement_readback_destination_rejected")
+    if not _PROVIDER_REF.fullmatch(provider_reference) or not _PROVIDER_REF.fullmatch(payment_id):
+        raise SecureProviderError("settlement_readback_reference_invalid")
+    url = endpoint + "?" + parse.urlencode({
+        "payment_id": payment_id, "provider_reference": provider_reference,
+    })
+    req = request.Request(
+        url, method="GET",
+        headers={"Authorization": f"Bearer {token}", "Accept": "application/json",
+                 "Cache-Control": "no-cache"},
+    )
+    opener = request.build_opener(_NoRedirect)
+    try:
+        with opener.open(req, timeout=_TIMEOUT_SECONDS) as response:
+            if int(response.status) != 200:
+                raise SecureProviderError("settlement_readback_unavailable")
+            raw = response.read(_MAX_RESPONSE_BYTES + 1)
+    except (error.HTTPError, error.URLError, TimeoutError) as exc:
+        raise SecureProviderError("settlement_readback_unavailable") from exc
+    payload = _safe_json_response(raw)
+    if (payload.get("payment_id") != payment_id
+            or payload.get("provider_reference") != provider_reference
+            or payload.get("provider_id") != provider_id):
+        raise SecureProviderError("settlement_readback_identity_mismatch")
+    # The normalized provider contract must explicitly distinguish final
+    # settlement from authorization/capture, and specify amount and currency.
+    if (payload.get("status") != "SETTLED"
+            or payload.get("event_type") != "payment.settled"
+            or not isinstance(payload.get("amount"), str)
+            or not re.fullmatch(r"[0-9]{1,20}[.][0-9]{2}", payload["amount"])
+            or not isinstance(payload.get("currency"), str)
+            or not re.fullmatch(r"[A-Z]{3}", payload["currency"])):
+        raise SecureProviderError("settlement_readback_final_receipt_required")
+    return {
+        "provider_id": provider_id, "payment_id": payment_id,
+        "provider_reference": provider_reference, "amount": payload["amount"],
+        "currency": payload["currency"], "status": "SETTLED",
+        "response_sha256": hashlib.sha256(raw).hexdigest(),
+        "provider_readback_observed": True,
+        "independent_settlement_verified": False,
+        "money_moved": False,
+    }
+
+
 def status() -> dict[str, object]:
     payment = configuration_status("payment")
     pod = configuration_status("pod")
