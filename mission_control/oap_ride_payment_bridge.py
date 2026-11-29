@@ -86,5 +86,6 @@ def projection(*,booking_id:object)->dict[str,Any]:
     }
     return {"bound":True,"payment_id":payment_id,"payment_status":intent.status,
             "amount_minor":int(intent.amount*100),"currency":intent.currency,
-            "submission_evidence":evidence_payload,"settlement_proven":intent.status=="SETTLED",
+            "submission_evidence":evidence_payload,"settlement_recorded":intent.status=="SETTLED",
+            "settlement_proven":False,"external_settlement_verified":False,
             "money_moved_by_bridge":False}
