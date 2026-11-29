@@ -174,6 +174,8 @@ def add_lab_record_atomic(
     body_value = str(body or "").strip()[:5000]
     if not title_value or not body_value:
         raise ValueError("workspace_title_and_body_required")
+    if title_value.upper().startswith("OAP-STUDIO-VIDEO:"):
+        raise ValueError("studio_video_record_reserved")
     if type(version) is not int or version < 1:
         raise ValueError("invalid_lab_version")
     if (
@@ -260,6 +262,8 @@ def add_record(
     status_value = str(status or "active").strip().casefold()
     if not title_value or not body_value:
         raise ValueError("workspace_title_and_body_required")
+    if title_value.upper().startswith("OAP-STUDIO-VIDEO:"):
+        raise ValueError("studio_video_record_reserved")
     if status_value not in {"draft", "active"}:
         raise ValueError("invalid_workspace_status")
     try:
@@ -1114,3 +1118,99 @@ def add_global_affairs_record_atomic(
     except Exception as exc:
         raise WorkspaceUnavailable("global_affairs_atomic_write_failed") from exc
     return workspace_record_id
+
+
+_STUDIO_VIDEO_PREFIX = "OAP-STUDIO-VIDEO:"
+
+
+def _video_request_title(request_id: object) -> str:
+    return _STUDIO_VIDEO_PREFIX + str(uuid.UUID(str(request_id)))
+
+
+def reserve_studio_video(identity_id: object, request_id: object, fingerprint: str,
+                         tool_id: str) -> dict:
+    """Reserve before provider submission; an uncertain reservation never auto-retries."""
+    identity = _identity(identity_id)
+    title = _video_request_title(request_id)
+    if tool_id not in {"scene_builder", "bring_alive"} or len(fingerprint) != 64:
+        raise ValueError("invalid_studio_video_reservation")
+    try:
+        with postgres_db.connect() as connection:
+            connection.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (identity + title,))
+            row = connection.execute(
+                """SELECT body FROM oap_workspace_records
+                   WHERE identity_id=%s AND workspace_id='governance' AND title=%s
+                   LIMIT 1""", (identity, title),
+            ).fetchone()
+            if row:
+                record = json.loads(row[0])
+                if record.get("fingerprint") != fingerprint or record.get("tool_id") != tool_id:
+                    raise ValueError("studio_video_request_conflict")
+                return {**record, "submit": False}
+            record = {"request_id": str(uuid.UUID(str(request_id))), "fingerprint": fingerprint,
+                      "tool_id": tool_id, "state": "submission_uncertain", "video_id": None}
+            connection.execute(
+                """INSERT INTO oap_workspace_records(identity_id,workspace_id,title,body,status)
+                   VALUES (%s,'governance',%s,%s,'draft')""",
+                (identity, title, json.dumps(record, separators=(",", ":"))),
+            )
+            connection.commit()
+            return {**record, "submit": True}
+    except ValueError:
+        raise
+    except Exception as exc:
+        raise WorkspaceUnavailable("studio_video_reservation_failed") from exc
+
+
+def finish_studio_video(identity_id: object, request_id: object, fingerprint: str,
+                        video_id: str) -> None:
+    """Record the actual provider ID against the previously reserved owner request."""
+    from .studio_media_backend import _validated_video_id
+
+    identity = _identity(identity_id)
+    title = _video_request_title(request_id)
+    clean_id = _validated_video_id(video_id)
+    try:
+        with postgres_db.connect() as connection:
+            connection.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (identity + title,))
+            row = connection.execute(
+                """SELECT body FROM oap_workspace_records
+                   WHERE identity_id=%s AND workspace_id='governance' AND title=%s LIMIT 1""",
+                (identity, title),
+            ).fetchone()
+            record = json.loads(row[0]) if row else {}
+            if (record.get("fingerprint") != fingerprint
+                    or record.get("state") != "submission_uncertain"):
+                raise ValueError("studio_video_reservation_missing")
+            record.update(state="submitted", video_id=clean_id)
+            connection.execute(
+                """UPDATE oap_workspace_records SET body=%s,updated_at=CURRENT_TIMESTAMP
+                   WHERE identity_id=%s AND workspace_id='governance' AND title=%s""",
+                (json.dumps(record, separators=(",", ":")), identity, title),
+            )
+            connection.commit()
+    except ValueError:
+        raise
+    except Exception as exc:
+        raise WorkspaceUnavailable("studio_video_checkpoint_failed") from exc
+
+
+def list_studio_video_jobs(identity_id: object) -> list[dict]:
+    """Return bounded owner-only job recovery metadata; never prompts or media."""
+    identity = _identity(identity_id)
+    try:
+        with postgres_db.connect(readonly=True) as connection:
+            rows = connection.execute(
+                """SELECT body FROM oap_workspace_records
+                   WHERE identity_id=%s AND workspace_id='governance' AND title LIKE %s
+                   ORDER BY updated_at DESC LIMIT 100""",
+                (identity, _STUDIO_VIDEO_PREFIX + "%"),
+            ).fetchall()
+        result = []
+        for row in rows:
+            record = json.loads(row[0])
+            result.append({key: record.get(key) for key in
+                           ("request_id", "tool_id", "state", "video_id")})
+        return result
+    except Exception as exc:
+        raise WorkspaceUnavailable("studio_video_recovery_unavailable") from exc
