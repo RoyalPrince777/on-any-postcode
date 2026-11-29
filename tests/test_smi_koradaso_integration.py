@@ -99,6 +99,7 @@ def test_koradaso_compass_posts_to_server_enforced_chat(client):
 
 def test_smi_route_inventory_does_not_dispatch_or_certify():
     from flask import Flask
+
     from mission_control.views import _smi_route_inventory
 
     app = Flask(__name__, static_folder=None)
