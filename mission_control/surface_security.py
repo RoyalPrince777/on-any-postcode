@@ -50,6 +50,37 @@ _LINK_PERMISSIONS_POLICY = (
 _SHARE_UPLOAD_PATH = "/linkup/share"
 _SHARE_REQUEST_MAX_BYTES = 26 * 1024 * 1024
 
+# Initial public review scope: exact read-only paths and public shell assets.
+# Never use a broad /static, /api or /arena prefix as a release permission.
+_ISOLATED_PUBLIC_READ_PATHS = frozenset({
+    "/", "/koradaso", "/koradaso/release", "/koradaso/web-search",
+    "/world", "/search", "/oap-map", "/the-link", "/the-spot/market",
+    "/arena", "/offline", "/manifest.webmanifest", "/service-worker.js",
+    "/assets/oap.css", "/assets/oap-os.js",
+    "/assets/oap-os-icon-192.png", "/assets/oap-os-icon-512.png",
+    "/static/oap/koradaso_internet_logo.jpg",
+    "/static/koradaso_auto_update.js", "/static/oap-browse-apps.css",
+})
+
+
+def isolated_public_requested() -> bool:
+    """Explicit deployment policy; malformed nonempty values also fail closed."""
+    return os.environ.get("OAP_PUBLIC_ISOLATION", "").strip().casefold() not in {"", "false", "0"}
+
+
+def isolation_status() -> dict[str, object]:
+    """Report configuration only, never claim packet-level enforcement."""
+    requested = isolated_public_requested()
+    return {
+        "policy": "exact_public_read_allowlist" if requested else "local_or_legacy",
+        "role_public": public_surface_enforced(),
+        "gateway_bypass_enabled": not requested,
+        "public_read_paths": len(_ISOLATED_PUBLIC_READ_PATHS) if requested else None,
+        "network_isolation": "unknown",
+        "publication_authorised": False,
+    }
+
+
 
 def _canonical_client_ip(value: object) -> str | None:
     candidate = str(value or "").strip()
@@ -109,7 +140,7 @@ class OAPRequest(Request):
     """
 
     def __init__(self, environ, populate_request=True, shallow=False):
-        if _gateway_secret_matches(environ.get("HTTP_X_OAP_SMI_GATEWAY")):
+        if not isolated_public_requested() and _gateway_secret_matches(environ.get("HTTP_X_OAP_SMI_GATEWAY")):
             client_ip = _canonical_client_ip(environ.get("HTTP_X_OAP_CLIENT_IP"))
             if client_ip is not None:
                 environ["REMOTE_ADDR"] = client_ip
@@ -208,6 +239,18 @@ def register(app: Flask) -> None:
 
     @app.before_request
     def _enforce_private_origin_boundary():
+        if isolated_public_requested():
+            # Check before legacy handoffs or shared-secret gateway exceptions.
+            # Even a valid legacy gateway header cannot open a private route.
+            if (
+                not public_surface_enforced()
+                or request.method not in {"GET", "HEAD"}
+                or request.path not in _ISOLATED_PUBLIC_READ_PATHS
+                or request.url_rule is None
+                or _is_private_path(request.path)
+            ):
+                return _private_not_found()
+            return None
         if not _is_private_path(request.path):
             return None
         clean = request.path.rstrip("/") or "/"
