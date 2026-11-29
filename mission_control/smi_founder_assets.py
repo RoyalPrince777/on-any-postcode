@@ -9,6 +9,7 @@ No migration runs at import time.
 from __future__ import annotations
 
 import base64
+import fcntl
 import hashlib
 import os
 import re
@@ -16,6 +17,8 @@ import shutil
 import stat
 import subprocess
 import tempfile
+import time
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
@@ -505,8 +508,20 @@ def _vault_record(connection: object, identity_id: object, asset_id: object) -> 
     return owner, asset, mime, digest
 
 
-def _vault_read(root: Path, cipher: Fernet, owner: str, asset: str, digest: str) -> bytes:
-    target = root / (owner + "_" + asset + ".vault")
+@contextmanager
+def _vault_mutation_lock(root: Path):
+    """Serialize save, revoke and expiry cleanup without introducing a lock file."""
+    fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield
+    except OSError as exc:
+        raise RuntimeError("founder_vault_busy_or_unavailable") from exc
+    finally:
+        os.close(fd)
+
+
+def _vault_token(target: Path) -> bytes:
     try:
         fd = os.open(target, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         with os.fdopen(fd, "rb") as handle:
@@ -518,7 +533,17 @@ def _vault_read(root: Path, cipher: Fernet, owner: str, asset: str, digest: str)
             token = handle.read(limit + 1)
             if len(token) > limit:
                 raise RuntimeError("founder_vault_file_unsafe")
-        plaintext = cipher.decrypt(token, ttl=VAULT_ACCESS_SECONDS)
+        return token
+    except FileNotFoundError as exc:
+        raise ValueError("founder_vault_original_not_found") from exc
+    except OSError as exc:
+        raise RuntimeError("founder_vault_read_failed") from exc
+
+
+def _vault_read(root: Path, cipher: Fernet, owner: str, asset: str, digest: str) -> bytes:
+    target = root / (owner + "_" + asset + ".vault")
+    try:
+        plaintext = cipher.decrypt(_vault_token(target), ttl=VAULT_ACCESS_SECONDS)
         binding = (owner + ":" + asset + ":").encode("ascii")
         if not plaintext.startswith(binding):
             raise RuntimeError("founder_vault_binding_invalid")
@@ -526,8 +551,6 @@ def _vault_read(root: Path, cipher: Fernet, owner: str, asset: str, digest: str)
         if not 0 < len(raw) <= VAULT_MAX_BYTES or hashlib.sha256(raw).hexdigest() != digest:
             raise RuntimeError("founder_vault_integrity_failed")
         return raw
-    except FileNotFoundError as exc:
-        raise ValueError("founder_vault_original_not_found") from exc
     except InvalidToken as exc:
         raise ValueError("founder_vault_expired_or_unavailable") from exc
     except OSError as exc:
@@ -553,13 +576,18 @@ def save_private_original(connection: object, *, identity_id: object, asset_id: 
             handle.write(token)
             handle.flush()
             os.fsync(handle.fileno())
-        # Never overwrite an existing retained original or extend consent silently.
-        try:
-            os.link(temporary, target)
-        except FileExistsError as exc:
-            raise ValueError("founder_vault_original_already_saved") from exc
-        if _vault_read(root, cipher, owner, asset, digest) != raw:
-            raise RuntimeError("founder_vault_readback_failed")
+        # Never overwrite or extend consent silently. Roll back failed read-back.
+        with _vault_mutation_lock(root):
+            try:
+                os.link(temporary, target)
+            except FileExistsError as exc:
+                raise ValueError("founder_vault_original_already_saved") from exc
+            try:
+                if _vault_read(root, cipher, owner, asset, digest) != raw:
+                    raise RuntimeError("founder_vault_readback_failed")
+            except (RuntimeError, ValueError):
+                target.unlink(missing_ok=True)
+                raise
     except OSError as exc:
         raise RuntimeError("founder_vault_save_failed") from exc
     finally:
@@ -583,7 +611,8 @@ def delete_private_original(connection: object, *, identity_id: object,
     root, _ = _vault_configuration()
     target = root / (owner + "_" + asset + ".vault")
     try:
-        target.unlink(missing_ok=True)
+        with _vault_mutation_lock(root):
+            target.unlink(missing_ok=True)
     except OSError as exc:
         raise RuntimeError("founder_vault_delete_failed") from exc
     return {"asset_id": asset, "vault_copy_removed": True, "metadata_retained": True}
@@ -620,3 +649,39 @@ def index_private_media_import(connection: object, *, identity_id: object,
     if not row:
         raise RuntimeError("founder_vault_index_failed")
     return str(row[0])
+
+
+def cleanup_expired_originals(connection: object, *, identity_id: object,
+                              asset_ids: object) -> dict[str, Any]:
+    """Bounded, owner-scoped cleanup of authenticated expired vault objects only."""
+    owner = _uuid(identity_id, "identity_id")
+    if not isinstance(asset_ids, list) or len(asset_ids) > 100:
+        raise ValueError("founder_vault_cleanup_scope_invalid")
+    assets = tuple(dict.fromkeys(_uuid(item, "asset_id") for item in asset_ids))
+    root, cipher = _vault_configuration()
+    removed = 0
+    skipped = 0
+    now = int(time.time())
+    with _vault_mutation_lock(root):
+        for asset in assets:
+            try:
+                _, _, _, digest = _vault_record(connection, owner, asset)
+                target = root / (owner + "_" + asset + ".vault")
+                token = _vault_token(target)
+                # extract_timestamp authenticates the token before expiry is trusted.
+                timestamp = cipher.extract_timestamp(token)
+                if now - timestamp <= VAULT_ACCESS_SECONDS:
+                    continue
+                raw = cipher.decrypt(token)
+                binding = (owner + ":" + asset + ":").encode("ascii")
+                if not raw.startswith(binding):
+                    raise ValueError("founder_vault_binding_invalid")
+                if hashlib.sha256(raw[len(binding):]).hexdigest() != digest:
+                    raise ValueError("founder_vault_integrity_failed")
+                target.unlink()
+                removed += 1
+            except (ValueError, InvalidToken, OSError, RuntimeError):
+                skipped += 1
+    return {"examined": len(assets), "expired_removed": removed,
+            "skipped": skipped, "metadata_retained": True,
+            "owner_scoped": True, "continuous_cleanup_proven": False}
