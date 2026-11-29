@@ -870,6 +870,10 @@ def founder_verify_transport_settlement():
             timestamp=request.headers.get("X-OAP-Provider-Timestamp", ""),
             signature=request.headers.get("X-OAP-Provider-Signature", ""),
         )
+        if result.get("state") == "MATCHED":
+            result = oap_ride_reconciliation.record_authenticated_settlement(
+                actor_id=web_security.authenticated_identity(), result=result,
+            )
     except PermissionError:
         return _no_store(make_response(jsonify(error="settlement_verification_denied"), 403))
     except (TypeError, ValueError):
