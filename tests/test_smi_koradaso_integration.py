@@ -179,3 +179,29 @@ def test_local_private_configuration_is_not_network_certification(monkeypatch):
     assert result["gateway_bypass_enabled"] is False
     assert result["network_isolation"] == "unknown"
     assert result["publication_authorised"] is False
+
+
+def test_boundary_denial_observation_counts_real_requests_without_identity(client, monkeypatch, caplog):
+    from mission_control import surface_security
+
+    monkeypatch.setenv("OAP_SURFACE_ROLE", "local-private")
+    monkeypatch.setenv("OAP_PUBLIC_ISOLATION", "false")
+    with client.application.app_context():
+        before = surface_security.isolation_status()["observed_denials"]["counts"]
+    for _ in range(3):
+        response = client.get(
+            "/mission/smi?private_marker=never_log_this",
+            environ_overrides={"REMOTE_ADDR": "192.0.2.45"},
+        )
+        assert response.status_code == 404
+    with client.application.app_context():
+        after = surface_security.isolation_status()["observed_denials"]
+    assert after["scope"] == "current_process_since_start"
+    assert after["counts"]["local_peer_or_identity"] == before["local_peer_or_identity"] + 3
+    messages = [record.getMessage() for record in caplog.records
+                if "oap_security_boundary_denial" in record.getMessage()]
+    assert messages
+    assert all("never_log_this" not in message and "192.0.2.45" not in message for message in messages)
+    page = client.get("/mission/smi")
+    assert page.status_code == 200
+    assert "Observed request denials" in page.get_data(as_text=True)
