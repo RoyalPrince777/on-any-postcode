@@ -491,6 +491,64 @@ _FOUNDER_TRANSPORT_CONTROLS = (
     ("👑 Founder Final", "Final authority", "/mission/judgement"),
 )
 
+# Founder reporting protocol: scores are evidence levels, never delivery estimates.
+_TRANSPORT_STAR_LEVELS = (
+    "Scope approved", "Source implemented", "Focused tests passed",
+    "Actual runtime verified", "Outcome verified and approved",
+    "Repeated independent verification", "Sustained reliability and final certification",
+)
+_TRANSPORT_QUALITY_CRITERIA = (
+    "Truth", "Safety", "Privacy", "Security", "Architecture",
+    "Human impact", "Governance",
+)
+_TRANSPORT_MILESTONES = (
+    "Recover existing infrastructure", "Consolidate movement engine",
+    "Complete first-party Maps", "Connect Rider, Driver and Runner",
+    "Connect E-Bike and Logistics", "Connect SIKA settlement",
+    "Complete Guardian and HRM", "Native SMI integration",
+    "Redmi A5 verification", "Mitcham operational verification",
+    "Production deployment", "Global expansion",
+)
+
+
+def founder_transport_reporting(readiness: dict[str, object]) -> dict[str, object]:
+    """Conservative scope floor; no promotion from route or gate declarations."""
+    capabilities = []
+    for door, members in DOOR_GROUPS.items():
+        for key in members:
+            capabilities.append({
+                "number": len(capabilities) + 1, "door": door, "key": key,
+                "stars": 1, "star_max": 7, "level_percent": round(100 / 7, 1),
+                "status": "🟣 Scope established; higher levels unverified",
+            })
+    areas = readiness.get("areas") or {}
+    reachable = readiness.get("evidence_store_reachable") is True
+    # A recorded reference is not independent operational certification.
+    gates = []
+    for number, (key, area) in enumerate(areas.items(), 1):
+        required = set(area.get("requires") or ())
+        recorded = required.intersection(area.get("verified") or ())
+        gates.append({
+            "number": number, "key": key, "required": len(required),
+            "recorded": len(recorded) if reachable else None,
+            "reference_percent": round(100 * len(recorded) / len(required), 1)
+            if reachable and required else None,
+            "status": "⚪ Unknown · blocked" if not reachable else
+            "🟣 References recorded; external proof required" if area.get("live_execution_authorised")
+            else "🔴 Not authorised",
+        })
+    return {
+        "capabilities": capabilities,
+        "star_levels": _TRANSPORT_STAR_LEVELS,
+        "quality_criteria": _TRANSPORT_QUALITY_CRITERIA,
+        "milestones": _TRANSPORT_MILESTONES,
+        "gates": gates,
+        "operational_percent": None,
+        "quality_score": None,
+        "commander_status": "⚪ Completion unverified",
+    }
+
+
 _FOUNDER_TRANSPORT_PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -551,6 +609,30 @@ a:hover,a:focus-visible{border-color:var(--gold)}a:focus-visible{outline:3px sol
 <small>{% if not evidence_reachable %}Unknown · blocked{% elif area.live_execution_authorised %}References recorded · verify externally{% else %}Locked · {{ area.missing|length }} requirements outstanding{% endif %}</small></div>
 {% endfor %}
 </section></details>
+<details class="evidence"><summary>777 · Capability ratings · {{ reporting.capabilities|length }}</summary>
+<section aria-label="Numbered capability evidence ratings">
+<p class="lead">Registered scope only. Level % is stars divided by seven, not operational completion. Higher ratings require capability-specific proof.</p>
+{% for item in reporting.capabilities %}
+<div class="gate"><span>{{ "%02d"|format(item.number) }} · {{ item.key.replace("_", " ").title() }}<br><small>{{ item.status }}</small></span>
+<small>{{ "★" * item.stars }}{{ "☆" * (item.star_max - item.stars) }} · {{ item.stars }}/{{ item.star_max }} · {{ item.level_percent }}%</small></div>
+{% endfor %}
+{% for level in reporting.star_levels %}<div class="gate"><span>{{ loop.index }}/7</span><small>{{ level }}</small></div>{% endfor %}
+</section></details>
+<details class="evidence"><summary>Commander · Mission to 100</summary>
+<section aria-label="Commander milestone evidence">
+<p>{{ reporting.commander_status }} · Operational readiness: Unknown</p>
+{% for milestone in reporting.milestones %}<div class="gate"><span>{{ "%02d"|format(loop.index) }} · {{ milestone }}</span><small>⚪ Independent completion unverified</small></div>{% endfor %}
+</section></details>
+<details class="evidence"><summary>Seven quality criteria · —/35</summary>
+<section aria-label="Quality audit">
+{% for criterion in reporting.quality_criteria %}<div class="gate"><span>{{ "%02d"|format(loop.index) }} · {{ criterion }}</span><small>—/5 · Unrated</small></div>{% endfor %}
+</section></details>
+<details class="evidence"><summary>Numbered execution evidence · {{ reporting.gates|length }}</summary>
+<section aria-label="Execution evidence reference coverage">
+<p class="lead">Reference coverage is not independent operational certification.</p>
+{% for gate in reporting.gates %}<div class="gate"><span>{{ "%02d"|format(gate.number) }} · {{ gate.key.replace("_", " ").title() }}<br><small>{{ gate.status }}</small></span><small>{% if gate.recorded is none %}Unknown / {{ gate.required }}{% else %}{{ gate.recorded }}/{{ gate.required }} · {{ gate.reference_percent if gate.reference_percent is not none else "Unknown" }}{% if gate.reference_percent is not none %}%{% endif %}{% endif %}</small></div>{% endfor %}
+</section></details>
+<div class="notice">Upgrade only · My World first · Evidence before Green · Founder Final. No agent votes, CI results or source declarations alone certify live operation.</div>
 <div class="notice">Live dispatch, payments and vehicle control remain gated by Guardian, HRM and Founder Final. Missing proof never becomes Green.</div>
 </main>
 <script>
@@ -594,6 +676,7 @@ def founder_transport_control_room():
     return _no_store(make_response(render_template_string(
         _FOUNDER_TRANSPORT_PAGE,
         controls=_FOUNDER_TRANSPORT_CONTROLS,
+        reporting=founder_transport_reporting(readiness),
         areas=readiness.get("areas") or {},
         evidence_reachable=readiness.get("evidence_store_reachable") is True,
         recorded=readiness.get("live_execution_authorised") is True,
