@@ -244,9 +244,69 @@ def readback_ride_settlement(*, actor_id: object, booking_id: object, journal: o
     )
     if result["state"] != "MATCHED":
         raise ValueError("settlement_readback_reconciliation_mismatch")
+    digest = observed["response_sha256"]
+    if not re.fullmatch(r"[0-9a-f]{64}", digest):
+        raise ValueError("invalid_settlement_readback_digest")
+    if result.get("payment_id") != payment_id or result.get("durable_journal_readback") is not True:
+        raise ValueError("settlement_readback_binding_changed")
+    fingerprint = hashlib.sha256(json.dumps(
+        [payment_hash, journal_hash, observed["provider_id"], digest],
+        separators=(",", ":"),
+    ).encode()).hexdigest()
+    with postgres_db.connect() as connection:
+        record = authority.require_human_authority(connection, actor)
+        if int(record["authority_level"]) != 0:
+            raise PermissionError("human_authority_level_required")
+        connection.execute("SELECT pg_advisory_xact_lock(%s)", (24680259,))
+        current = connection.execute(
+            """SELECT 1 FROM oap_ride_payment_bindings b
+               JOIN oap_sika_payment_intents p ON p.payment_id=b.payment_id
+               JOIN oap_sika_journals j ON j.reference='payment:'||p.payment_id
+               WHERE b.booking_id=%s AND b.payment_id=%s AND j.journal_id=%s
+                 AND p.status='SETTLED' AND p.provider_reference=%s
+                 AND p.amount=%s AND p.currency=%s
+                 AND j.reversal_of IS NULL
+                 AND NOT EXISTS (SELECT 1 FROM oap_sika_journals rev
+                                 WHERE rev.reversal_of=j.journal_id)
+                 AND NOT EXISTS (SELECT 1 FROM oap_sika_journals other
+                                 WHERE other.reference=j.reference
+                                   AND other.journal_id<>j.journal_id)
+                 AND NOT EXISTS (SELECT 1 FROM oap_sika_reconciliation_exceptions x
+                                 WHERE x.payment_id=p.payment_id
+                                   AND x.resolution_status IN ('OPEN','IN_REVIEW'))
+               LIMIT 1""",
+            (str(booking_id), payment_id, journal_id, observed["provider_reference"],
+             observed["amount"], observed["currency"]),
+        ).fetchone()
+        if current is None:
+            raise ValueError("settlement_readback_current_evidence_conflict")
+        prior = connection.execute(
+            """SELECT 1 FROM audit_events WHERE action=%s
+               AND metadata->>'fingerprint'=%s LIMIT 1""",
+            (READBACK_AUDIT_ACTION, fingerprint),
+        ).fetchone()
+        if prior is None:
+            approval_service._write_audit(
+                connection, actor_id=actor, action=READBACK_AUDIT_ACTION,
+                target=fingerprint, reason="Provider read-only settlement response matched recorded payment.",
+                correlation_id=str(uuid.uuid4()),
+                metadata={
+                    "fingerprint": fingerprint, "payment_hash": payment_hash,
+                    "journal_hash": journal_hash, "response_sha256": digest,
+                    "provider_readback_observed": True, "journal_matched": True,
+                    "independent_settlement_verified": False,
+                    "money_moved": False, "human_authority_final": True,
+                },
+            )
+        connection.commit()
     return {
         **result, "provider_readback_observed": True,
-        "response_sha256": observed["response_sha256"],
+        "response_sha256": digest, "evidence_fingerprint": fingerprint,
         "independent_settlement_verified": False,
-        "durable_readback_recorded": False, "money_moved": False,
+        "durable_readback_recorded": True, "duplicate_readback": prior is not None,
+        "money_moved": False,
     }
+
+
+READBACK_AUDIT_ACTION = "TRANSPORT_PROVIDER_READBACK_MATCH_RECORDED"
+
