@@ -671,6 +671,7 @@ a:hover,a:focus-visible{border-color:var(--gold)}a:focus-visible{outline:3px sol
 <div class="gate"><span>Confirmed supplier booking value and commission states</span><small data-commercial="reservations">Unknown</small></div>
 <div class="gate"><span>SIKA matched bindings and submission references</span><small data-commercial="payments">Unknown</small></div>
 <div class="gate"><span>Attributed posted operating costs</span><small data-commercial-costs>Unknown · dedicated SIKA expense accounts required</small></div>
+<div class="gate"><span>SIKA settlement review candidates</span><small data-commercial="settlement_candidates">Unknown</small></div>
 <div class="gate"><span>Ride reconciliation exceptions</span><small data-commercial-reconciliation>Unknown</small></div>
 <div class="gate"><span>Independently settled revenue / actual profit</span><small>⚪ Unknown · final settlement and costs required</small></div>
 <p class="lead">Amounts are recorded minor units by currency; frozen splits are projections, not driver payouts. Supplier commission states and accepted submission references are not independently reconciled settlement.</p>
@@ -760,6 +761,9 @@ a:hover,a:focus-visible{border-color:var(--gold)}a:focus-visible{outline:3px sol
     suppliers: r => r.count + " suppliers · commission " + r.commission_bps/100 + "% · fee " + r.service_fee_bps/100 + "%",
     reservations: r => r.currency + " · " + r.commission_state + " · " + r.count + " bookings · "
       + (r.booking_value_minor ?? "unknown") + " booking value (minor units)",
+    settlement_candidates: r => r.currency + " · " + r.recorded_settled_count + " recorded settled · "
+      + r.webhook_count + " callback records · " + r.journal_match_count + " unreversed journal matches · "
+      + r.open_exception_count + " open exceptions · " + r.review_candidate_count + " review candidates, not certified cash",
     payments: r => r.currency + " · " + r.matched_binding_count + " matched bindings · "
       + r.recorded_settled_count + " recorded settled · " + r.settled_with_submission_reference_count + " with submission reference"
   };
