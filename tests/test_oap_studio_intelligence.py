@@ -575,3 +575,18 @@ def test_factory_scene_01_exact_timeline_stays_unrendered():
     for key in ("render_submitted", "artifact_verified", "composition_verified",
                 "execution_granted", "payment_authorised", "publishing_granted"):
         assert plan[key] is False
+
+
+def test_studio_video_recovery_reserves_before_provider_and_reuses_existing_job():
+    views = (ROOT / "mission_control" / "views.py").read_text()
+    start = views.index("def smi_studio_generate():")
+    route = views[start:views.index('@bp.get("/studio/video/<video_id>/status")', start)]
+    assert route.index("workspaces.reserve_studio_video(") < route.index("studio_intelligence.execute_generation(")
+    assert route.index("workspaces.finish_studio_video(") > route.index("studio_intelligence.execute_generation(")
+    assert "studio_submission_uncertain" in route
+    assert "recovered_existing_job" in route
+    assert '"publishing_granted": False' in route
+    client = (ROOT / "mission_control" / "static" / "smi_chat_final.js").read_text()
+    assert "pendingVideoRequests.get(pendingKey)" in client
+    assert "Resume saved video job" in client
+    assert "Submission uncertain · review before retrying" in client
