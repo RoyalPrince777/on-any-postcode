@@ -15,8 +15,10 @@ from urllib.parse import urljoin, urlsplit, urlunsplit
 from urllib.robotparser import RobotFileParser
 
 from . import koradaso_crawler as seed_crawler
-from .koradaso_crawler import socket as socket
 from .koradaso_web_index import _safe_public_url, ingest_public_page
+
+# Preserve the existing DNS test/inspection seam on the shared socket module.
+socket = seed_crawler.socket
 
 USER_AGENT = "KORADASO-PublicBot/0.1 (+https://onanypostcode.global/koradaso)"
 MAX_BYTES = 256 * 1024
