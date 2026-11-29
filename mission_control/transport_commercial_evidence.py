@@ -310,6 +310,7 @@ def snapshot():
         "expense_scope_complete": False,
         "reconciliation_cases": None,
         "signed_match_audit_count": None,
+        "provider_readback_audit_count": None,
         "external_settlement_verified": False,
         "money_moved": False,
         "founder_final": True,
@@ -346,6 +347,16 @@ def snapshot():
                 ).fetchone()
                 if row is not None:
                     result["signed_match_audit_count"] = int(row[0])
+            if "audit_events" in tables:
+                row = connection.execute(
+                    """SELECT COUNT(DISTINCT metadata->>'payment_hash') FROM audit_events
+                       WHERE action='TRANSPORT_PROVIDER_READBACK_MATCH_RECORDED'
+                         AND metadata->>'provider_readback_observed'='true'
+                         AND metadata->>'journal_matched'='true'
+                         AND metadata->>'independent_settlement_verified'='false'"""
+                ).fetchone()
+                if row is not None:
+                    result["provider_readback_audit_count"] = int(row[0])
             if "oap_ride_reconciliation_cases" in tables:
                 row = connection.execute(_RECONCILIATION_QUERY).fetchone()
                 if row is not None:
@@ -364,4 +375,5 @@ def snapshot():
         result["cost_source_connected"] = False
         result["reconciliation_cases"] = None
         result["signed_match_audit_count"] = None
+        result["provider_readback_audit_count"] = None
     return result
