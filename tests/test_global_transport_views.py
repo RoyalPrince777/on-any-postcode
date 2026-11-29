@@ -1096,3 +1096,28 @@ def test_commercial_evidence_reads_existing_tables_and_preserves_money_precision
     assert state["groups"]["payments"] is None
     assert state["actual_profit_minor"] is None
     assert state["money_moved"] is False
+
+
+def test_attributed_expenses_require_explicit_dedicated_accounts(monkeypatch):
+    from mission_control import transport_commercial_evidence as commercial
+
+    class Connection:
+        def execute(self, sql, params):
+            assert sql == commercial._EXPENSE_QUERY
+            assert params == (["transport.fuel", "transport.hosting"],)
+            return self
+
+        def fetchall(self):
+            return [("GBP", "UK", 2, 3, 1250, 0)]
+
+    monkeypatch.delenv("OAP_TRANSPORT_DEDICATED_EXPENSE_ACCOUNTS", raising=False)
+    assert commercial._expenses(Connection(), commercial._EXPENSE_TABLES) is None
+    monkeypatch.setenv("OAP_TRANSPORT_DEDICATED_EXPENSE_ACCOUNTS", "transport.fuel,transport.hosting")
+    assert commercial._expenses(Connection(), commercial._EXPENSE_TABLES) == [{
+        "currency": "GBP", "jurisdiction": "UK", "account_count": 2,
+        "posted_line_count": 3, "net_expense_minor": "1250",
+    }]
+    monkeypatch.setattr(Connection, "fetchall", lambda self: [("GBP", "UK", 1, 3, 1250, 0)])
+    assert commercial._expenses(Connection(), commercial._EXPENSE_TABLES) is None
+    monkeypatch.setattr(Connection, "fetchall", lambda self: [("GBP", "UK", 2, 3, 1250, 1)])
+    assert commercial._expenses(Connection(), commercial._EXPENSE_TABLES) is None
