@@ -137,3 +137,45 @@ def test_smi_route_inventory_is_founder_only(client):
     assert 'id="smi-route-inventory"' in html
     assert "Publication locked" in html
     assert "Registration only; runtime unknown" in html
+
+
+def test_local_private_rejects_remote_and_forwarded_peers(client, monkeypatch):
+    monkeypatch.setenv("OAP_SURFACE_ROLE", "local-private")
+    monkeypatch.setenv("OAP_PUBLIC_ISOLATION", "false")
+    monkeypatch.setenv("OAP_SMI_GATEWAY_SECRET", "a" * 32)
+    assert client.get("/mission/smi").status_code == 200
+    for extra in (
+        {"environ_overrides": {"REMOTE_ADDR": "192.0.2.5"}},
+        {"base_url": "http://untrusted.example"},
+        {"headers": {"X-Forwarded-For": "127.0.0.1"}},
+        {"headers": {"X-Forwarded-Host": "localhost"}},
+        {"headers": {"Forwarded": "for=127.0.0.1"}},
+        {"headers": {"X-OAP-Client-IP": "127.0.0.1"}},
+        {"headers": {"X-OAP-SMI-Gateway": "a" * 32, "X-OAP-Client-IP": "127.0.0.1"},
+         "environ_overrides": {"REMOTE_ADDR": "192.0.2.5"}},
+    ):
+        response = client.get("/mission/smi", **extra)
+        assert response.status_code == 404
+        assert response.headers["Cache-Control"] == "no-store"
+        assert "Location" not in response.headers
+    monkeypatch.setenv("OAP_PUBLIC_ISOLATION", "true")
+    assert client.get("/mission/smi").status_code == 404
+
+
+def test_local_private_preserves_founder_authentication(anonymous_client, monkeypatch):
+    monkeypatch.setenv("OAP_SURFACE_ROLE", "local-private")
+    monkeypatch.setenv("OAP_PUBLIC_ISOLATION", "false")
+    assert anonymous_client.get("/mission/smi").status_code == 302
+    assert anonymous_client.get("/mission/smi/status").status_code == 401
+
+
+def test_local_private_configuration_is_not_network_certification(monkeypatch):
+    from mission_control import surface_security
+
+    monkeypatch.setenv("OAP_SURFACE_ROLE", "local-private")
+    monkeypatch.setenv("OAP_PUBLIC_ISOLATION", "false")
+    result = surface_security.isolation_status()
+    assert result["local_peer_policy_configured"] is True
+    assert result["gateway_bypass_enabled"] is False
+    assert result["network_isolation"] == "unknown"
+    assert result["publication_authorised"] is False
