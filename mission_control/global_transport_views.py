@@ -843,6 +843,42 @@ a:hover,a:focus-visible{border-color:var(--gold)}a:focus-visible{outline:3px sol
 </body></html>"""
 
 
+@bp.post("/my-world/transport-control")
+@web_security.login_required(api=True, founder_only=True)
+def founder_verify_transport_settlement():
+    """Verify an exact signed provider body privately; never execute settlement."""
+    from types import SimpleNamespace
+
+    from . import oap_ride_reconciliation
+
+    if request.args.get("format") != "verify-settlement":
+        return _no_store(make_response(jsonify(error="unsupported_operation"), 400))
+    if not web_security.csrf_valid(request):
+        return _no_store(make_response(jsonify(error="csrf_failed"), 403))
+    if not web_security.PUBLIC_WRITE_LIMITER.allow(web_security.authenticated_identity()):
+        return _no_store(make_response(jsonify(error="rate_limited"), 429))
+    if request.content_length is None or not 0 < request.content_length <= 16384:
+        return _no_store(make_response(jsonify(error="invalid_settlement_body_size"), 400))
+    booking = request.args.get("booking_id", "")
+    journal_id = request.args.get("journal_id", "")
+    if not booking or not journal_id or len(booking) > 120 or len(journal_id) > 120:
+        return _no_store(make_response(jsonify(error="settlement_binding_required"), 400))
+    try:
+        result = oap_ride_reconciliation.authenticate_settlement_callback(
+            booking_id=booking, journal=SimpleNamespace(journal_id=journal_id),
+            body=request.stream.read(16385),
+            timestamp=request.headers.get("X-OAP-Provider-Timestamp", ""),
+            signature=request.headers.get("X-OAP-Provider-Signature", ""),
+        )
+    except PermissionError:
+        return _no_store(make_response(jsonify(error="settlement_verification_denied"), 403))
+    except (TypeError, ValueError):
+        return _no_store(make_response(jsonify(error="settlement_evidence_invalid"), 400))
+    except Exception:  # noqa: BLE001 - no provider secrets or database details in errors.
+        return _no_store(make_response(jsonify(error="settlement_verification_unavailable"), 503))
+    return _no_store(make_response(jsonify(result)))
+
+
 @bp.get("/my-world/transport-control")
 @web_security.login_required(founder_only=True)
 def founder_transport_control_room():
