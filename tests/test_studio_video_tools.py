@@ -271,3 +271,38 @@ def test_image_pixel_limit(monkeypatch):
     monkeypatch.setattr(backend, "MAX_IMAGE_PIXELS", 100)
     with pytest.raises(ValueError, match="studio_image_format_invalid"):
         backend._verified_image_metadata(base64.b64encode(buf.getvalue()).decode(), "image/png")
+
+
+def test_video_decode_cache_reuses_only_recent_successful_identical_bytes(monkeypatch):
+    from mission_control import studio_media_backend as backend
+
+    body = bytes.fromhex("000000106674797069736f6d30303030")
+    calls = []
+    clock = [100.0]
+    monkeypatch.setattr(backend, "_video_proofs", backend.OrderedDict())
+    monkeypatch.setattr(backend.time, "monotonic", lambda: clock[0])
+
+    def verify(value):
+        calls.append(value)
+        if value.endswith(b"bad"):
+            raise RuntimeError("decode_failed")
+
+    monkeypatch.setattr(backend, "_verify_video_bytes", verify)
+    backend._verify_video_content_once(body)
+    backend._verify_video_content_once(body)
+    assert calls == [body]
+    backend._verify_video_content_once(body + b"changed")
+    assert calls == [body, body + b"changed"]
+    for _ in range(2):
+        with pytest.raises(RuntimeError, match="decode_failed"):
+            backend._verify_video_content_once(body + b"bad")
+    assert calls.count(body + b"bad") == 2
+    clock[0] += backend._VIDEO_PROOF_TTL_SECONDS + 1
+    backend._verify_video_content_once(body)
+    assert calls.count(body) == 2
+    monkeypatch.setattr(backend, "_VIDEO_PROOF_MAX_ENTRIES", 2)
+    for i in range(4):
+        backend._verify_video_content_once(body + bytes([i]))
+    assert len(backend._video_proofs) == 2
+    assert all(isinstance(key, str) and len(key) == 64 for key in backend._video_proofs)
+    assert all(isinstance(expiry, float) for expiry in backend._video_proofs.values())
