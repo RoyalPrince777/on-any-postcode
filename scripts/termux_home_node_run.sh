@@ -18,6 +18,76 @@ cd "$REPO_DIR"
 export OAP_WORKER_ID="${OAP_WORKER_ID:-termux-$(hostname 2>/dev/null || echo android)}"
 export OAP_ENV_REVISION="$(git rev-parse --short=12 HEAD 2>/dev/null || echo termux-unknown)"
 
+# Local-only operation uses the original bounded organism worker, not the
+# outbound inference bridge. Keep the existing legacy supervisor available
+# only through an explicit operator selection.
+case "${1:---local-private}" in
+  --local-private)
+    [[ $# -le 1 ]] || exit 2
+    export OAP_SURFACE_ROLE=local-private OAP_PUBLIC_ISOLATION=false
+    unset OAP_SMI_GITHUB_READ_TOKEN OAP_HOME_NODE_BRIDGE_SECRET OAP_HOME_NODE_BRIDGE_URL
+    command -v flock >/dev/null 2>&1 || { echo "Local worker refused: flock unavailable" >&2; exit 2; }
+    umask 077
+    state_dir="${OAP_HOME_STATE:-$HOME/.local/state/oap-home-node}"
+    mkdir -p "$state_dir"
+    exec 9>"$state_dir/local-organism.lock"
+    flock -n 9 || { echo "Local organism already running; existing worker untouched" >&2; exit 2; }
+    "$VENV_DIR/bin/python" - "$state_dir/workers.json" <<'PY'
+import ipaddress
+import json
+import os
+import sys
+from pathlib import Path
+
+from psycopg.conninfo import conninfo_to_dict
+from mission_control import postgres_db
+from mission_control.organism_runtime import runtime_status
+
+def blocked(reason):
+    raise SystemExit("Local organism refused: " + reason)
+
+state = Path(sys.argv[1])
+if state.exists():
+    try:
+        pid = int(json.loads(state.read_text())["supervisor_pid"])
+        if pid > 0:
+            os.kill(pid, 0)
+            blocked("existing supervisor is active; do not start a second worker")
+    except ProcessLookupError:
+        pass
+    except (OSError, ValueError, TypeError, KeyError):
+        blocked("existing supervisor state could not be verified")
+
+try:
+    cfg = conninfo_to_dict(postgres_db._database_url())
+    if not cfg or cfg.get("service") or os.environ.get("PGSERVICE"):
+        blocked("explicit local database connection required")
+    # Reject external hosts, service aliases and implicit libpq destination.
+    host = cfg.get("host", "")
+    if host not in {"127.0.0.1", "::1"}:
+        blocked("database host must be an explicit loopback address")
+    address = cfg.get("hostaddr") or os.environ.get("PGHOSTADDR")
+    if address and not ipaddress.ip_address(address).is_loopback:
+        blocked("database address is not local")
+except Exception:
+    blocked("local database configuration invalid")
+status = runtime_status()
+if not status.get("schema_ready"):
+    blocked(str(status.get("error") or "runtime schema not ready"))
+if status.get("worker_fresh"):
+    blocked("an active worker heartbeat already exists")
+print("Local runtime schema verified; starting bounded organism worker.")
+PY
+    termux-wake-lock >/dev/null 2>&1 || true
+    trap 'termux-wake-unlock >/dev/null 2>&1 || true' EXIT
+    # Keep the lock and wake lock until the foreground worker exits.
+    "$VENV_DIR/bin/python" -m mission_control.organism_worker
+    exit
+    ;;
+  --bridge) [[ $# -eq 1 ]] || exit 2 ;;
+  *) echo "Usage: termux_home_node_run.sh [--local-private|--bridge]" >&2; exit 2 ;;
+esac
+
 termux-wake-lock >/dev/null 2>&1 || true
 cleanup() {
   termux-wake-unlock >/dev/null 2>&1 || true
