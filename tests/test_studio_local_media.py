@@ -55,7 +55,8 @@ def test_render_produces_verified_mp4_without_publishing(tmp_path, monkeypatch):
         if args[0].endswith("ffprobe"):
             return Result()
         assert args[1:5] == ["-nostdin", "-hide_banner", "-loglevel", "error"]
-        assert "-loop" in args and "-pix_fmt" in args
+        assert "-loop" not in args and "-pix_fmt" in args
+        assert "loop=loop=-1:size=1:start=0" in args[args.index("-vf") + 1]
         Path(args[-1]).write_bytes(b"\x00\x00\x00\x18ftypisom" + b"test" * 32)
         return Result()
     monkeypatch.setattr(render.shutil, "which", lambda name: "/usr/bin/" + name)
@@ -204,3 +205,31 @@ def test_real_odd_size_still_export_measures_decoded_frames(tmp_path):
     assert result["encode_seconds"] > 0
     assert result["render_engine_700_fps_proven"] is False
     assert result["published"] is False
+
+def test_single_decode_still_export_with_audio(tmp_path):
+    import shutil
+    import subprocess
+
+    from PIL import Image
+
+    if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+        pytest.skip("Local video tools unavailable")
+    Image.new("RGB", (320, 240), "gold").save(tmp_path / "scene.png")
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+         "sine=frequency=440:duration=0.25", str(tmp_path / "sound.wav")],
+        check=True, capture_output=True, timeout=15,
+    )
+    result = render.render_still_video(
+        owner_directory=str(tmp_path), image_name="scene.png",
+        output_name="scene.mp4", seconds=1, audio_name="sound.wav",
+    )
+    assert result["decoded_frames"] == 24
+    assert result["published"] is False
+    probe = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "a:0",
+         "-show_entries", "stream=codec_name", "-of", "csv=p=0",
+         str(tmp_path / "scene.mp4")],
+        check=True, capture_output=True, text=True, timeout=15,
+    )
+    assert probe.stdout.strip() == "aac"
