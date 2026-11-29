@@ -153,6 +153,7 @@ def _local_messages(
             "intelligence_capability_descriptions", ()
         ),
         "business_task_profiles": (brain or {}).get("business_task_profiles", ()),
+        "business_advisory_assignments": (brain or {}).get("business_advisory_assignments", ()),
         "hrm_lessons": [str(item)[:300] for item in (adaptive_memory or [])[-5:]],
     }
     messages: list[dict[str, str]] = [
@@ -416,6 +417,17 @@ def generate(
         cancel_check()
     enriched_brain = _enrich_brain(message, brain)
     enriched_brain["business_task_profiles"] = list(business_profiles(message))
+    if enriched_brain["business_task_profiles"]:
+        from oap.smi.alliance_selection import select_business_alliance
+
+        from . import agents
+
+        approved_names = {str(agent["name"]) for agent in agents.AGENT_REGISTRY}
+        enriched_brain["business_advisory_assignments"] = list(
+            select_business_alliance(message, approved_names)
+        )
+    else:
+        enriched_brain["business_advisory_assignments"] = []
     use_first_party = (
         not image_data
         and not (media or {}).get("content_items")
