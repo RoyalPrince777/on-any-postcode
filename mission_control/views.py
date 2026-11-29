@@ -864,6 +864,42 @@ def smi_founder_library():
         )
 
 
+@bp.post("/founder-library/import-original")
+@web_security.login_required(api=True, founder_only=True)
+def smi_founder_library_import_original():
+    """Explicitly import actual audio or video bytes into the existing Library."""
+    if not web_security.csrf_valid(request):
+        return _error("csrf_failed", "Secure session expired.", 403)
+    if (request.content_length is None
+            or request.content_length > smi_founder_assets.VAULT_MAX_BYTES + 65536):
+        return _error("vault_size_invalid", "Original exceeds the upload limit.", 413)
+    if request.form.get("consent") != "retain_private_30_days":
+        return _error("vault_consent_required", "Explicit private storage consent required.", 400)
+    upload = request.files.get("original")
+    if upload is None:
+        return _error("vault_original_required", "Choose the original file.", 400)
+    raw = upload.stream.read(smi_founder_assets.VAULT_MAX_BYTES + 1)
+    try:
+        identity = _chat_identity()
+        # Commit the truthful metadata index before attempting private retention.
+        # If saving fails, the index still reports that the original is missing.
+        with postgres_db.connect() as connection:
+            asset_id = smi_founder_assets.index_private_media_import(
+                connection, identity_id=identity,
+                conversation_id=request.form.get("conversation_id"),
+                raw=raw, mime=upload.mimetype,
+            )
+            connection.commit()
+            result = smi_founder_assets.save_private_original(
+                connection, identity_id=identity, asset_id=asset_id, raw=raw, consent=True,
+            )
+        return _no_store(make_response(jsonify(result)))
+    except ValueError:
+        return _error("vault_original_invalid", "Original or conversation is not eligible.", 400)
+    except RuntimeError:
+        return _error("vault_unavailable", "Private media vault unavailable.", 503)
+
+
 @bp.route("/founder-library/<asset_id>/original", methods=["GET", "POST", "DELETE"])
 @web_security.login_required(api=True, founder_only=True)
 def smi_founder_library_original(asset_id: str):
