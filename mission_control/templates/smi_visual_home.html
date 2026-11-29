@@ -75,6 +75,25 @@ body.smi-chat-open .smi-welcome{opacity:0;animation:none}
    <div class="status"><span>Database health</span><b class="unknown">NOT CHECKED</b></div>
    <div class="status"><span>Green Gate</span><b class="unknown">NOT CHECKED</b></div>
 <a class="evidence-link" href="/mission/smi/status">Check evidence ↗</a>
+   {% if route_inventory is defined %}
+   <details class="ci-receipt" id="smi-route-inventory">
+     <summary><span>Routes</span><span>{{ route_inventory.duplicate_route_methods }} duplicate registrations</span></summary>
+     <div class="ci-receipt-content">
+       <p>{{ route_inventory.registered_route_methods }} registered route/method pairs. Registration only; runtime unknown.</p>
+       <p>Commander: {{ route_inventory.commander_runtime }} · Publication locked.</p>
+       <ul>
+       {% for door in route_inventory.routes %}
+         <li>{% if door.registration == 'registered' and door.method == 'GET' %}<a href="{{ door.path }}{% if door.path == '/world' %}?source=oap-os{% endif %}">{{ door.name }}</a>{% else %}{{ door.name }}{% endif %} · {{ door.method }} · {{ door.registration }} · runtime {{ door.runtime }}</li>
+       {% endfor %}
+       </ul>
+       {% if route_inventory.duplicates %}
+       <p>Overlapping registrations — review before removal:</p>
+       <ul>{% for duplicate in route_inventory.duplicates %}<li>{{ duplicate.method }} {{ duplicate.path }}{% if duplicate.host %} · {{ duplicate.host }}{% endif %}{% if duplicate.subdomain %} · {{ duplicate.subdomain }}{% endif %} · {{ duplicate.endpoints|join(', ') }}</li>{% endfor %}</ul>
+       {% endif %}
+     </div>
+   </details>
+   {% endif %}
+
    <details class="ci-receipt" aria-label="Link Up verified source receipt">
      <summary><span>🔗 Link Up · CI evidence</span><span class="ci-ok">7/7 passed</span></summary>
      <div class="ci-receipt-content">
