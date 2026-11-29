@@ -1140,3 +1140,26 @@ def test_posted_transport_result_never_assumes_missing_costs_or_cash_profit():
     assert "a.account_class='income'" in commercial._INCOME_QUERY
     assert "WHEN l.side='credit' THEN l.amount" in commercial._INCOME_QUERY
     assert "WHEN l.side='debit' THEN -l.amount" in commercial._INCOME_QUERY
+
+
+def test_founder_settlement_check_is_private_and_csrf_guarded(client, csrf, monkeypatch):
+    from mission_control import oap_ride_reconciliation, web_security
+
+    url = "/my-world/transport-control?format=verify-settlement&booking_id=b1&journal_id=j1"
+    with client.application.test_client() as anonymous:
+        assert anonymous.post(url, data=b"{}").status_code == 401
+    monkeypatch.setattr(web_security, "private_authority_allowed", lambda user: False)
+    assert client.post(url, data=b"{}").status_code == 403
+    monkeypatch.setattr(web_security, "private_authority_allowed", lambda user: True)
+    assert client.post(url, data=b"{}").status_code == 403
+
+    def verify(**kwargs):
+        assert kwargs["body"] == b"{}"
+        assert kwargs["journal"].journal_id == "j1"
+        return {"independent_settlement_verified": False, "money_moved": False}
+
+    monkeypatch.setattr(oap_ride_reconciliation, "authenticate_settlement_callback", verify)
+    response = client.post(url, data=b"{}", headers={"X-OAP-CSRF": csrf["csrf_token"]})
+    assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store, private"
+    assert response.get_json()["money_moved"] is False
