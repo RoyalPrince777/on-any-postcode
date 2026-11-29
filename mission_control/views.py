@@ -347,6 +347,7 @@ def _smi_route_inventory():
         "commander_runtime": "unknown",
         "internet_index": koradaso_web_index.index_evidence(),
         "cyber_security": surface_security.isolation_status(),
+        "cyber_capability_review": surface_security.capability_review(),
         "organism_health_receipt": organism_runtime.latest_health_receipt(),
         "organism_systems": [
             {"id": system["id"], "name": system["name"], "anatomy": system["anatomy"]}
