@@ -812,6 +812,26 @@ refreshOps();
               ?"Metadata index · private originals require explicit save and verified retrieval."
               :"No indexed assets.", "purple");
           if(payload.ready===true){
+            // Apply the already selected 30-day policy only to this owner's visible records.
+            const cleanupIds=assets.map(asset=>asset.asset_id).filter(Boolean).slice(0,100);
+            if(cleanupIds.length){
+              const cleanupUrl=String(cfg.founderLibraryUrl).replace(/\/$/,"")+"/cleanup-expired";
+              const cleanupState=document.createElement("span");
+              cleanupState.className="tool-meta";
+              cleanupState.textContent="Private expiry cleanup checking";
+              card.append(cleanupState);
+              try{
+                const cleaned=await fetch(cleanupUrl,{method:"POST",credentials:"same-origin",
+                  headers:{"Content-Type":"application/json","X-OAP-CSRF":window.csrfToken||cfg.csrfToken||""},
+                  body:JSON.stringify({asset_ids:cleanupIds})});
+                const result=await cleaned.json();
+                if(!cleaned.ok)throw new Error("Private cleanup unavailable");
+                cleanupState.textContent="Expired private copies removed: "+String(result.expired_removed)+
+                  " · metadata retained · skipped: "+String(result.skipped);
+              }catch{
+                cleanupState.textContent="Private expiry cleanup unavailable";
+              }
+            }
             const importMedia=document.createElement("button");
             importMedia.type="button";importMedia.className="action-btn";
             importMedia.textContent="Import original audio or MP4 privately · 30-day access";
