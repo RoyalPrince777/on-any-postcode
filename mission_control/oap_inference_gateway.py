@@ -21,6 +21,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 from oap.smi.capability_fabric import capability_descriptions, select_capabilities
 from oap.smi.capability_fabric import status as capability_fabric_status
+from oap.smi.memory_orchestrator import provider_memory_context
 
 from . import home_node_bridge
 
@@ -131,7 +132,7 @@ def _local_messages(
         "capability_guidance": (brain or {}).get(
             "intelligence_capability_descriptions", ()
         ),
-        "hrm_lessons": [str(item)[:300] for item in (adaptive_memory or [])[-5:]],
+        "governed_memory": provider_memory_context(adaptive_memory or ()),
     }
     messages: list[dict[str, str]] = [
         {

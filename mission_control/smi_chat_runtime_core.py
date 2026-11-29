@@ -13,6 +13,8 @@ from collections.abc import Callable, Iterator
 from urllib import request as urlrequest
 from urllib.error import HTTPError, URLError
 
+from oap.smi.memory_orchestrator import provider_memory_context
+
 from . import (
     approval_service,
     authority,
@@ -128,9 +130,7 @@ def _provider(
                 "war_room_triggered": (brain or {})
                 .get("war_room", {})
                 .get("triggered", False),
-                "audited_hrm_lessons": [
-                    str(item)[:300] for item in (adaptive_memory or [])[-5:]
-                ],
+                "governed_memory": provider_memory_context(adaptive_memory or ()),
             },
             separators=(",", ":"),
         )
