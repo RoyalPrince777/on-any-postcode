@@ -181,3 +181,31 @@ def test_seed_crawler_extracts_main_content_instead_of_page_chrome(tmp_path, mon
     record = koradaso_crawler.crawl_seed("https://example.org/library", tmp_path / "index.db")
 
     assert record["description"] == "Visit Mitcham Library on London Road."
+
+
+@pytest.mark.parametrize("directive", ["noindex, follow", "none", "NOINDEX"])
+def test_seed_crawler_rejects_noindex(tmp_path, monkeypatch, directive):
+    def fetch(host, target, *, limit):
+        if target == "/robots.txt":
+            return 200, "text/plain", b"User-agent: *\nAllow: /"
+        return 200, "text/html", (
+            f'<head><title>Do not index</title><meta name="robots" content="{directive}"></head>'
+        ).encode()
+
+    monkeypatch.setattr(koradaso_crawler, "_fetch", fetch)
+    db = tmp_path / "index.db"
+    with pytest.raises(koradaso_crawler.CrawlerRejected, match="page_noindex"):
+        koradaso_crawler.crawl_seed("https://example.org/page", db)
+    assert not db.exists()
+
+
+def test_fleet_and_seed_share_canonical_parser():
+    from mission_control import koradaso_public_crawler
+
+    parser = koradaso_public_crawler._Page()
+    assert isinstance(parser, koradaso_crawler._PublicText)
+    parser.feed("<title>Public article</title><main><p>Useful content</p>"
+                '<a href="/next">Next</a></main><footer>Noise</footer>')
+    assert "Useful content" in parser.page_description()
+    assert "Noise" not in parser.page_description()
+    assert parser.links == ["/next"]
