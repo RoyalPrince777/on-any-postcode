@@ -74,12 +74,41 @@ def isolation_status() -> dict[str, object]:
     return {
         "policy": "exact_public_read_allowlist" if requested else "local_or_legacy",
         "role_public": public_surface_enforced(),
-        "gateway_bypass_enabled": not requested,
+        "gateway_bypass_enabled": not requested and not local_private_requested(),
+        "local_peer_policy_configured": local_private_requested(),
         "public_read_paths": len(_ISOLATED_PUBLIC_READ_PATHS) if requested else None,
         "network_isolation": "unknown",
         "publication_authorised": False,
     }
 
+
+
+def local_private_requested() -> bool:
+    return os.environ.get("OAP_SURFACE_ROLE", "").strip().casefold() == "local-private"
+
+
+def _loopback_peer(value: object) -> bool:
+    try:
+        address = ipaddress.ip_address(str(value or ""))
+        if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped:
+            address = address.ipv4_mapped
+        return address.is_loopback
+    except ValueError:
+        return False
+
+
+def _local_host_allowed(host: str) -> bool:
+    try:
+        parsed = urlparse.urlsplit("//" + host)
+        port = parsed.port
+        return (
+            parsed.hostname in {"localhost", "127.0.0.1", "::1"}
+            and parsed.username is None and parsed.password is None
+            and not parsed.path and not parsed.query and not parsed.fragment
+            and (port is None or 1 <= port <= 65535)
+        )
+    except ValueError:
+        return False
 
 
 def _canonical_client_ip(value: object) -> str | None:
@@ -140,7 +169,13 @@ class OAPRequest(Request):
     """
 
     def __init__(self, environ, populate_request=True, shallow=False):
-        if not isolated_public_requested() and _gateway_secret_matches(environ.get("HTTP_X_OAP_SMI_GATEWAY")):
+        # Preserve the actual WSGI peer before legacy gateway identity rewriting.
+        environ["oap.original_remote_addr"] = environ.get("REMOTE_ADDR")
+        if (
+            not local_private_requested()
+            and not isolated_public_requested()
+            and _gateway_secret_matches(environ.get("HTTP_X_OAP_SMI_GATEWAY"))
+        ):
             client_ip = _canonical_client_ip(environ.get("HTTP_X_OAP_CLIENT_IP"))
             if client_ip is not None:
                 environ["REMOTE_ADDR"] = client_ip
@@ -239,6 +274,20 @@ def register(app: Flask) -> None:
 
     @app.before_request
     def _enforce_private_origin_boundary():
+        if local_private_requested():
+            if (
+                isolated_public_requested()
+                or not _loopback_peer(request.environ.get("oap.original_remote_addr"))
+                or not _local_host_allowed(request.host)
+                or request.headers.get(_GATEWAY_HEADER)
+                or request.headers.get(_CLIENT_IP_HEADER)
+                or request.headers.get("Forwarded")
+                or request.headers.get("X-Forwarded-For")
+                or request.headers.get("X-Forwarded-Host")
+            ):
+                return _private_not_found()
+            # Route-level Founder authentication still applies.
+            return None
         if isolated_public_requested():
             # Check before legacy handoffs or shared-secret gateway exceptions.
             # Even a valid legacy gateway header cannot open a private route.
