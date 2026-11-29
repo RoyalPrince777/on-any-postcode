@@ -87,3 +87,52 @@ def test_ride_reconciliation_reads_durable_payment_specific_journal(monkeypatch)
     monkeypatch.setattr(adapter.sika_journal_store, "read_batch", lambda journal_id: None)
     with pytest.raises(ValueError, match="ride_settlement_journal_not_found"):
         adapter.reconcile_ride_payment(**arguments)
+
+
+def test_authenticated_settlement_callback_requires_exact_signed_final_event(monkeypatch):
+    import hashlib
+    import hmac
+    import json
+    import time
+    from types import SimpleNamespace
+
+    adapter = oap_ride_reconciliation
+    monkeypatch.setenv("OAP_PAYMENT_PROVIDER_ID", "provider-1")
+    monkeypatch.setenv("OAP_PAYMENT_PROVIDER_WEBHOOK_SECRET", "test-secret")
+    monkeypatch.setenv("OAP_PAYMENT_PROVIDER_EXECUTION_ENABLED", "false")
+    monkeypatch.setattr(
+        adapter.oap_ride_payment_bridge, "projection",
+        lambda **kwargs: {"bound": True, "payment_id": "pay-1", "payment_status": "SETTLED"},
+    )
+    monkeypatch.setattr(adapter, "reconcile_ride_payment", lambda **kwargs: {
+        "state": "MATCHED", "independent_settlement_verified": False,
+    })
+    payload = {
+        "event_id": "event-0001", "event_type": "payment.settled",
+        "payment_id": "pay-1", "provider_reference": "ref-1",
+        "amount": "12.00", "currency": "GBP", "status": "SETTLED",
+    }
+    timestamp = int(time.time())
+    body = json.dumps(payload).encode()
+    signature = hmac.new(
+        b"test-secret", f"{timestamp}.".encode() + body, hashlib.sha256,
+    ).hexdigest()
+    arguments = {
+        "booking_id": "booking-1", "journal": SimpleNamespace(journal_id="j1"),
+        "body": body, "timestamp": timestamp, "signature": signature,
+    }
+    result = adapter.authenticate_settlement_callback(**arguments)
+    assert result["callback_signature_verified"] is True
+    assert result["callback_body_sha256"] == hashlib.sha256(body).hexdigest()
+    assert result["independent_settlement_verified"] is False
+    assert result["durable_callback_evidence_recorded"] is False
+    with pytest.raises(PermissionError, match="settlement_callback_signature_invalid"):
+        adapter.authenticate_settlement_callback(**(arguments | {"body": body + b" "}))
+    captured = json.dumps(payload | {"status": "CAPTURED"}).encode()
+    captured_signature = hmac.new(
+        b"test-secret", f"{timestamp}.".encode() + captured, hashlib.sha256,
+    ).hexdigest()
+    with pytest.raises(ValueError, match="final_settlement_event_required"):
+        adapter.authenticate_settlement_callback(**(arguments | {
+            "body": captured, "signature": captured_signature,
+        }))
