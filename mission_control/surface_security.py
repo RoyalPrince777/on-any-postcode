@@ -189,8 +189,8 @@ def capability_review() -> dict[str, object]:
         ),
         "denials": (
             "unknown",
-            "Aggregate request denials are available when recorded; "
-            "not an intrusion or anomaly detection engine.",
+            ("Aggregate request denials are available when recorded; "
+             "not an intrusion or anomaly detection engine."),
         ),
         "source": ("partial", "Related source controls exist; end-to-end proof required."),
         "gap": ("blocked", "Native enforcement not delivered in this integration."),
