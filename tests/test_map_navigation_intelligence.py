@@ -362,3 +362,39 @@ def test_car_browser_view_is_opt_in_and_never_fakes_gps(client):
     assert 'body[data-car-view="true"] .movement-actions{display:none!important}' in css
     assert "@media(min-width:800px) and (orientation:landscape)" in css
     assert ".oap-ride-embed .oap-car-hud{display:none!important}" in css
+
+
+def test_public_transport_never_substitutes_road_geometry(client, monkeypatch):
+    from mission_control import on_any_place_routes, routing
+
+    def unexpected(*args, **kwargs):
+        raise AssertionError("Unverified transit request reached road routing")
+
+    monkeypatch.setattr(on_any_place_routes, "_route_location", unexpected)
+    monkeypatch.setattr(routing, "_request_json", unexpected)
+    for profile in ("transit", "bus", "rail", "train"):
+        response = client.get(
+            "/map-intelligence/route",
+            query_string={"from": "Mitcham", "to": "Croydon", "profile": profile},
+        )
+        assert response.status_code == 503
+        body = response.get_json()
+        assert body["requested_profile"] == profile
+        assert body["road_route_substituted"] is False
+        assert body["timetable_verified"] is False
+        assert body["fare_verified"] is False
+        assert body["error"]["code"] == "public_transport_timetable_unavailable"
+        assert response.headers["Cache-Control"] == "no-store"
+
+
+def test_road_profile_rejects_timetable_modes():
+    import pytest
+
+    from mission_control import routing
+
+    for profile in ("transit", "bus", "rail", "train"):
+        with pytest.raises(routing.RoutingUnavailable, match="public_transport_timetable_unavailable"):
+            routing._profile(profile)
+    assert routing._profile("driving") == "driving"
+    assert routing._profile("walking") == "walking"
+    assert routing._profile("cycling") == "cycling"
