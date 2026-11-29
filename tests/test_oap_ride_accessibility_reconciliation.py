@@ -47,3 +47,43 @@ def test_ride_reconciliation_requires_bound_payment(monkeypatch):
             journal_reference="j",amount="1.00",currency="GBP",
             settlement_status="SETTLED",evidence_hash="x"
         )
+
+
+def test_ride_reconciliation_reads_durable_payment_specific_journal(monkeypatch):
+    from mission_control import sika_double_entry
+
+    adapter = oap_ride_reconciliation
+    projection = {
+        "bound": True, "payment_id": "pay-1", "payment_status": "SETTLED",
+        "amount_minor": 100, "currency": "GBP",
+        "submission_evidence": {
+            "provider_id": "p", "provider_reference": "r",
+            "outcome": "ACCEPTED", "evidence_hash": "submission-hash",
+        },
+    }
+    monkeypatch.setattr(adapter.oap_ride_payment_bridge, "projection", lambda **kwargs: projection)
+    journal = sika_double_entry.validate_batch(
+        journal_id="journal-1", reference="payment:pay-1",
+        lines=[
+            sika_double_entry.line(account_id="a", side="debit", amount="1.00", currency="GBP"),
+            sika_double_entry.line(account_id="b", side="credit", amount="1.00", currency="GBP"),
+        ],
+    )
+    monkeypatch.setattr(adapter.sika_journal_store, "read_batch", lambda journal_id: journal)
+    arguments = {
+        "booking_id": "00000000-0000-0000-0000-000000000001",
+        "journal": journal, "provider_id": "p", "provider_reference": "r",
+        "journal_reference": "payment:pay-1", "amount": "1.00",
+        "currency": "GBP", "settlement_status": "SETTLED", "evidence_hash": "receipt-hash",
+    }
+    result = adapter.reconcile_ride_payment(**arguments)
+    assert result["state"] == "MATCHED"
+    assert result["durable_journal_readback"] is True
+    assert result["independent_settlement_verified"] is False
+    with pytest.raises(ValueError, match="ride_settlement_payment_mismatch"):
+        adapter.reconcile_ride_payment(**(arguments | {"amount": "2.00"}))
+    with pytest.raises(ValueError, match="ride_settlement_journal_reference_mismatch"):
+        adapter.reconcile_ride_payment(**(arguments | {"journal_reference": "payment:other"}))
+    monkeypatch.setattr(adapter.sika_journal_store, "read_batch", lambda journal_id: None)
+    with pytest.raises(ValueError, match="ride_settlement_journal_not_found"):
+        adapter.reconcile_ride_payment(**arguments)
