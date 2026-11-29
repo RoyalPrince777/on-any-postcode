@@ -48,6 +48,7 @@ from . import (
     studio_build_preview,
     studio_intelligence,
     studio_workspace_orchestrator,
+    surface_security,
     war_room,
     web_security,
 )
@@ -344,6 +345,7 @@ def _smi_route_inventory():
         "routes": routes,
         "commander_runtime": "unknown",
         "internet_index": koradaso_web_index.index_evidence(),
+        "cyber_security": surface_security.isolation_status(),
         "publication_authorised": False,
     }
 
