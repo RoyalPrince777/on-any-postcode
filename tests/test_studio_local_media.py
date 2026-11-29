@@ -49,7 +49,8 @@ def test_render_produces_verified_mp4_without_publishing(tmp_path, monkeypatch):
     (tmp_path / "scene.png").write_bytes(b"image")
     class Result:
         returncode = 0
-        stdout = '{"streams":[{"codec_type":"video","width":720,"height":1280}],"format":{"duration":"4.0"}}'
+        stderr = ""
+        stdout = '{"streams":[{"codec_type":"video","width":720,"height":1280,"nb_read_frames":"96"}],"format":{"duration":"4.0"}}'
     def fake_run(args, **_kwargs):
         if args[0].endswith("ffprobe"):
             return Result()
@@ -72,6 +73,7 @@ def test_invalid_mp4_probe_never_creates_published_artifact(tmp_path, monkeypatc
 
     class BadResult:
         returncode = 0
+        stderr = ""
         stdout = '{"streams":[],"format":{"duration":"4.0"}}'
 
     def fake_run(args, **_kwargs):
@@ -163,7 +165,8 @@ def test_gif_export_is_an_export_not_an_ai_generation(tmp_path, monkeypatch):
 
     class Probe:
         returncode = 0
-        stdout = '{"streams":[{"codec_type":"video","width":676,"height":376}],"format":{"duration":"0.84"}}'
+        stderr = ""
+        stdout = '{"streams":[{"codec_type":"video","width":676,"height":376,"nb_read_frames":"21"}],"format":{"duration":"0.84"}}'
 
     def run(args, **_kwargs):
         if args[0].endswith("ffprobe"):
@@ -182,3 +185,22 @@ def test_gif_export_is_an_export_not_an_ai_generation(tmp_path, monkeypatch):
     assert result["kind"] == "existing_gif_export"
     assert result["source_sha256"] and result["sha256"]
     assert (tmp_path / "scene.mp4").exists()
+
+def test_real_odd_size_still_export_measures_decoded_frames(tmp_path):
+    import shutil
+
+    from PIL import Image
+
+    if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+        pytest.skip("Local video tools unavailable")
+    Image.new("RGB", (321, 241), "gold").save(tmp_path / "scene.png")
+    result = render.render_still_video(
+        owner_directory=str(tmp_path), image_name="scene.png",
+        output_name="scene.mp4", seconds=1,
+    )
+    assert result["decoded_frames"] == 24
+    assert result["output_fps"] == 24
+    assert result["measured_encode_fps"] > 0
+    assert result["encode_seconds"] > 0
+    assert result["render_engine_700_fps_proven"] is False
+    assert result["published"] is False
