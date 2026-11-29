@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 
 from flask import (
@@ -50,6 +51,7 @@ from . import (
     studio_workspace_orchestrator,
     war_room,
     web_security,
+    workspaces,
 )
 
 ALLOWED_MODES = ("sovereign", "mission", "approval")
@@ -853,7 +855,10 @@ def smi_founder_library():
     try:
         return _no_store(
             make_response(
-                jsonify(smi_founder_assets.list_assets(_chat_identity()))
+                jsonify({
+                    **smi_founder_assets.list_assets(_chat_identity()),
+                    "video_jobs": workspaces.list_studio_video_jobs(_chat_identity()),
+                })
             )
         )
     except (ValueError, RuntimeError):
@@ -1359,6 +1364,27 @@ def smi_studio_generate():
     if not isinstance(payload, dict):
         return _error("invalid_request", "A JSON object is required.", 400)
     try:
+        video_request = payload.get("tool_id") in ("scene_builder", "bring_alive")
+        if video_request:
+            request_id = payload.get("studio_request_id")
+            fingerprint = hashlib.sha256(json.dumps(
+                {key: payload.get(key) for key in ("tool_id", "prompt", "source_image_data",
+                 "character_lock", "video_size", "video_seconds", "conversation_id")},
+                sort_keys=True, separators=(",", ":"),
+            ).encode()).hexdigest()
+            reservation = workspaces.reserve_studio_video(
+                _chat_identity(), request_id, fingerprint, payload["tool_id"],
+            )
+            if not reservation["submit"]:
+                if not reservation.get("video_id"):
+                    return _error("studio_submission_uncertain",
+                                  "Submission outcome unknown. Reconcile before retrying.", 409)
+                return _no_store(make_response(jsonify({
+                    "artifact": {"kind": "video_job", "id": reservation["video_id"],
+                                 "status": "submitted", "artifact_proven": False},
+                    "state": "recovered_existing_job", "output_generated": False,
+                    "publishing_granted": False, "human_authority_final": True,
+                })))
         result = studio_intelligence.execute_generation(
             payload.get("tool_id"),
             prompt=payload.get("prompt", ""),
@@ -1371,6 +1397,10 @@ def smi_studio_generate():
             }),
         )
         artifact = result.get("artifact") or {}
+        if video_request:
+            workspaces.finish_studio_video(
+                _chat_identity(), request_id, fingerprint, artifact.get("id"),
+            )
         studio_asset = {
             "indexed": False,
             "asset_count": 0,
