@@ -107,19 +107,15 @@ EXECUTION_READINESS = {
 
 
 def live_execution_gates() -> dict[str, bool]:
-    evidence = transport_execution_evidence.status()
-    areas = evidence.get("areas") if isinstance(evidence.get("areas"), dict) else {}
     return {
-        key: bool(
-            isinstance(areas.get(key), dict)
-            and areas[key].get("live_execution_authorised") is True
-        )
-        for key in EXECUTION_READINESS
+        key: area["live_execution_authorised"]
+        for key, area in execution_readiness()["areas"].items()
     }
 
 
 def execution_readiness() -> dict[str, object]:
     evidence = transport_execution_evidence.status()
+    reachable = evidence.get("store_reachable") is True
     evidence_areas = (
         evidence.get("areas") if isinstance(evidence.get("areas"), dict) else {}
     )
@@ -128,18 +124,22 @@ def execution_readiness() -> dict[str, object]:
         evidence_area = evidence_areas.get(key)
         if not isinstance(evidence_area, dict):
             evidence_area = {}
+        required = list(value["requires"])
+        recorded = evidence_area.get("verified")
+        verified = [
+            item for item in required
+            if reachable and isinstance(recorded, list) and item in recorded
+        ]
+        missing = [item for item in required if item not in verified]
         areas[key] = {
             "software_ready": bool(value["software_ready"]),
             "live_execution_authorised": bool(
-                evidence_area.get("live_execution_authorised") is True
+                reachable and required and not missing
+                and evidence_area.get("live_execution_authorised") is True
             ),
-            "requires": list(value["requires"]),
-            "verified": list(evidence_area.get("verified") or ()),
-            "missing": list(
-                evidence_area["missing"]
-                if "missing" in evidence_area
-                else value["requires"]
-            ),
+            "requires": required,
+            "verified": verified,
+            "missing": missing,
         }
     return {
         "product": "OAP Global Transport",
@@ -150,7 +150,7 @@ def execution_readiness() -> dict[str, object]:
             item["live_execution_authorised"] for item in areas.values()
         ),
         "areas": areas,
-        "evidence_store_reachable": bool(evidence.get("store_reachable")),
+        "evidence_store_reachable": reachable,
         "software_verified_external_authenticity": False,
         "truth_boundary": (
             "Software execution contracts are installed. Live execution unlocks only "
@@ -162,6 +162,7 @@ def execution_readiness() -> dict[str, object]:
 
 
 def status() -> dict[str, object]:
+    readiness = execution_readiness()
     return {
         "product": "OAP Global Transport",
         "front_door": "/transport",
@@ -181,9 +182,11 @@ def status() -> dict[str, object]:
         "existing_transport_intelligence_reused": True,
         "post_core_authoritative_for_parcels": True,
         "human_authority_final": True,
-        "live_execution_gates": live_execution_gates(),
-        "execution_readiness": execution_readiness(),
-        "live_external_transport_execution": execution_readiness()["live_execution_authorised"],
+        "live_execution_gates": {
+            key: area["live_execution_authorised"] for key, area in readiness["areas"].items()
+        },
+        "execution_readiness": readiness,
+        "live_external_transport_execution": readiness["live_execution_authorised"],
         "mission_scope": "software_plus_evidence_gated_execution",
         "physical_operations_in_scope": False,
         "truth_boundary": (
