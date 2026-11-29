@@ -182,3 +182,71 @@ def test_signed_settlement_audit_deduplicates_and_rejects_conflicting_event(monk
     with pytest.raises(ValueError, match="authenticated_settlement_match_required"):
         adapter.record_authenticated_settlement(actor_id=actor, result=result | {"callback_signature_verified": False})
     assert len(saved) == 1
+
+
+def test_provider_readback_audit_requires_current_unreversed_payment(monkeypatch):
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+
+    adapter = oap_ride_reconciliation
+    saved = []
+    state = {"current": True, "signed": True}
+    actor = "00000000-0000-0000-0000-000000000001"
+    projection = {
+        "bound": True, "payment_id": "pay-1", "payment_status": "SETTLED",
+        "submission_evidence": {
+            "outcome": "ACCEPTED", "provider_id": "p", "provider_reference": "ref-1",
+        },
+    }
+    observed = {
+        "provider_id": "p", "provider_reference": "ref-1",
+        "amount": "12.00", "currency": "GBP", "status": "SETTLED",
+        "response_sha256": "a" * 64,
+    }
+
+    class Connection:
+        def execute(self, sql, params):
+            self.row = None
+            if "metadata->>'payment_hash'" in sql:
+                self.row = (1,) if state["signed"] else None
+            elif "JOIN oap_sika_journals" in sql:
+                self.row = (1,) if state["current"] else None
+            elif "metadata->>'fingerprint'" in sql:
+                self.row = (1,) if saved else None
+            return self
+
+        def fetchone(self):
+            return self.row
+
+        def commit(self):
+            pass
+
+    @contextmanager
+    def connect(*, readonly=False):
+        yield Connection()
+
+    monkeypatch.setattr(adapter.postgres_db, "connect", connect)
+    monkeypatch.setattr(adapter.authority, "require_human_authority", lambda *args: {"authority_level": 0})
+    monkeypatch.setattr(adapter.oap_ride_payment_bridge, "projection", lambda **kwargs: projection)
+    monkeypatch.setattr(adapter.sika_secure_provider_runtime, "read_settlement", lambda **kwargs: observed)
+    monkeypatch.setattr(adapter, "reconcile_ride_payment", lambda **kwargs: {
+        "state": "MATCHED", "payment_id": "pay-1", "durable_journal_readback": True,
+    })
+    monkeypatch.setattr(
+        adapter.approval_service, "_write_audit",
+        lambda connection, **kwargs: saved.append(kwargs["metadata"]),
+    )
+    args = {"actor_id": actor, "booking_id": "b1", "journal": SimpleNamespace(journal_id="j1")}
+    first = adapter.readback_ride_settlement(**args)
+    assert first["durable_readback_recorded"] is True
+    assert first["duplicate_readback"] is False
+    assert first["independent_settlement_verified"] is False
+    assert adapter.readback_ride_settlement(**args)["duplicate_readback"] is True
+    assert len(saved) == 1
+    state["current"] = False
+    with pytest.raises(ValueError, match="current_evidence_conflict"):
+        adapter.readback_ride_settlement(**args)
+    state["signed"] = False
+    with pytest.raises(ValueError, match="signed_settlement_audit_required"):
+        adapter.readback_ride_settlement(**args)
+    assert len(saved) == 1
