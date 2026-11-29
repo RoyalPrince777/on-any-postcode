@@ -72,6 +72,13 @@ TABLES = {
     "rides": {"oap_ride_receipts", "oap_ride_split_snapshots"},
     "suppliers": {"oap_supply_suppliers", "oap_supply_listings"},
     "reservations": {"oap_supply_reservations", "oap_supply_listings"},
+    "settlement_candidates": {
+        "oap_ride_payment_bindings", "oap_ride_receipts",
+        "oap_sika_payment_intents", "oap_sika_accounts",
+        "oap_sika_payment_submission_evidence", "oap_commerce_provider_receipts",
+        "oap_sika_journals", "oap_sika_journal_lines",
+        "oap_sika_reconciliation_exceptions",
+    },
     "payments": {
         "oap_ride_payment_bindings", "oap_ride_receipts",
         "oap_sika_payment_intents", "oap_sika_accounts",
@@ -145,6 +152,76 @@ QUERIES = {
           AND r.completed_at<=CURRENT_TIMESTAMP
         GROUP BY p.currency ORDER BY p.currency LIMIT 100
     """,
+    "settlement_candidates": """
+        WITH matched AS (
+            SELECT p.payment_id,p.currency,p.amount,b.rider_identity_id,
+                   p.provider_reference, e.provider_id,e.outcome,
+                   e.provider_reference AS submission_reference,e.evidence_hash
+            FROM oap_ride_payment_bindings b
+            JOIN oap_ride_receipts r ON r.booking_id=b.booking_id
+            JOIN oap_sika_payment_intents p ON p.payment_id=b.payment_id
+            JOIN oap_sika_accounts a ON a.account_id=p.payer_account_id
+            LEFT JOIN LATERAL (
+                SELECT provider_id,outcome,provider_reference,evidence_hash
+                FROM oap_sika_payment_submission_evidence
+                WHERE payment_id=p.payment_id
+                ORDER BY created_at DESC,evidence_id DESC LIMIT 1
+            ) e ON TRUE
+            WHERE a.owner_reference=b.rider_identity_id::text
+              AND b.rider_identity_id=r.rider_identity_id
+              AND p.amount*100=r.amount_minor AND p.currency=r.currency
+              AND p.status='SETTLED'
+              AND r.completed_at>=CURRENT_TIMESTAMP-INTERVAL '30 days'
+              AND r.completed_at<=CURRENT_TIMESTAMP
+        ), checked AS (
+            SELECT m.*,
+                EXISTS (
+                    SELECT 1 FROM oap_commerce_provider_receipts w
+                    WHERE w.kind='payment_webhook'
+                      AND w.subject_id=m.payment_id
+                      AND w.owner_identity_id=m.rider_identity_id
+                      AND w.provider_id=m.provider_id
+                      AND w.provider_reference=m.provider_reference
+                      AND w.provider_state='SETTLED'
+                      AND w.receipt_hash<>''
+                      AND NOT EXISTS (
+                          SELECT 1 FROM oap_commerce_provider_receipts newer
+                          WHERE newer.subject_id=w.subject_id
+                            AND newer.kind='payment_webhook'
+                            AND (newer.created_at,newer.receipt_id)>(w.created_at,w.receipt_id)
+                      )
+                ) AS webhook_recorded,
+                EXISTS (
+                    SELECT 1 FROM oap_sika_journals j
+                    JOIN oap_sika_journal_lines l ON l.journal_id=j.journal_id
+                    WHERE j.reference='payment:'||m.payment_id
+                      AND j.reversal_of IS NULL
+                      AND NOT EXISTS (SELECT 1 FROM oap_sika_journals rev
+                                      WHERE rev.reversal_of=j.journal_id)
+                      AND NOT EXISTS (SELECT 1 FROM oap_sika_journals other
+                                      WHERE other.reference=j.reference
+                                        AND other.journal_id<>j.journal_id)
+                    GROUP BY j.journal_id
+                    HAVING COUNT(*)>=2
+                       AND BOOL_AND(l.currency=m.currency)
+                       AND SUM(CASE WHEN l.side='debit' THEN l.amount ELSE 0 END)=m.amount
+                       AND SUM(CASE WHEN l.side='credit' THEN l.amount ELSE 0 END)=m.amount
+                ) AS journal_matched,
+                EXISTS (
+                    SELECT 1 FROM oap_sika_reconciliation_exceptions x
+                    WHERE x.payment_id=m.payment_id AND x.resolution_status IN ('OPEN','IN_REVIEW')
+                ) AS open_exception
+            FROM matched m
+        )
+        SELECT currency,COUNT(*),
+               COUNT(*) FILTER (WHERE webhook_recorded),
+               COUNT(*) FILTER (WHERE journal_matched),
+               COUNT(*) FILTER (WHERE open_exception),
+               COUNT(*) FILTER (WHERE webhook_recorded AND journal_matched
+                 AND NOT open_exception AND outcome='ACCEPTED'
+                 AND submission_reference=provider_reference AND evidence_hash<>'')
+        FROM checked GROUP BY currency ORDER BY currency LIMIT 100
+    """,
 }
 
 FIELDS = {
@@ -153,6 +230,8 @@ FIELDS = {
               "snapshot_count", "driver_projection_minor", "platform_projection_minor"),
     "suppliers": ("commission_bps", "service_fee_bps", "count"),
     "reservations": ("currency", "commission_state", "count", "booking_value_minor"),
+    "settlement_candidates": ("currency", "recorded_settled_count", "webhook_count",
+                              "journal_match_count", "open_exception_count", "review_candidate_count"),
     "payments": ("currency", "matched_binding_count", "recorded_settled_count",
                  "settled_with_submission_reference_count"),
 }
