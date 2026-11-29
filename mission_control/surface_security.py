@@ -7,7 +7,15 @@ import os
 from threading import Lock
 from urllib import parse as urlparse
 
-from flask import Flask, Request, current_app, has_app_context, make_response, redirect, request
+from flask import (
+    Flask,
+    Request,
+    current_app,
+    has_app_context,
+    make_response,
+    redirect,
+    request,
+)
 
 _GATEWAY_HEADER = "X-OAP-SMI-Gateway"
 _CLIENT_IP_HEADER = "X-OAP-Client-IP"
