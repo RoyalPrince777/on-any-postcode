@@ -670,7 +670,8 @@ a:hover,a:focus-visible{border-color:var(--gold)}a:focus-visible{outline:3px sol
 <div class="gate"><span>Certified transport supplier terms (current)</span><small data-commercial="suppliers">Unknown</small></div>
 <div class="gate"><span>Confirmed supplier booking value and commission states</span><small data-commercial="reservations">Unknown</small></div>
 <div class="gate"><span>SIKA matched bindings and submission references</span><small data-commercial="payments">Unknown</small></div>
-<div class="gate"><span>Actual operating costs</span><small>⚪ Cost source not connected</small></div>
+<div class="gate"><span>Attributed posted operating costs</span><small data-commercial-costs>Unknown · dedicated SIKA expense accounts required</small></div>
+<div class="gate"><span>Ride reconciliation exceptions</span><small data-commercial-reconciliation>Unknown</small></div>
 <div class="gate"><span>Independently settled revenue / actual profit</span><small>⚪ Unknown · final settlement and costs required</small></div>
 <p class="lead">Amounts are recorded minor units by currency; frozen splits are projections, not driver payouts. Supplier commission states and accepted submission references are not independently reconciled settlement.</p>
 {% for milestone in reporting.milestones %}<div class="gate"><span>{{ "%02d"|format(loop.index) }} · {{ milestone }}</span><small>⚪ Independent completion unverified</small></div>{% endfor %}
@@ -742,9 +743,13 @@ a:hover,a:focus-visible{border-color:var(--gold)}a:focus-visible{outline:3px sol
   const commercial = document.querySelector("[data-commercial-status]");
   let commercialBusy = false;
   const commercialFields = document.querySelectorAll("[data-commercial]");
+  const commercialCosts = document.querySelector("[data-commercial-costs]");
+  const commercialReconciliation = document.querySelector("[data-commercial-reconciliation]");
   function commercialUnknown() {
     commercial.textContent = "⚪ Commercial evidence unavailable or stale";
     commercialFields.forEach(field => { field.textContent = "Unknown"; });
+    commercialCosts.textContent = "Unknown";
+    commercialReconciliation.textContent = "Unknown";
   }
   const commercialLine = {
     rules: r => r.count + " active · driver " + r.driver_bps/100 + "% / platform " + r.platform_bps/100 + "%",
@@ -774,6 +779,12 @@ a:hover,a:focus-visible{border-color:var(--gold)}a:focus-visible{outline:3px sol
       if (!Number.isFinite(age) || age > 90000 || age < -30000 || data.state === "unavailable") throw new Error("stale");
       commercial.textContent = "🟣 " + (data.state === "partial" ? "Partial records" : "Records observed")
         + " · " + data.observed_at + " · not certified revenue";
+      commercialCosts.textContent = data.attributed_expenses === null ? "Unknown · dedicated expense accounts required" :
+        data.attributed_expenses.map(r => r.currency + " · " + r.jurisdiction + " · " + r.net_expense_minor
+          + " minor units · " + r.posted_line_count + " posted lines · scope incomplete").join(" | ");
+      commercialReconciliation.textContent = data.reconciliation_cases === null ? "Unknown" :
+        data.reconciliation_cases.open_or_in_review + " open/in review · "
+        + data.reconciliation_cases.resolved_or_closed + " resolved/closed · not settlement proof";
       commercialFields.forEach(field => {
         const key = field.dataset.commercial;
         const rows = data.groups[key];
