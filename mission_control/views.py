@@ -296,7 +296,7 @@ def agent_intelligence():
     return _no_store(response)
 
 
-def _smi_route_inventory():
+def _smi_route_inventory(*, redacted_api: bool = False):
     """Inspect registrations only; never dispatch handlers or grant publication."""
     grouped = {}
     for rule in current_app.url_map.iter_rules():
@@ -347,7 +347,7 @@ def _smi_route_inventory():
         "commander_runtime": "unknown",
         "internet_index": koradaso_web_index.index_evidence(),
         "cyber_security": surface_security.isolation_status(),
-        "cyber_capability_review": surface_security.capability_review(),
+        "cyber_capability_review": surface_security.capability_review(redacted_api=redacted_api),
         "organism_health_receipt": organism_runtime.latest_health_receipt(),
         "organism_systems": [
             {"id": system["id"], "name": system["name"], "anatomy": system["anatomy"]}
@@ -385,7 +385,7 @@ def smi_command_dashboard_status():
     """Return the same read-only Founder command projection as JSON."""
 
     projection = dict(smi_command_dashboard.status())
-    projection["route_inventory"] = _smi_route_inventory()
+    projection["route_inventory"] = _smi_route_inventory(redacted_api=True)
     return _no_store(make_response(jsonify(projection)))
 
 
