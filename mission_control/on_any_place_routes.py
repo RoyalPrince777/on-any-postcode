@@ -384,6 +384,36 @@ def map_intelligence_status():
     })))
 
 
+@bp.get("/map-intelligence/transit/status")
+def map_transit_status():
+    from . import local_transit_data
+
+    response = jsonify(local_transit_data.status())
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@bp.get("/map-intelligence/transit/stops")
+def map_transit_stops():
+    from . import local_transit_data
+
+    if not web_security.PUBLIC_WRITE_LIMITER.allow(
+        "transit_stops:" + str(request.remote_addr or "unknown")
+    ):
+        response = jsonify({"error": {"code": "rate_limited"}})
+        response.headers["Cache-Control"] = "no-store"
+        return response, 429
+    try:
+        result = local_transit_data.stops(request.args.get("q", ""))
+        response, code = jsonify(result), 200
+    except ValueError:
+        response, code = jsonify({"error": {"code": "invalid_transit_stop_query"}}), 400
+    except RuntimeError:
+        response, code = jsonify({"error": {"code": "local_transit_dataset_unavailable"}}), 503
+    response.headers["Cache-Control"] = "no-store"
+    return response, code
+
+
 @bp.get("/map-intelligence/route")
 def map_intelligence_route():
     origin = " ".join(str(request.args.get("from") or request.args.get("location") or "").strip().split())[:120]
