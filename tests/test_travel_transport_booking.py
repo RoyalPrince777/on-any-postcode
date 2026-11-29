@@ -112,3 +112,35 @@ def test_travel_status_is_no_store(monkeypatch):
     response = _app().test_client().get("/transport/travel/status")
     assert response.status_code == 200
     assert response.headers["Cache-Control"] == "no-store, private"
+
+
+@pytest.mark.parametrize("reachable,complete,authorised,expected", [
+    (True, True, True, True),
+    (False, True, True, False),
+    (True, False, True, False),
+    (True, True, False, False),
+])
+def test_ticket_gate_requires_reachable_complete_consistent_evidence(
+    monkeypatch, reachable, complete, authorised, expected
+):
+    requirements = list(
+        travel_transport_booking.transport_execution_evidence.EXECUTION_REQUIREMENTS[
+            "ticket_issuance"
+        ]
+    )
+    recorded = requirements if complete else requirements[:1]
+    monkeypatch.setattr(
+        travel_transport_booking.transport_execution_evidence, "status",
+        lambda: {"store_reachable": reachable, "areas": {"ticket_issuance": {
+            "live_execution_authorised": authorised,
+            "verified": recorded,
+            "missing": [],
+        }}},
+    )
+    gate = travel_transport_booking._ticket_gate()
+    assert gate["authorised"] is expected
+    assert gate["evidence_store_reachable"] is reachable
+    assert gate["verified"] == (recorded if reachable else [])
+    assert gate["missing"] == [
+        requirement for requirement in requirements if requirement not in gate["verified"]
+    ]
