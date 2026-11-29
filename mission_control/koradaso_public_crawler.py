@@ -12,11 +12,11 @@ import socket
 import ssl
 import time
 from collections import deque
-from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit, urlunsplit
 from urllib.robotparser import RobotFileParser
 
+from .koradaso_crawler import _PublicText
 from .koradaso_web_index import _safe_public_url, ingest_public_page
 
 USER_AGENT = "KORADASO-PublicBot/0.1 (+https://onanypostcode.global/koradaso)"
@@ -102,36 +102,8 @@ def _fetch(url: str, *, max_bytes: int = MAX_BYTES) -> tuple[str, bytes]:
         connection.close()
 
 
-class _Page(HTMLParser):
-    def __init__(self) -> None:
-        super().__init__(convert_charrefs=True)
-        self.in_title = False
-        self.title: list[str] = []
-        self.description = ""
-        self.links: list[str] = []
-        self.noindex = False
-
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        a = dict(attrs)
-        if tag == "title":
-            self.in_title = True
-        if tag == "a" and a.get("href"):
-            self.links.append(a["href"] or "")
-        if tag == "meta":
-            name = (a.get("name") or "").lower()
-            value = a.get("content") or ""
-            if name == "description":
-                self.description = value[:1200]
-            if name in {"robots", "koradaso-publicbot"} and "noindex" in value.lower():
-                self.noindex = True
-
-    def handle_endtag(self, tag: str) -> None:
-        if tag == "title":
-            self.in_title = False
-
-    def handle_data(self, data: str) -> None:
-        if self.in_title:
-            self.title.append(data)
+class _Page(_PublicText):
+    """Reuse canonical text, link and robots metadata extraction."""
 
 
 def _robots(host: str) -> RobotFileParser:
@@ -180,12 +152,12 @@ def crawl_public_seed(
                 continue
             parsed = _Page()
             parsed.feed(content.decode("utf-8", "replace"))
-            title = " ".join(parsed.title).strip()[:200]
+            title = " ".join("".join(parsed.title).split())[:200]
             if parsed.noindex or not title:
                 denied += 1
                 continue
             ingest_public_page(database, url=url, title=title,
-                               description=parsed.description)
+                               description=parsed.page_description())
             imported += 1
             if depth < MAX_DEPTH:
                 for href in parsed.links[:40]:
