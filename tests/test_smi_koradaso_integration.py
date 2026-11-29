@@ -124,9 +124,12 @@ def test_smi_route_inventory_does_not_dispatch_or_certify():
     assert inventory["commander_runtime"] == "unknown"
 
 
-def test_smi_route_inventory_is_founder_only(client, anonymous_client):
+def test_smi_route_inventory_denies_anonymous(anonymous_client):
     assert anonymous_client.get("/mission/smi", follow_redirects=False).status_code in (302, 401, 403, 404)
     assert anonymous_client.get("/mission/smi/status").status_code in (401, 403, 404)
+
+
+def test_smi_route_inventory_is_founder_only(client):
     page = client.get("/mission/smi")
     assert page.status_code == 200
     assert "no-store" in page.headers.get("Cache-Control", "")
