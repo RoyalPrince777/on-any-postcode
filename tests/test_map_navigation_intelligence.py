@@ -398,3 +398,43 @@ def test_road_profile_rejects_timetable_modes():
     assert routing._profile("driving") == "driving"
     assert routing._profile("walking") == "walking"
     assert routing._profile("cycling") == "cycling"
+
+
+def test_local_transit_stops_are_read_only_and_truth_gated(client, monkeypatch, tmp_path):
+    from mission_control import local_transit_data
+
+    monkeypatch.delenv("OAP_TRANSIT_GTFS_ROOT", raising=False)
+    assert client.get("/map-intelligence/transit/stops?q=Mitcham").status_code == 503
+    assert local_transit_data.status()["package_present"] is False
+    monkeypatch.setenv("OAP_TRANSIT_GTFS_ROOT", str(tmp_path))
+    (tmp_path / "stops.txt").write_text(
+        "stop_id,stop_name,stop_lat,stop_lon,location_type\\n"
+        "a,Mitcham Test Stop,51.4,-0.16,0\\n"
+        "b,Mitcham Invalid,NaN,0,0\\n"
+        "c,Mitcham Entrance,51.4,-0.16,2\\n"
+        "d,Other Stop,51.5,-0.17,0\\n".replace("\\n", "\n"),
+        encoding="utf-8",
+    )
+    response = client.get("/map-intelligence/transit/stops?q=Mitcham")
+    assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store"
+    result = response.get_json()
+    assert result["count"] == 1
+    assert result["stops"][0]["stop_id"] == "a"
+    assert result["timetable_verified"] is False
+    assert result["source_authenticity_verified"] is False
+    assert result["stores_user_location"] is False
+    assert local_transit_data.status()["routing_ready"] is False
+    assert client.get("/map-intelligence/transit/stops?q=a").status_code == 400
+
+
+def test_local_transit_package_presence_does_not_certify_routing(monkeypatch, tmp_path):
+    from mission_control import local_transit_data
+
+    monkeypatch.setenv("OAP_TRANSIT_GTFS_ROOT", str(tmp_path))
+    for name in ("stops.txt", "routes.txt", "trips.txt", "stop_times.txt"):
+        (tmp_path / name).write_text("unverified", encoding="utf-8")
+    state = local_transit_data.status()
+    assert state["package_present"] is True
+    assert state["routing_ready"] is False
+    assert state["source_authenticity_verified"] is False
