@@ -380,3 +380,59 @@ def test_private_audio_rejects_invalid_content():
     with pytest.raises(ValueError, match="audio_decode_failed"):
         smi_founder_assets._validate_vault_media(b"not a wave file", "audio/wav")
 
+def test_private_expiry_cleanup_only_removes_authenticated_expired_owner_copy(tmp_path, monkeypatch):
+    import hashlib
+    import time
+
+    from cryptography.fernet import Fernet
+
+    root = tmp_path / "vault"
+    root.mkdir(mode=0o700)
+    cipher = Fernet(Fernet.generate_key())
+    monkeypatch.setattr(smi_founder_assets, "_vault_configuration", lambda: (root, cipher))
+    now = int(time.time())
+    raw = b"exact original bytes"
+    digest = hashlib.sha256(raw).hexdigest()
+    fresh = "66666666-6666-4666-8666-666666666666"
+    corrupt = "77777777-7777-4777-8777-777777777777"
+    wrong_binding = "88888888-8888-4888-8888-888888888888"
+    old = now - smi_founder_assets.VAULT_ACCESS_SECONDS - 60
+
+    def write(owner, asset, token):
+        target = root / (owner + "_" + asset + ".vault")
+        target.write_bytes(token)
+        target.chmod(0o600)
+        return target
+
+    def token(owner, asset, timestamp):
+        return cipher.encrypt_at_time((owner + ":" + asset + ":").encode("ascii") + raw, timestamp)
+
+    expired = write(OWNER, ASSET, token(OWNER, ASSET, old))
+    recent = write(OWNER, fresh, token(OWNER, fresh, now))
+    damaged = write(OWNER, corrupt, b"not authenticated")
+    swapped = write(OWNER, wrong_binding, token(OTHER, wrong_binding, old))
+    other = write(OTHER, ASSET, token(OTHER, ASSET, old))
+
+    class CleanupStore:
+        def execute(self, sql, params=()):
+            if "information_schema.tables" in sql:
+                return FakeResult((1,))
+            assert "WHERE identity_id=%s AND asset_id=%s" in sql
+            if params[0] == OWNER:
+                return FakeResult(("studio_generation", "studio_image", "image/png", digest))
+            return FakeResult(None)
+
+    result = smi_founder_assets.cleanup_expired_originals(
+        CleanupStore(), identity_id=OWNER, asset_ids=[ASSET, fresh, corrupt, wrong_binding],
+    )
+    assert result["expired_removed"] == 1
+    assert result["skipped"] == 2
+    assert not expired.exists()
+    assert all(path.exists() for path in (recent, damaged, swapped, other))
+    assert result["metadata_retained"] is True
+    assert result["continuous_cleanup_proven"] is False
+    with pytest.raises(ValueError, match="cleanup_scope_invalid"):
+        smi_founder_assets.cleanup_expired_originals(
+            CleanupStore(), identity_id=OWNER, asset_ids=[ASSET] * 101,
+        )
+
