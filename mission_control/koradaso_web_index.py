@@ -10,6 +10,7 @@ import ipaddress
 import os
 import re
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 from textwrap import shorten
 from urllib.parse import urlsplit
@@ -41,6 +42,24 @@ def _safe_public_url(value: str) -> bool:
         return False
     except ValueError:
         return False
+
+
+
+def index_evidence() -> dict[str, object]:
+    """Read actual index metadata without creating a database or fetching pages."""
+    path = _index_path()
+    if path is None:
+        return {"state": "unconfigured", "pages": None, "latest_indexed_at": None}
+    try:
+        if not path.is_file():
+            return {"state": "unavailable", "pages": None, "latest_indexed_at": None}
+        with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=2)) as db:
+            count, latest = db.execute(
+                "SELECT COUNT(*), MAX(indexed_at) FROM public_pages"
+            ).fetchone()
+        return {"state": "read_back", "pages": int(count), "latest_indexed_at": latest}
+    except (sqlite3.Error, OSError, ValueError):
+        return {"state": "unavailable", "pages": None, "latest_indexed_at": None}
 
 
 def init_index(path: Path) -> None:
