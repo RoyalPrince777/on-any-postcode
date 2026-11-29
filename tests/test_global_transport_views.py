@@ -964,7 +964,7 @@ def test_transport_gates_reject_unreachable_or_incomplete_evidence(monkeypatch):
     for reachable, verified in ((False, requirements), (True, requirements[:1])):
         monkeypatch.setattr(
             global_transport_views.transport_execution_evidence, "status",
-            lambda: {"store_reachable": reachable, "areas": {"ride_dispatch": {
+            lambda reachable=reachable, verified=verified: {"store_reachable": reachable, "areas": {"ride_dispatch": {
                 "live_execution_authorised": True, "verified": verified, "missing": [],
             }}},
         )
@@ -986,8 +986,8 @@ def test_transport_status_uses_one_execution_evidence_snapshot(monkeypatch):
         return {"store_reachable": False, "areas": {}}
 
     monkeypatch.setattr(global_transport_views.transport_execution_evidence, "status", evidence)
-    monkeypatch.setattr(global_transport_views.operator_gateway, "status", lambda: {})
-    monkeypatch.setattr(global_transport_views.operator_gateway, "shared_bikes_status", lambda: {})
+    monkeypatch.setattr(global_transport_views.operator_gateway, "status", dict)
+    monkeypatch.setattr(global_transport_views.operator_gateway, "shared_bikes_status", dict)
     state = global_transport_views.status()
     assert len(calls) == 1
     assert state["live_external_transport_execution"] is False
@@ -997,13 +997,14 @@ def test_transport_status_uses_one_execution_evidence_snapshot(monkeypatch):
     }
 
 
-def test_commander_live_status_is_founder_only_and_no_store(anonymous_client, client, monkeypatch):
+def test_commander_live_status_is_founder_only_and_no_store(client, monkeypatch):
     from datetime import UTC, datetime
 
     from mission_control import local_transit_data, web_security
 
     url = "/my-world/transport-control?format=commander"
-    assert anonymous_client.get(url, follow_redirects=False).status_code in {302, 303}
+    with client.application.test_client() as anonymous:
+        assert anonymous.get(url, follow_redirects=False).status_code in {302, 303}
     monkeypatch.setattr(web_security, "private_authority_allowed", lambda user: False)
     assert client.get(url).status_code == 403
     monkeypatch.setattr(web_security, "private_authority_allowed", lambda user: True)
