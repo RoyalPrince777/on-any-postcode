@@ -241,3 +241,34 @@ def test_organism_evidence_does_not_promote_other_systems(client, monkeypatch):
     assert '<b class="observed">Observed</b>' in html
     assert html.count('<b class="unknown">Unknown</b>') == 12
     assert "Independent certification outstanding" in html
+
+
+def test_cyber_capability_review_preserves_all_49_without_false_green(client, monkeypatch):
+    from mission_control import surface_security
+
+    monkeypatch.setenv("OAP_SURFACE_ROLE", "local-private")
+    monkeypatch.setenv("OAP_PUBLIC_ISOLATION", "false")
+    review = surface_security.capability_review()
+    assert review["total"] == 49
+    assert len(review["divisions"]) == 7
+    assert all(len(division["capabilities"]) == 7 for division in review["divisions"])
+    entries = [entry for division in review["divisions"] for entry in division["capabilities"]]
+    assert len({entry["name"] for entry in entries}) == 49
+    assert not any(entry["independently_verified"] for entry in entries)
+    assert review["publication_authorised"] is False
+    by_name = {entry["name"]: entry for entry in entries}
+    assert by_name["Packet firewall"]["state"] == "blocked"
+    assert by_name["Native VPN"]["state"] == "blocked"
+    assert by_name["Intrusion detection"]["state"] == "unknown"
+    assert "configured" in by_name["Local-only SMI access"]["evidence"]
+
+    html = client.get("/mission/smi").get_data(as_text=True)
+    assert html.count('class="cyber-division"') == 7
+    assert "49 capabilities" in html
+    assert "0 independently verified" in html
+    for entry in entries:
+        assert entry["name"] in html or entry["name"].replace("&", "&amp;") in html
+
+    monkeypatch.delenv("OAP_SURFACE_ROLE", raising=False)
+    legacy = surface_security.capability_review()
+    assert "not active" in legacy["divisions"][0]["capabilities"][0]["evidence"]
