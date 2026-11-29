@@ -31,6 +31,7 @@ from . import (
     matrix_simulation,
     ollama_chat,
     organism,
+    organism_runtime,
     postgres_db,
     products,
     public_store,
@@ -346,6 +347,7 @@ def _smi_route_inventory():
         "commander_runtime": "unknown",
         "internet_index": koradaso_web_index.index_evidence(),
         "cyber_security": surface_security.isolation_status(),
+        "organism_health_receipt": organism_runtime.latest_health_receipt(),
         "publication_authorised": False,
     }
 
