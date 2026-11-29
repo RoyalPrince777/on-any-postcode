@@ -673,6 +673,7 @@ a:hover,a:focus-visible{border-color:var(--gold)}a:focus-visible{outline:3px sol
 <div class="gate"><span>Attributed posted operating costs</span><small data-commercial-costs>Unknown · dedicated SIKA expense accounts required</small></div>
 <div class="gate"><span>SIKA settlement review candidates</span><small data-commercial="settlement_candidates">Unknown</small></div>
 <div class="gate"><span>Ride reconciliation exceptions</span><small data-commercial-reconciliation>Unknown</small></div>
+<div class="gate"><span>Attributed posted income less posted expenses</span><small data-commercial-result>Unknown · dedicated income and expense accounts required</small></div>
 <div class="gate"><span>Independently settled revenue / actual profit</span><small>⚪ Unknown · final settlement and costs required</small></div>
 <p class="lead">Amounts are recorded minor units by currency; frozen splits are projections, not driver payouts. Supplier commission states and accepted submission references are not independently reconciled settlement.</p>
 {% for milestone in reporting.milestones %}<div class="gate"><span>{{ "%02d"|format(loop.index) }} · {{ milestone }}</span><small>⚪ Independent completion unverified</small></div>{% endfor %}
@@ -745,11 +746,13 @@ a:hover,a:focus-visible{border-color:var(--gold)}a:focus-visible{outline:3px sol
   let commercialBusy = false;
   const commercialFields = document.querySelectorAll("[data-commercial]");
   const commercialCosts = document.querySelector("[data-commercial-costs]");
+  const commercialResult = document.querySelector("[data-commercial-result]");
   const commercialReconciliation = document.querySelector("[data-commercial-reconciliation]");
   function commercialUnknown() {
     commercial.textContent = "⚪ Commercial evidence unavailable or stale";
     commercialFields.forEach(field => { field.textContent = "Unknown"; });
     commercialCosts.textContent = "Unknown";
+    commercialResult.textContent = "Unknown";
     commercialReconciliation.textContent = "Unknown";
   }
   const commercialLine = {
@@ -786,6 +789,10 @@ a:hover,a:focus-visible{border-color:var(--gold)}a:focus-visible{outline:3px sol
       commercialCosts.textContent = data.attributed_expenses === null ? "Unknown · dedicated expense accounts required" :
         data.attributed_expenses.map(r => r.currency + " · " + r.jurisdiction + " · " + r.net_expense_minor
           + " minor units · " + r.posted_line_count + " posted lines · scope incomplete").join(" | ");
+      commercialResult.textContent = data.posted_accounting_result === null ? "Unknown · account attribution required" :
+        data.posted_accounting_result.map(r => r.currency + " · " + r.jurisdiction
+          + " · income " + r.net_posted_income_minor + " − costs " + r.net_posted_expense_minor
+          + " = " + r.net_posted_result_minor + " minor units · incomplete scope, not certified cash profit").join(" | ");
       commercialReconciliation.textContent = data.reconciliation_cases === null ? "Unknown" :
         data.reconciliation_cases.open_or_in_review + " open/in review · "
         + data.reconciliation_cases.resolved_or_closed + " resolved/closed · not settlement proof";
