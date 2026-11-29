@@ -81,6 +81,15 @@ body.smi-chat-open .smi-welcome{opacity:0;animation:none}
      <div class="ci-receipt-content">
        <p>{{ route_inventory.registered_route_methods }} registered route/method pairs. Registration only; runtime unknown.</p>
        <p>Commander: {{ route_inventory.commander_runtime }} · Publication locked.</p>
+       {% set receipt = route_inventory.organism_health_receipt %}
+       {% if receipt and receipt.observed is sameas true %}
+       <p>Organism health receipt: {{ receipt.receipt_id }} · {{ receipt.created_at }}. Current worker revision: {{ receipt.current_worker_revision }}. Independent certification outstanding.</p>
+       {% if receipt.system_observations %}
+       <ul>{% for system, observation in receipt.system_observations.items() %}<li>{{ system }} · {{ observation[0] }} · {{ 'observed' if observation[1] is sameas true else ('not observed' if observation[1] is sameas false else 'unknown') }}</li>{% endfor %}</ul>
+       {% endif %}
+       {% else %}
+       <p>Organism health receipt: {{ 'no recent successful receipt' if receipt and receipt.observed is sameas false else 'unknown' }}.</p>
+       {% endif %}
        {% set cyber = route_inventory.cyber_security %}
        <p>Cyber Security: {{ cyber.policy }} · Public role: {{ 'yes' if cyber.role_public else 'no' }} · Legacy gateway exception: {{ 'available' if cyber.gateway_bypass_enabled else 'disabled' }}.</p>
        <p>Network isolation: {{ cyber.network_isolation }}. Configuration is not live firewall or VPN evidence.</p>
