@@ -378,7 +378,7 @@ def civilian_protection_event():
         return _no_store(make_response(jsonify(error="rate_limited"), 429))
     action = request.form.get("action", "")
     if action == "restore_drill":
-        result = smi_receipt_backend.civilian_protection_restore_drill(owner)
+        result = smi_receipt_backend.civilian_protection_restore_evidence(owner)
         return _no_store(make_response(jsonify(result), 200 if result["ok"] else 503))
     try:
         result = smi_receipt_backend.record_civilian_protection_event(
