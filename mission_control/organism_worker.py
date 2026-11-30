@@ -167,6 +167,7 @@ def _health_probe(job: RuntimeJob) -> dict[str, Any]:
         "kind": "runtime_health_probe",
         "mission_protocol_keeper": smi_auto.mission_protocol_keeper(),
         "agent_review": smi_recursive_improvement.agent_review_inventory(),
+        "mandatory_recovery": smi_recursive_improvement.mandatory_recovery_review(),
         "local_model_evidence": {
             "reachable": local_model.get("reachable") is True,
             "model_available": local_model.get("model_available") is True,
