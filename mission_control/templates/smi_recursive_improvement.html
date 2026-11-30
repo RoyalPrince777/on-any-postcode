@@ -56,6 +56,13 @@
       <article class="card target"><strong>{{ item.priority }}</strong><p>{{ item.finding }}</p><small>Runtime: {{ item.runtime_status }}</small></article>
       {% endfor %}
     </div></details>
+    {% if cycle.get("recovery_review_targets") %}
+    <details><summary>Evidence-led next actions</summary><div class="grid">
+    {% for target in cycle.recovery_review_targets %}
+      <article class="card target"><strong>{{ target.id.replace('_', ' ')|title }}</strong><small>{{ target.kind }}</small><p>{{ target.next_action }}</p><small>Challenge: {{ target.challenge }} · Preserve: {{ target.preserve }} · not verified</small></article>
+    {% endfor %}
+    </div></details>
+    {% endif %}
   </section>
   {% endif %}
 
