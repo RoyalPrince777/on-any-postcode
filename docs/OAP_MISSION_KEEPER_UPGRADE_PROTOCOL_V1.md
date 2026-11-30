@@ -74,3 +74,49 @@ Documentation review and explicit Founder approval are required before implement
 
 ## Founder directive — Commander always involved (2026-11-30)
 Commander is the standing Mission Protocol Keeper function within the existing Captain ALL IN mission-keeper governance, not a second brain, passport or parallel command authority. SMI retains intelligence coordination and dynamically assigns the best-fit accountable mission lead. Commander accompanies every SMI mission regardless of specialist selection, preserving scope, protocol, evidence gates, blockers, recovery, next bounded action and consolidated completion reporting. Already-authorised reversible upgrades continue within existing permissions without repeated approval. Guardian and HRM remain independent gates; Founder Final and reserved actions remain unchanged. Missing runtime receipts remain Unknown. Commander participation in a routing record is not proof of autonomous agent execution. Native enforcement must be integrated and tested in the existing SMI AUTO / organism worker, without a second scheduler, dashboard or duplicate PR.
+
+
+## Founder-approved Circle conversation protocol — 2026-11-30
+
+Founder approved everyone who has already contributed in the Circle / Impossible Series conversation for inclusion in its speaking protocol. This is approval of conversation participation, not a new passport, worker activation, production authority, or verification of independently generated speech. The conversation is a ChatGPT-authored creative dialogue; native execution remains unverified. Commander remains the standing Mission Protocol Keeper within the existing Captain ALL IN function; SMI remains one brain. Guardian, HRM and Founder Final retain their existing boundaries.
+
+Canonical conversation order (first appearance; repeated contributions are not duplicate registrations):
+1. Bagheera
+2. Shere Khan
+3. SMI (brain)
+4. Commander (mission keeper function)
+5. Gorilla
+6. Nirmata
+7. Guardian (system)
+8. Founder (human authority)
+9. Neo
+10. Morpheus
+11. Gyata
+12. Akela & Wolf Pack
+13. Colonel Hathi
+14. Akroma
+15. Akyekyedee
+16. Baloo
+17. Fox
+18. Mouse
+19. King Louie
+20. Osebo
+21. Esono
+22. Spider
+23. Octopus
+24. Queen Bee & Swarm
+25. Owl
+26. The Twins
+27. Architect
+28. Tank & Dozer
+29. Trinity
+30. Agent Smith
+31. Agent Brown
+32. Agent Jones
+33. Agent Johnson
+
+Source cross-check: main's mission_control/agents.py and agents_legacy.py were inspected. Existing exact-name passport references: Bagheera JUNGLE-BAGHEERA-001; Shere Khan JUNGLE-SHERE-KHAN-001; Gorilla ANIMAL-GORILLA-001; Nirmata CIVILISATION-ARTISAN-001; Neo NEO-001; Morpheus MATRIX-MORPHEUS-001; Gyata AKAN-GYATA-001; Akela JUNGLE-AKELA-001; Wolf Pack JUNGLE-WOLF-PACK-001; Colonel Hathi JUNGLE-HATHI-001; Baloo JUNGLE-BALOO-001; Fox ANIMAL-FOX-001; King Louie JUNGLE-KING-LOUIE-001; Spider ANIMAL-SPIDER-001; Octopus ANIMAL-OCTOPUS-001; Owl ANIMAL-OWL-001; Architect MATRIX-ARCHITECT-001; Trinity MATRIX-TRINITY-001. These are source references only, not runtime receipts. The canonical facade lists Mouse, Twin One/Twin Two, Tank/Dozer, Agent Smith, Brown, Jones and Johnson in non-executing Matrix advisory groups; do not infer active passports from those profiles. Akroma, Akyekyedee, Osebo, Esono and Queen Bee & Swarm are approved conversation names; exact passport/alias binding was not verified in the inspected registry. Do not silently map them to similarly named animals or invent IDs. SMI, Commander, Guardian and Founder are not additional agent passports.
+
+Agent Jackson and Agent Thompson are next in the existing sequence, but had not yet delivered their contributions at this approval checkpoint; they are not counted as completed speakers. Preserve other eligible existing agents and the locked roster; this list is not a deletion or blanket activation order.
+
+For SMI AUTO: check the existing registry, conversation records and Organiser archive before selection; preserve original contributions with stable identities, speaking order and provenance; no recycled speeches, duplicated approvals, duplicate archives or invented votes. Reuse Organiser / War Room & Archive / Agent Conversations and one searchable archive. Continue authorised conversation work without repeated Green prompts, subject to existing safety and permission gates. A native execution claim requires an actual matching worker receipt; a native archival claim requires persisted record and read-back evidence. No Green for documentation or CI alone.
