@@ -286,6 +286,22 @@ def recovery_review_targets(recovery: Mapping[str, Any]) -> tuple[dict[str, Any]
     return tuple(sorted(targets, key=lambda item: item["kind"] != "SOURCE_REPAIR_REVIEW"))
 
 
+def recovery_intelligence_snapshot() -> dict[str, Any]:
+    """One canonical projection shared by the worker and improvement review."""
+    recovery = mandatory_recovery_review()
+    targets = recovery_review_targets(recovery)
+    material = tuple((item["id"], item["finding"], item["kind"]) for item in targets)
+    fingerprint = hashlib.sha256(
+        json.dumps(material, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    ).hexdigest()
+    return {
+        "agent_review": agent_review_inventory(),
+        "mandatory_recovery": recovery,
+        "recovery_review_targets": targets,
+        "recovery_findings_digest": fingerprint,
+    }
+
+
 def status() -> dict[str, Any]:
     """Return the stable authority contract without running a live probe."""
 
@@ -329,10 +345,10 @@ def run_cycle() -> dict[str, Any]:
         smi_completion_contract.completion_status,
         error_code="completion_evidence_unavailable",
     )
-    agent_review = agent_review_inventory()
-    recovery = mandatory_recovery_review()
+    intelligence = recovery_intelligence_snapshot()
+    agent_review = intelligence["agent_review"]
+    recovery_targets = intelligence["recovery_review_targets"]
     weaknesses = _collect_weaknesses(smi, core, organism, completion)
-    recovery_targets = recovery_review_targets(recovery)
     recovery_faults = tuple("recovery:" + row["id"] + ":" + row["finding"]
                             for row in recovery_targets if row["kind"] == "SOURCE_REPAIR_REVIEW")
     weaknesses = tuple(dict.fromkeys((*recovery_faults, *weaknesses)))[:21]
@@ -401,9 +417,7 @@ def run_cycle() -> dict[str, Any]:
         "baseline_version": baseline,
         "evidence_digest": evidence_digest,
         "weaknesses": weaknesses,
-        "agent_review": agent_review,
-        "mandatory_recovery": recovery,
-        "recovery_review_targets": recovery_targets,
+        **intelligence,
         "candidate": candidate,
         "proof": {
             "live_cycle_ran": True,
