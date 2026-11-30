@@ -12,6 +12,8 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
+from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
@@ -187,6 +189,7 @@ def mandatory_recovery_review() -> dict[str, Any]:
     root = Path(__file__).resolve().parents[1]
     paths = {
         "dashboard": "mission_control/templates/smi_command_dashboard.html",
+        "directory": "templates/_oap_world_navigation.html",
         "home": "templates/home.html",
         "world": "templates/world.html",
         "boundary": "mission_control/surface_security.py",
@@ -234,12 +237,23 @@ def mandatory_recovery_review() -> dict[str, Any]:
         else "CHARACTER_ASSET_NOT_VERIFIED" if "full-body character asset not yet verified" in dash
         else "ORIGINAL_UI_COMPARISON_REQUIRED"
     )
+    directory = sources["directory"]
+    duplicates = () if directory is None else tuple(sorted(
+        href for href, count in Counter(re.findall(r'href="(/[^"]+)"', directory)).items()
+        if count > 1
+    ))
+    duplicate_finding = (
+        "SOURCE_UNAVAILABLE" if directory is None
+        else "DUPLICATE_DIRECTORY_DESTINATIONS" if duplicates
+        else "DIRECTORY_UNIQUE_FULL_AUDIT_REQUIRED"
+    )
     rows = (
         row("private_first", "Founder-private port 5000", privacy, "dashboard", "home", "world"),
         row("authentication", "Authentication and Guardian", auth, "views"),
         row("original_ui", "Original character-first UI", ui, "dashboard"),
         row("consolidation", "Dashboard and chat consolidation", gateway, "boundary"),
-        row("duplicates", "Duplicate routes, controls and registries", "FULL_ROUTE_AND_REGISTRY_AUDIT_REQUIRED", "dashboard", "boundary"),
+        {**row("duplicates", "Duplicate routes, controls and registries", duplicate_finding, "directory", "dashboard", "boundary"),
+         "duplicate_directory_destinations": duplicates},
         row("native_verification", "Native SMI and Redmi A5 verification", "INDEPENDENT_TARGET_RECEIPTS_REQUIRED"),
         row("publication", "Founder Final before publication", "PUBLICATION_GATE_RUNTIME_PROOF_REQUIRED"),
     )
@@ -263,6 +277,7 @@ def recovery_review_targets(recovery: Mapping[str, Any]) -> tuple[dict[str, Any]
     observed_faults = {
         "DIRECTORY_EXPOSED_IN_PUBLIC_TEMPLATE": "Remove private navigation from public templates and test anonymous access.",
         "PRIVATE_DIRECTORY_MISSING": "Restore the existing authenticated directory.",
+        "DUPLICATE_DIRECTORY_DESTINATIONS": "Consolidate repeated directory destinations while preserving every distinct function.",
         "FOUNDER_DECORATOR_NOT_FOUND": "Inspect the actual route authority boundary and test unauthorised access.",
         "GATEWAY_DASHBOARD_REDIRECT_REVIEW": "Inspect gateway alias routing; preserve authenticated dashboard and chat functions.",
     }
