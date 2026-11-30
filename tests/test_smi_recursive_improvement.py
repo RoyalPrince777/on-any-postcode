@@ -229,3 +229,15 @@ def test_dynamic_anatomy_alignment_preserves_existing_organs_and_truth():
     assert alignment["worldstream"]["mapping_status"] == "PROPOSED_TARGETS_REQUIRE_VERIFICATION"
     assert alignment["living_pulse"]["mapping_status"] == "PROPOSED_TARGETS_REQUIRE_VERIFICATION"
     assert organism.master_anatomy_review()["dynamic_anatomy_alignment"] == alignment
+
+
+def test_recovery_review_prioritises_observed_faults_without_certifying_proof():
+    recovery = {"priorities": (
+        {"id": "runtime", "priority": "Native proof", "finding": "INDEPENDENT_TARGET_RECEIPTS_REQUIRED", "source_paths": ()},
+        {"id": "privacy", "priority": "Private directory", "finding": "DIRECTORY_EXPOSED_IN_PUBLIC_TEMPLATE", "source_paths": ("templates/home.html",)},
+    )}
+    targets = smi_recursive_improvement.recovery_review_targets(recovery)
+    assert [target["id"] for target in targets] == ["privacy", "runtime"]
+    assert [target["kind"] for target in targets] == ["SOURCE_REPAIR_REVIEW", "PROOF_REQUIRED"]
+    assert all(target["verified"] is False for target in targets)
+    assert all(target["challenge"] == "Shere Khan" and target["preserve"] == "Bagheera" for target in targets)
