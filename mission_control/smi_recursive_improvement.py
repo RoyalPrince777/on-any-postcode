@@ -258,6 +258,34 @@ def mandatory_recovery_review() -> dict[str, Any]:
     }
 
 
+def recovery_review_targets(recovery: Mapping[str, Any]) -> tuple[dict[str, Any], ...]:
+    """Translate observed faults and missing proof into distinct bounded actions."""
+    observed_faults = {
+        "DIRECTORY_EXPOSED_IN_PUBLIC_TEMPLATE": "Remove private navigation from public templates and test anonymous access.",
+        "PRIVATE_DIRECTORY_MISSING": "Restore the existing authenticated directory.",
+        "FOUNDER_DECORATOR_NOT_FOUND": "Inspect the actual route authority boundary and test unauthorised access.",
+        "GATEWAY_DASHBOARD_REDIRECT_REVIEW": "Inspect gateway alias routing; preserve authenticated dashboard and chat functions.",
+    }
+    targets = []
+    for row in recovery.get("priorities", ()):
+        finding = row["finding"]
+        fault = finding in observed_faults
+        targets.append({
+            "id": row["id"],
+            "finding": finding,
+            "kind": "SOURCE_REPAIR_REVIEW" if fault else "PROOF_REQUIRED",
+            "next_action": observed_faults.get(
+                finding, "Obtain independent target evidence for " + row["priority"]
+            ),
+            "source_paths": row["source_paths"],
+            "challenge": "Shere Khan",
+            "preserve": "Bagheera",
+            "verified": False,
+        })
+    # Prioritise actionable observed faults without inventing severity or scores.
+    return tuple(sorted(targets, key=lambda item: item["kind"] != "SOURCE_REPAIR_REVIEW"))
+
+
 def status() -> dict[str, Any]:
     """Return the stable authority contract without running a live probe."""
 
@@ -304,6 +332,10 @@ def run_cycle() -> dict[str, Any]:
     agent_review = agent_review_inventory()
     recovery = mandatory_recovery_review()
     weaknesses = _collect_weaknesses(smi, core, organism, completion)
+    recovery_targets = recovery_review_targets(recovery)
+    recovery_faults = tuple("recovery:" + row["id"] + ":" + row["finding"]
+                            for row in recovery_targets if row["kind"] == "SOURCE_REPAIR_REVIEW")
+    weaknesses = tuple(dict.fromkeys((*recovery_faults, *weaknesses)))[:21]
     if not agent_review["available"]:
         weaknesses = ("unknown:canonical_agent_registry", *weaknesses)[:21]
 
@@ -371,6 +403,7 @@ def run_cycle() -> dict[str, Any]:
         "weaknesses": weaknesses,
         "agent_review": agent_review,
         "mandatory_recovery": recovery,
+        "recovery_review_targets": recovery_targets,
         "candidate": candidate,
         "proof": {
             "live_cycle_ran": True,
