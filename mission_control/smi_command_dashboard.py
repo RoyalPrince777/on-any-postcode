@@ -7,8 +7,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from oap.smi.intelligence_capability_registry import civilian_protection_status
 from oap.smi.action_risk_router import status as action_risk_status
+from oap.smi.intelligence_capability_registry import civilian_protection_status
 
 from . import (
     ai_behaviour_protocol,
