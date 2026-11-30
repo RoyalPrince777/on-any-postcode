@@ -18,6 +18,7 @@ from typing import Any
 
 from . import (
     agents,
+    hrm_agent_lifecycle,
     oap_core_autonomy,
     organism_autonomy,
     organism_runtime,
@@ -148,6 +149,7 @@ def agent_review_inventory() -> dict[str, Any]:
                 "runtime_evidence_status": "UNKNOWN",
                 "upgrade_status": "REVIEW_REQUIRED",
                 "performance_verified": False,
+                "human_intelligence_review": hrm_agent_lifecycle.human_intelligence_review(),
             })
         if len({row["agent_id"] for row in rows}) != len(rows):
             raise ValueError("duplicate passport")
@@ -160,6 +162,8 @@ def agent_review_inventory() -> dict[str, Any]:
     return {
         "available": True,
         "agent_count": len(rows),
+        "human_intelligence_criteria": hrm_agent_lifecycle.human_intelligence_review(),
+        "human_intelligence_source": "Impossible Series learning themes; not runtime proof",
         "agents": rows,
         "runtime_verified": False,
         "conversation_receipts_verified": False,
