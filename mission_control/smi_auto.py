@@ -127,6 +127,8 @@ def mission_protocol_keeper() -> dict[str, object]:
     """Standing governance assignment, not proof of a separate agent execution."""
     return {
         "role": "Commander",
+        "command_name": "SMI Commander",
+        "invocation_scope": "FULL_DIGITAL_ORGANISM",
         "function": "Mission Protocol Keeper",
         "governance_owner": "Captain ALL IN",
         "intelligence_owner": "SMI",
@@ -244,6 +246,41 @@ def _adaptive_level(*, lenses: tuple[str, ...], semantic_lenses: tuple[str, ...]
         "stop_reason": "minimum sufficient intelligence selected; escalate only if new evidence, risk or mission complexity appears",
     }
 
+def dynamic_anatomy_command(message: object, lenses: Iterable[str]) -> dict[str, object] | None:
+    """Resolve a Founder SMI invocation to the existing organism's review scope."""
+    words = str(message or "").casefold().strip().split(maxsplit=1)
+    if not words or words[0].rstrip(":—-") != "smi":
+        return None
+    relevant = set(lenses)
+    perspectives = (
+        ("Octopus", ("architecture", "dependency", "resilience")),
+        ("Spider", ("dependency", "gap", "evidence")),
+        ("Queen Bee / Swarm", ("collaboration", "coordination", "architecture")),
+        ("Fox", ("swot", "risk", "performance")),
+        ("Neo", ("readiness", "resilience", "architecture")),
+        ("Morpheus", ("decision", "judgement", "priority")),
+        ("Mouse", ("gap", "creativity", "behaviour")),
+    )
+    return {
+        "scope": "FULL_DIGITAL_ORGANISM",
+        "routing_fabric": "Nexus",
+        "commander": "SMI Commander",
+        "selection_policy": "minimum_sufficient_dynamic_anatomy",
+        "review_perspectives": tuple(name for name, triggers in perspectives
+                                     if relevant.intersection(triggers)),
+        "perspectives_are_execution_assignments": False,
+        "all_agents_included_in_standing_review": True,
+        "guardian_required": True,
+        "hrm_proof_required": True,
+        "truth_over_everything": True,
+        "my_world_first": True,
+        "agents_executed": False,
+        "execution_granted": False,
+        "approval_granted": False,
+        "human_authority_final": True,
+    }
+
+
 def anatomy_review_route(message: object) -> dict[str, object] | None:
     """Select the full chart audit only for an explicit organism mission."""
     text = str(message or "").casefold()
@@ -336,6 +373,7 @@ def observe(method: object, path: object, endpoint: object = None, message: obje
         "semantic_lenses": semantic_lenses,
         "specialist_mission": memory_route,
         "anatomy_mission": anatomy_route,
+        "dynamic_anatomy": dynamic_anatomy_command(message, lenses) if private_surface else None,
         "selector": "surface+action+mission",
         "smi_intelligence": adaptive,
         "private_surface": private_surface,
