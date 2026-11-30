@@ -71,3 +71,6 @@ Draft PR #1242, commit 65e2cabd9b06c7eb17d208fdde995e8b3ec73dfe: runtime image s
 
 ## Acceptance for this protocol
 Documentation review and explicit Founder approval are required before implementation. This file alone does not constitute an agent upgrade, automatic tracking, runtime enforcement, or operating-system deployment.
+
+## Founder directive — Commander always involved (2026-11-30)
+Commander is the standing Mission Protocol Keeper function within the existing Captain ALL IN mission-keeper governance, not a second brain, passport or parallel command authority. SMI retains intelligence coordination and dynamically assigns the best-fit accountable mission lead. Commander accompanies every SMI mission regardless of specialist selection, preserving scope, protocol, evidence gates, blockers, recovery, next bounded action and consolidated completion reporting. Already-authorised reversible upgrades continue within existing permissions without repeated approval. Guardian and HRM remain independent gates; Founder Final and reserved actions remain unchanged. Missing runtime receipts remain Unknown. Commander participation in a routing record is not proof of autonomous agent execution. Native enforcement must be integrated and tested in the existing SMI AUTO / organism worker, without a second scheduler, dashboard or duplicate PR.
