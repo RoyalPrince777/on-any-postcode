@@ -46,8 +46,9 @@ def test_sovereign_dashboard_preserves_one_front_door_and_deeper_systems():
         "/mission/smi",
         "/mission/war-room",
         "/mission/agents",
-        "/movement",
+        "/world",
         "/mission/brain",
     ):
         assert route in html
+    assert 'href="/movement"' not in html
     assert "ONE WORLD · ONE FRONT DOOR · MANY SYSTEMS INSIDE" in html
