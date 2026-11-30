@@ -17,6 +17,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from . import (
+    agents,
     oap_core_autonomy,
     organism_autonomy,
     organism_runtime,
@@ -121,6 +122,53 @@ def _collect_weaknesses(
     return tuple(dict.fromkeys(weaknesses))[:21]
 
 
+def agent_review_inventory() -> dict[str, Any]:
+    """Expose canonical agent review targets, not invented performance evidence."""
+    try:
+        registry = tuple(agents.AGENT_REGISTRY)
+        validation = agents.validate_agent_registry(agents=registry)
+        if validation.get("registry_complete") is not True:
+            raise ValueError("registry validation failed")
+        rows = []
+        for agent in registry:
+            mind = agent.get("mind")
+            capabilities = _values(mind.get("capabilities")) if isinstance(mind, Mapping) else ()
+            role = str(agent.get("role") or "").strip()
+            rows.append({
+                "agent_id": agent["agent_id"],
+                "name": agent["name"],
+                "role": role,
+                "capabilities": capabilities,
+                "source_review_targets": tuple(
+                    target for target, missing in (
+                        ("role_missing", not role),
+                        ("capabilities_missing", not capabilities),
+                    ) if missing
+                ),
+                "runtime_evidence_status": "UNKNOWN",
+                "upgrade_status": "REVIEW_REQUIRED",
+                "performance_verified": False,
+            })
+        if len({row["agent_id"] for row in rows}) != len(rows):
+            raise ValueError("duplicate passport")
+    except Exception:  # noqa: BLE001 - never claim review coverage on registry failure.
+        return {
+            "available": False, "error": "canonical_registry_unavailable_or_invalid",
+            "agent_count": None, "agents": [], "runtime_verified": False,
+            "upgrades_applied": False, "consequential_action": False,
+        }
+    return {
+        "available": True,
+        "agent_count": len(rows),
+        "agents": rows,
+        "runtime_verified": False,
+        "conversation_receipts_verified": False,
+        "archive_verified": False,
+        "upgrades_applied": False,
+        "consequential_action": False,
+    }
+
+
 def status() -> dict[str, Any]:
     """Return the stable authority contract without running a live probe."""
 
@@ -164,7 +212,10 @@ def run_cycle() -> dict[str, Any]:
         smi_completion_contract.completion_status,
         error_code="completion_evidence_unavailable",
     )
+    agent_review = agent_review_inventory()
     weaknesses = _collect_weaknesses(smi, core, organism, completion)
+    if not agent_review["available"]:
+        weaknesses = ("unknown:canonical_agent_registry", *weaknesses)[:21]
 
     baseline = str(
         os.environ.get("RENDER_GIT_COMMIT")
@@ -228,6 +279,7 @@ def run_cycle() -> dict[str, Any]:
         "baseline_version": baseline,
         "evidence_digest": evidence_digest,
         "weaknesses": weaknesses,
+        "agent_review": agent_review,
         "candidate": candidate,
         "proof": {
             "live_cycle_ran": True,
