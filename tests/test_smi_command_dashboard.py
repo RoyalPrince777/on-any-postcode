@@ -316,3 +316,33 @@ def test_protection_receipt_rejects_invalid_inputs_and_no_durable_store(monkeypa
         owner, action="report", category="security", severity="urgent",
     )["ok"] is False
     assert backend.record_civilian_protection_event(owner, action="recovery_probe")["ok"] is False
+
+
+def test_protection_inventory_contains_seven_targets_per_division(client):
+    protection = client.get("/mission/smi/status").get_json()["civilian_protection"]
+    assert protection["target_count"] == 49
+    assert all(len(item["targets"]) == 7 for item in protection["divisions"])
+    assert all(
+        target["operational_state"] == "unverified"
+        for item in protection["divisions"] for target in item["targets"]
+    )
+
+
+def test_protection_isolated_restore_drill(monkeypatch):
+    from mission_control import smi_receipt_backend as backend
+
+    owner = "11111111-1111-4111-8111-111111111111"
+    monkeypatch.setattr(
+        backend, "civilian_protection_inbox",
+        lambda owner_id: {"available": True, "incidents": ({"incident_id": "example"},)},
+    )
+    result = backend.civilian_protection_restore_drill(owner)
+    assert result["ok"] is True
+    assert result["records_checked"] == 1
+    assert result["production_restoration_verified"] is False
+    assert len(result["snapshot_sha256"]) == 64
+    monkeypatch.setattr(
+        backend, "civilian_protection_inbox",
+        lambda owner_id: {"available": False, "incidents": ()},
+    )
+    assert backend.civilian_protection_restore_drill(owner)["ok"] is False
