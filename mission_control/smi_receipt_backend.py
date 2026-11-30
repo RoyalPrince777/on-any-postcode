@@ -1325,3 +1325,97 @@ def civilian_protection_restore_evidence(owner_id: str) -> dict[str, Any]:
         "status": "isolated_restore_receipt_verified" if verified else "restore_receipt_unconfirmed",
         "read_back_checksum_sha256": proof.get("read_back_checksum_sha256") if verified else None,
     }
+
+
+def civilian_protection_mail_alert(
+    owner_id: str, *, incident_id: str, verified_email: str,
+) -> dict[str, Any]:
+    """Send one explicitly requested, minimal alert to the verified Founder email.
+
+    Reserve a durable intent before invoking the existing relay. Never retry an
+    uncertain send, never accept an arbitrary recipient, and never claim inbox
+    delivery or emergency-service dispatch.
+    """
+    from . import mail_outbound
+
+    owner = str(uuid.UUID(owner_id))
+    incident = str(uuid.UUID(incident_id))
+    result = {
+        "ok": False, "accepted_by_relay": False,
+        "recipient_delivery_proven": False, "automatic_dispatch": False,
+    }
+    if not verified_email or not _hrm_database_url():
+        return {**result, "status": "verified_email_or_hrm_unavailable"}
+    mail = mail_outbound.status()
+    if not (mail["send_enabled"] and mail["relay_configured"]):
+        return {**result, "status": "mail_relay_unavailable"}
+    inbox = civilian_protection_inbox(owner)
+    if not inbox["available"]:
+        return {**result, "status": "incident_inbox_unavailable"}
+    if not any(
+        item["incident_id"] == incident and not item["resolved_reported"]
+        for item in inbox["incidents"]
+    ):
+        raise ValueError("active_incident_not_found")
+    intent_id = "smi-" + uuid.uuid5(
+        uuid.NAMESPACE_URL, f"oap:protection:mail:{owner}:{incident}",
+    ).hex
+    intent = _normalise_payload({
+        "brain_part": "civilian_protection",
+        "command": "mail_alert_intent",
+        "signal": "🟣",
+        "guardian": "required",
+        "green_gate": "not_certified",
+        "founder_final": "required",
+        "safe_payload": {"owner_id": owner, "incident_id": incident, "human_requested": True},
+    })
+    try:
+        proof = _write_postgres(
+            _PROTECTION_KIND, intent, intent_id, _now(), independent_readback=True,
+        )
+    except Exception:  # noqa: BLE001 - duplicate or uncertain intent is never resent.
+        return {**result, "status": "intent_exists_or_unconfirmed", "receipt_id": intent_id}
+    if not (
+        proof.get("ok") and proof.get("durable") and proof.get("read_back_ok")
+        and not proof.get("fallback_used") and proof.get("read_back_checksum_sha256")
+    ):
+        return {**result, "status": "intent_unconfirmed", "receipt_id": intent_id}
+    try:
+        relay = mail_outbound.send(
+            recipients=[verified_email],
+            subject="OAP private protection notification",
+            body="An incident requires your attention. Sign in to your private SMI dashboard to review it.",
+        )
+    except (ValueError, mail_outbound.MailUnavailable):
+        return {**result, "status": "relay_failed_or_unconfirmed_no_retry", "receipt_id": intent_id}
+    if relay.get("accepted_by_relay") is not True:
+        return {**result, "status": "relay_unconfirmed_no_retry", "receipt_id": intent_id}
+    outcome_id = f"smi-{uuid.uuid4().hex}"
+    outcome = _normalise_payload({
+        "brain_part": "civilian_protection",
+        "command": "mail_alert_relay_accepted",
+        "signal": "🟣",
+        "guardian": "required",
+        "green_gate": "not_certified",
+        "founder_final": "required",
+        "safe_payload": {
+            "owner_id": owner, "incident_id": incident, "intent_id": intent_id,
+            "accepted_by_relay": True, "recipient_delivery_proven": False,
+            "message_id_sha256": hashlib.sha256(str(relay.get("message_id", "")).encode()).hexdigest(),
+        },
+    })
+    try:
+        receipt = _write_postgres(
+            _PROTECTION_KIND, outcome, outcome_id, _now(), independent_readback=True,
+        )
+    except Exception:  # noqa: BLE001 - relay acceptance does not justify resending.
+        receipt = {}
+    durable = bool(
+        receipt.get("ok") and receipt.get("read_back_ok") and receipt.get("durable")
+        and not receipt.get("fallback_used") and receipt.get("read_back_checksum_sha256")
+    )
+    return {
+        **result, "ok": durable, "accepted_by_relay": True,
+        "status": "relay_accepted_receipt_verified" if durable else "relay_accepted_receipt_unconfirmed",
+        "receipt_id": outcome_id, "intent_id": intent_id,
+    }
