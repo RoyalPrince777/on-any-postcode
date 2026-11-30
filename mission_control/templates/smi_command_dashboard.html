@@ -77,7 +77,7 @@
     .section-title{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
     .section-title strong{font-size:.92rem}.section-title span{font-size:.7rem;color:var(--muted)}
     .score{display:grid;grid-template-columns:96px 1fr;gap:14px;align-items:center;padding:14px;border:1px solid var(--line);border-radius:18px;background:rgba(4,13,25,.68)}
-    .dial{width:92px;height:92px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--green) 0 360deg,rgba(255,255,255,.06) 0);position:relative}
+    .dial{width:92px;height:92px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.06);position:relative}
     .dial::after{content:"";position:absolute;inset:8px;border-radius:50%;background:#07111d}
     .dial b{z-index:1;font-size:1.05rem}.score small{display:block;color:var(--muted);line-height:1.45}
     .stars{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:12px}
@@ -139,7 +139,7 @@
         <p>One brain. One sovereign command surface. Evidence before Green.</p>
       </div>
       <div class="scope" aria-label="Scope and truth state">
-        <span class="chip green">Software scope</span>
+        <span class="chip">Software scope</span>
         <span class="chip">Live excluded</span>
         <span class="chip gold">Human Authority final</span>
       </div>
@@ -197,7 +197,7 @@
           <div><strong>Mission completion unverified</strong><small>{{ command.mission_to_100.signal_count }} signals · {{ command.mission_to_100.major_dimension_count }} dimensions · {{ command.mission_to_100.reviewer_count }} evidence reviewers. 777 remains an evidence seal, not decoration.</small></div>
         </div>
         <div class="stars" aria-label="Seven evidence stars">
-          <span class="star">★ Law</span><span class="star">★ Truth</span><span class="star">★ Build</span><span class="star">★ Security</span><span class="star">★ Recovery</span><span class="star">★ E2E</span><span class="star">★ Final</span>
+          <span class="star">☆ Law</span><span class="star">☆ Truth</span><span class="star">☆ Build</span><span class="star">☆ Security</span><span class="star">☆ Recovery</span><span class="star">☆ E2E</span><span class="star">☆ Final</span>
         </div>
         <div class="statgrid">
           <div class="stat"><b>{{ command.mission_to_100.signal_count }}</b><span>Signal field</span></div>
@@ -254,10 +254,83 @@
       <aside class="panel card side">
         <div class="section-title"><strong>Intelligence alignment</strong><span>upgrade-only</span></div>
         <div class="intel-list">
-          <a class="intel" href="{{ command.character.href }}"><div class="intel-head"><strong>SMI Character</strong><span class="signal">🟢 software</span></div><p>{{ command.character.states|length }} governed states · movement bound to state · animation never counts as learning.</p></a>
-          <a class="intel" href="{{ command.movement.href }}"><div class="intel-head"><strong>Movement Intelligence</strong><span class="signal">{{ '🟢' if command.movement.architecture_ready else '🟣' }}</span></div><p>{{ command.movement.component_count }} components · {{ command.movement.mode_count }} movement modes · owned route intelligence.</p></a>
-          <a class="intel" href="{{ command.learning.href }}"><div class="intel-head"><strong>Learning Intelligence</strong><span class="signal">{{ '🟢' if command.learning.receipt_learning_defined else '🟣' }}</span></div><p>HRM + receipts + bounded behaviour learning. No self-authorised change.</p></a>
-          <a class="intel" href="/mission/war-room"><div class="intel-head"><strong>War Room</strong><span class="signal">{{ '🟢' if command.war_room.validation_passed else '🟣' }}</span></div><p>Challenge, evidence, recovery and Founder review without pretending simulation is proof.</p></a>
+          <details class="intel" id="civilian-protection"{% if protection_inbox is not none %} open{% endif %}>
+            <summary class="intel-head"><strong>Defence &amp; Protection</strong><span class="signal">🟣 Incomplete</span></summary>
+            <p>Civilian protection and resilience. Runtime evidence required.</p>
+            <p id="protection-live-alerts" role="status" aria-live="polite" data-monitor="{{ url_for('mission_control.civilian_protection_monitor') }}">Open this section to check private alerts.</p>
+            <button id="protection-refresh" type="button" class="btn">Check protection alerts</button>
+            <details><summary>Runtime receipts</summary><div id="protection-receipts" aria-live="polite">⚪ No receipts observed yet.</div></details>
+            <p><a href="{{ url_for('mission_control.smi_command_dashboard_view', protection='1', _anchor='civilian-protection') }}">Open incident inbox</a> · <a href="{{ url_for('mission_control.civilian_protection_monitor') }}">Check owned service health</a></p>
+            {% if protection_inbox is not none %}
+              <p><strong>Private incident inbox</strong> · Latest 50 reports. Optional Founder-requested email relay; final delivery unverified. No emergency dispatch.</p>
+              {% if not protection_inbox.available %}
+              <p>⚪ Durable HRM store unavailable. No incident write can be certified.</p>
+              {% else %}
+              <form method="post" action="{{ url_for('mission_control.civilian_protection_event') }}">
+                <input type="hidden" name="csrf_token" value="{{ protection_csrf }}">
+                <input type="hidden" name="action" value="report">
+                <p><label>Category <select name="category" required>
+                  <option value="security">Security concern</option><option value="service_outage">Service outage</option>
+                  <option value="environmental_hazard">Environmental hazard</option><option value="civil_emergency">Civil emergency</option>
+                </select></label></p>
+                <p><label>Priority <select name="severity" required><option value="routine">Routine</option><option value="urgent">Urgent</option></select></label></p>
+                <button class="btn" type="submit">Record incident</button>
+              </form>
+              {% for incident in protection_inbox.incidents %}
+              <p><strong>{{ incident.category|replace('_', ' ')|title }} · {{ incident.severity }}</strong></p>
+              <p>{{ incident.created_at }} · {{ incident.receipt_id }}</p>
+              <p>{% if incident.resolved_reported %}Resolution reported by human; verification pending{% elif incident.acknowledged %}Acknowledged{% else %}New private notification{% endif %}</p>
+              {% if not incident.resolved_reported %}
+              <form method="post" action="{{ url_for('mission_control.civilian_protection_event') }}">
+                <input type="hidden" name="csrf_token" value="{{ protection_csrf }}">
+                <input type="hidden" name="incident_id" value="{{ incident.incident_id }}">
+                {% if not incident.acknowledged %}<button class="btn" type="submit" name="action" value="acknowledge">Acknowledge</button>{% endif %}
+                <button class="btn" type="submit" name="action" value="resolve_reported">Record reported resolution</button>
+                <button class="btn" type="submit" name="action" value="mail_alert">Send private alert to my verified email (once)</button>
+                <p>Optional email alert; no emergency-service dispatch. Relay acceptance is not delivery confirmation.</p>
+              </form>
+              {% endif %}
+              {% else %}<p>No incident reports in this private inbox.</p>{% endfor %}
+              <form method="post" action="{{ url_for('mission_control.civilian_protection_event') }}">
+                <input type="hidden" name="csrf_token" value="{{ protection_csrf }}">
+                <button class="btn" type="submit" name="action" value="recovery_probe">Verify durable HRM write/readback</button>
+                <button class="btn" type="submit" name="action" value="restore_drill">Run isolated incident restore drill</button>
+              </form>
+              {% endif %}
+            {% endif %}
+            {% for division in command.civilian_protection.divisions %}
+            <p><strong>{{ division.name }}</strong> · ⚪ {{ division.operational_state }}</p>
+            <details><summary>{{ division.targets|length }} capability targets</summary>
+              <ul>{% for target in division.targets %}<li>{{ target.name }} · ⚪ {{ target.operational_state }}</li>{% endfor %}</ul>
+            </details>
+            {% if division.id == 'guardian' %}
+            <p><a href="/mission/war-room">Protection review</a></p>
+            {% elif division.id == 'cyber_defence' %}
+            <p><a href="/mission/infrastructure">Infrastructure health</a> · <a href="/mission/studio/threat-posture">Studio threat controls (JSON)</a></p>
+            {% elif division.id == 'intelligence' %}
+            <p><a href="/mission/intelligence">Intelligence evidence</a></p>
+            {% elif division.id == 'territorial_awareness' %}
+            <p><a href="{{ url_for('humanitarian_tracker.dashboard') }}">Civilian hazard awareness</a></p>
+            {% elif division.id == 'civil_defence' %}
+            <p><a href="{{ url_for('humanitarian_tracker.dashboard') }}">Emergency tracker</a> · <a href="{{ url_for('humanitarian_tracker.status', refresh=1) }}">Refresh emergency sources</a></p>
+            <fieldset>
+              <legend>Personal emergency preparation (not saved)</legend>
+              <p><label><input type="checkbox"> Emergency contacts available offline</label></p>
+              <p><label><input type="checkbox"> Essential medicines and supplies available</label></p>
+              <p><label><input type="checkbox"> Accessible evacuation and meeting plan agreed</label></p>
+              <p><label><input type="checkbox"> Backup power and communication available</label></p>
+            </fieldset>
+            {% elif division.id == 'counterintelligence' %}
+            <p><a href="/mission/judgement">Permission and governance review</a></p>
+            {% elif division.id == 'strategic_command' %}
+            <p><a href="/mission/war-room">Mission review</a> · <a href="/mission/organism">Continuity and memory</a></p>
+            {% endif %}
+            {% endfor %}
+          </details>
+          <a class="intel" href="{{ command.character.href }}"><div class="intel-head"><strong>SMI Character</strong><span class="signal">🟣 Software only</span></div><p>{{ command.character.states|length }} governed states · movement bound to state · animation never counts as learning.</p></a>
+          <a class="intel" href="{{ command.movement.href }}"><div class="intel-head"><strong>Movement Intelligence</strong><span class="signal">{{ '🟣 Software ready' if command.movement.architecture_ready else '⚪ Unverified' }}</span></div><p>{{ command.movement.component_count }} components · {{ command.movement.mode_count }} movement modes · owned route intelligence.</p></a>
+          <a class="intel" href="{{ command.learning.href }}"><div class="intel-head"><strong>Learning Intelligence</strong><span class="signal">{{ '🟣 Defined' if command.learning.receipt_learning_defined else '⚪ Unverified' }}</span></div><p>HRM + receipts + bounded behaviour learning. No self-authorised change.</p></a>
+          <a class="intel" href="/mission/war-room"><div class="intel-head"><strong>War Room</strong><span class="signal">{{ '🟣 Checks passed' if command.war_room.validation_passed else '⚪ Unverified' }}</span></div><p>Challenge, evidence, recovery and Founder review without pretending simulation is proof.</p></a>
         </div>
       </aside>
     </section>
@@ -304,6 +377,59 @@
   refresh.addEventListener('click', check);
   check();
   window.setInterval(check, 15000);
+})();
+</script>
+
+<script>
+(() => {
+  const section = document.getElementById('civilian-protection');
+  const status = document.getElementById('protection-live-alerts');
+  const button = document.getElementById('protection-refresh');
+  const receipts = document.getElementById('protection-receipts');
+  if (!section || !status || !button) return;
+  let busy = false;
+  async function refreshProtection() {
+    if (!section.open || document.hidden || busy) return;
+    busy = true;
+    button.disabled = true;
+    try {
+      const response = await fetch(status.dataset.monitor, {credentials:'same-origin', cache:'no-store'});
+      if (!response.ok) throw new Error('monitor_unavailable');
+      const payload = await response.json();
+      const count = payload.recent_unacknowledged;
+      const urgent = payload.recent_urgent_unacknowledged;
+      const alerts = Array.isArray(payload.service_alerts) ? payload.service_alerts : [];
+      const parts = [count === null ? 'Inbox unavailable' : count + ' unacknowledged recent reports (' + urgent + ' urgent)'];
+      parts.push(...alerts);
+      if (payload.worker_observation?.receipt_id) parts.push('Worker receipt: ' + payload.worker_observation.receipt_id);
+      status.textContent = parts.join(' · ');
+      if (receipts) {
+        receipts.replaceChildren();
+        const evidence = payload.receipt_evidence || {};
+        const entries = Object.entries(evidence.receipts || {});
+        if (!evidence.available || !entries.length) {
+          receipts.textContent = '⚪ No attributable HRM records available.';
+        } else {
+          for (const [action, receipt] of entries) {
+            const line = document.createElement('p');
+            line.textContent = '🟣 ' + action.replaceAll('_', ' ') + ' · ' + receipt.recorded_at + ' · ' + receipt.receipt_id;
+            receipts.append(line);
+          }
+        }
+      }
+    } catch (_error) {
+      status.textContent = 'Protection status unavailable; last known state is not current.';
+      if (receipts) receipts.textContent = '⚪ Receipt evidence unavailable.';
+    } finally {
+      busy = false;
+      button.disabled = false;
+    }
+  }
+  button.addEventListener('click', refreshProtection);
+  section.addEventListener('toggle', refreshProtection);
+  document.addEventListener('visibilitychange', refreshProtection);
+  window.setInterval(refreshProtection, 60000);
+  refreshProtection();
 })();
 </script>
 </body>

@@ -8,6 +8,7 @@ from __future__ import annotations
 from typing import Any
 
 from oap.smi.action_risk_router import status as action_risk_status
+from oap.smi.intelligence_capability_registry import civilian_protection_status
 
 from . import (
     ai_behaviour_protocol,
@@ -198,6 +199,7 @@ def status() -> dict[str, Any]:
             "fallback_configured": bool(inference.get("compatibility_fallback_configured")),
             "truth": "FIRST_PARTY_READY" if inference.get("first_party_inference_ready") else "FIRST_PARTY_BLOCKED",
         },
+        "civilian_protection": civilian_protection_status(),
         "important_signals": important_signals,
         "smi_21_dimensions": smi_21_dimensions,
         "risk_router": risk,

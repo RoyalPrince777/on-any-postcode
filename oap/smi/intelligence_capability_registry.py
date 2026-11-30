@@ -297,6 +297,121 @@ _CAPABILITIES: tuple[IntelligenceCapability, ...] = (
 _BY_ID = {item.capability_id: item for item in _CAPABILITIES}
 
 
+# Civilian protection is a read-only grouping of existing capabilities, not a
+# new Intelligence World, registry, armed service or execution authority.
+_PROTECTION_DIVISIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
+    ("guardian", "Guardian", ("identity_trust", "access", "compliance")),
+    ("cyber_defence", "Cyber Defence", ("identity_trust", "disruption", "compliance")),
+    ("intelligence", "Intelligence", ("alignment", "humanitarian", "reputation")),
+    ("territorial_awareness", "Territorial Awareness", ("place", "weather_environment", "disruption")),
+    ("civil_defence", "Civil Defence", ("humanitarian", "communication", "disruption")),
+    ("counterintelligence", "Counterintelligence", ("identity_trust", "access", "compliance")),
+    ("strategic_command", "Strategic Command", ("alignment", "communication", "compliance")),
+)
+
+
+_PROTECTION_TARGETS: dict[str, tuple[str, ...]] = {
+    "guardian": (
+        "Authentication review",
+        "Permission review",
+        "Session protection",
+        "Safety incident intake",
+        "Human acknowledgement",
+        "Audit evidence",
+        "Escalation review",
+    ),
+    "cyber_defence": (
+        "Owned service health",
+        "Database readiness",
+        "Configuration integrity",
+        "Authorised security logs",
+        "Defensive alert triage",
+        "Patch verification",
+        "Recovery readiness",
+    ),
+    "intelligence": (
+        "Source provenance",
+        "Evidence freshness",
+        "Source comparison",
+        "Uncertainty review",
+        "Civilian risk summaries",
+        "Misinformation review",
+        "Private reporting",
+    ),
+    "territorial_awareness": (
+        "Public weather hazards",
+        "Flood awareness",
+        "Air quality",
+        "Transport disruption",
+        "Accessibility information",
+        "Public shelter information",
+        "Environmental alerts",
+    ),
+    "civil_defence": (
+        "Incident reporting",
+        "Emergency source refresh",
+        "Preparedness checklist",
+        "Private notification inbox",
+        "Acknowledgement",
+        "Reported resolution",
+        "Emergency contact guidance",
+    ),
+    "counterintelligence": (
+        "Access review",
+        "Least privilege",
+        "Credential hygiene",
+        "Data minimisation",
+        "Audit review",
+        "Authorised leak prevention",
+        "Privacy review",
+    ),
+    "strategic_command": (
+        "Mission intake",
+        "Prioritisation",
+        "Existing-agent selection",
+        "Commander review",
+        "HRM independent write/readback",
+        "Restoration verification",
+        "Founder Final",
+    ),
+}
+
+
+def civilian_protection_status() -> dict[str, Any]:
+    """Expose an advisory civilian protection scope; never grant execution."""
+    return {
+        "name": "OAP State Defence & Protection",
+        "scope": "private organisational civilian protection and resilience",
+        "divisions": tuple(
+            {
+                "id": division_id,
+                "name": name,
+                "existing_capability_ids": capability_ids,
+                "operational_state": "unverified",
+                "targets": tuple(
+                    {"name": target, "operational_state": "unverified"}
+                    for target in _PROTECTION_TARGETS[division_id]
+                ),
+            }
+            for division_id, name, capability_ids in _PROTECTION_DIVISIONS
+        ),
+        "target_count": sum(len(items) for items in _PROTECTION_TARGETS.values()),
+        "commander_role": "mission_protocol_keeper",
+        "dynamic_leadership": "existing_agents_only",
+        "guardian_gate_required": True,
+        "hrm_evidence_required": True,
+        "human_authority_final": True,
+        "independent_execution": False,
+        "government_authority": False,
+        "military_operations": False,
+        "weapons_control": False,
+        "individual_tracking": False,
+        "offensive_cyber_operations": False,
+        "autonomous_dispatch": False,
+        "production_verified": False,
+    }
+
+
 def capabilities() -> tuple[IntelligenceCapability, ...]:
     """Return the immutable registered capability set."""
 
@@ -386,6 +501,15 @@ def validate_registry(
         errors.append("The approved reusable capability set must contain exactly 26 capabilities")
     if len(ids) != len(set(ids)) or len(names) != len(set(names)):
         errors.append("Capability IDs and names must be unique")
+    protection_ids = tuple(item[0] for item in _PROTECTION_DIVISIONS)
+    if len(protection_ids) != 7 or len(set(protection_ids)) != 7:
+        errors.append("Civilian protection must retain seven unique divisions")
+    if any(
+        capability_id not in _BY_ID
+        for _, _, capability_ids in _PROTECTION_DIVISIONS
+        for capability_id in capability_ids
+    ):
+        errors.append("Civilian protection references unknown capabilities")
     if unknown_worlds:
         errors.append(
             "Capability references unknown Intelligence Worlds: " + ", ".join(unknown_worlds)
@@ -451,6 +575,7 @@ def status(
             }
             for item in _CAPABILITIES
         ),
+        "civilian_protection": civilian_protection_status(),
         "commercial_journey": COMMERCIAL_JOURNEY,
         "oap_travel_agency": {
             "target_role": "legitimate_travel_agency_and_commercial_orchestrator",

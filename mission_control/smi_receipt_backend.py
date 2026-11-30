@@ -1113,3 +1113,347 @@ def receipt_backend_status(*, require_durable: bool = False) -> dict[str, Any]:
             "public_private_separation": True,
         },
     }
+
+
+# Private civilian protection records use the existing HRM store, not a new
+# database or a generic client-supplied proof producer.
+_PROTECTION_KIND = "civilian_protection_event"
+PROTECTION_CATEGORIES = ("security", "service_outage", "environmental_hazard", "civil_emergency")
+PROTECTION_SEVERITIES = ("routine", "urgent")
+
+
+def civilian_protection_inbox(owner_id: str) -> dict[str, Any]:
+    """Read at most 50 recent incident reports and human acknowledgement states."""
+    owner = str(uuid.UUID(owner_id))
+    result = {"available": False, "incidents": (), "external_delivery": False}
+    if not _hrm_database_url():
+        return result
+    try:
+        with _connect_postgres() as connection, connection.cursor() as cursor:
+            cursor.execute("SET TRANSACTION READ ONLY")
+            cursor.execute(
+                """
+                SELECT r.payload_json->>'incident_id' AS incident_id,
+                       r.payload_json->>'category' AS category,
+                       r.payload_json->>'severity' AS severity,
+                       r.receipt_id, r.created_at,
+                       EXISTS (
+                         SELECT 1 FROM smi_evidence_receipts e
+                         WHERE e.receipt_kind = r.receipt_kind
+                           AND e.payload_json->>'owner_id' = %s
+                           AND e.payload_json->>'incident_id' = r.payload_json->>'incident_id'
+                           AND e.command = 'acknowledge'
+                       ) AS acknowledged,
+                       EXISTS (
+                         SELECT 1 FROM smi_evidence_receipts e
+                         WHERE e.receipt_kind = r.receipt_kind
+                           AND e.payload_json->>'owner_id' = %s
+                           AND e.payload_json->>'incident_id' = r.payload_json->>'incident_id'
+                           AND e.command = 'resolve_reported'
+                       ) AS resolved_reported
+                FROM smi_evidence_receipts r
+                WHERE r.receipt_kind = %s AND r.command = 'report'
+                  AND r.payload_json->>'owner_id' = %s
+                ORDER BY r.created_at DESC, r.receipt_id DESC LIMIT 50
+                """,
+                (owner, owner, _PROTECTION_KIND, owner),
+            )
+            rows = cursor.fetchall()
+    except Exception:  # noqa: BLE001 - do not expose database errors.
+        return result
+    return {**result, "available": True, "incidents": tuple(dict(row) for row in rows)}
+
+
+def record_civilian_protection_event(
+    owner_id: str, *, action: str, category: str = "", severity: str = "",
+    incident_id: str = "",
+) -> dict[str, Any]:
+    """Write a bounded human report, acknowledgement or HRM recovery probe.
+
+    No external delivery, automatic response or independent resolution claim.
+    A durable write is mandatory; an unavailable store never yields success.
+    """
+    owner = str(uuid.UUID(owner_id))
+    if action not in {"report", "acknowledge", "resolve_reported", "recovery_probe"}:
+        raise ValueError("invalid_protection_action")
+    payload: dict[str, Any] = {"owner_id": owner, "human_report": True}
+    if action == "report":
+        if category not in PROTECTION_CATEGORIES or severity not in PROTECTION_SEVERITIES:
+            raise ValueError("invalid_protection_category_or_severity")
+        payload.update(incident_id=str(uuid.uuid4()), category=category, severity=severity)
+    elif action in {"acknowledge", "resolve_reported"}:
+        incident = str(uuid.UUID(incident_id))
+        if not _hrm_database_url():
+            return {"ok": False, "status": "durable_store_unavailable"}
+        try:
+            with _connect_postgres() as connection, connection.cursor() as cursor:
+                cursor.execute("SET TRANSACTION READ ONLY")
+                cursor.execute(
+                    """
+                    SELECT receipt_id FROM smi_evidence_receipts
+                    WHERE receipt_kind = %s AND command = 'report'
+                      AND payload_json->>'owner_id' = %s
+                      AND payload_json->>'incident_id' = %s
+                    LIMIT 1
+                    """,
+                    (_PROTECTION_KIND, owner, incident),
+                )
+                found = cursor.fetchone()
+        except Exception:  # noqa: BLE001 - fail closed.
+            return {"ok": False, "status": "durable_store_unavailable"}
+        if not found:
+            raise ValueError("incident_not_found")
+        payload["incident_id"] = incident
+    else:
+        payload = {"owner_id": owner, "probe": True, "restoration_verified": False}
+    if not _hrm_database_url():
+        return {"ok": False, "status": "durable_store_unavailable"}
+    receipt_id = f"smi-{uuid.uuid4().hex}"
+    normalised = _normalise_payload({
+        "brain_part": "civilian_protection",
+        "command": action,
+        "signal": "🟣",
+        "guardian": "required",
+        "green_gate": "not_certified",
+        "founder_final": "required",
+        "safe_payload": payload,
+    })
+    try:
+        proof = _write_postgres(
+            _PROTECTION_KIND, normalised, receipt_id, _now(), independent_readback=True,
+        )
+    except Exception:  # noqa: BLE001 - a commit may have occurred; do not retry blindly.
+        return {"ok": False, "status": "commit_or_readback_unconfirmed", "receipt_id": receipt_id}
+    verified = bool(
+        proof.get("ok") and proof.get("read_back_ok") and proof.get("durable")
+        and not proof.get("fallback_used") and proof.get("read_back_checksum_sha256")
+    )
+    return {
+        "ok": verified,
+        "status": "recorded_and_read_back" if verified else "commit_or_readback_unconfirmed",
+        "receipt_id": receipt_id,
+        "incident_id": payload.get("incident_id"),
+        "read_back_checksum_sha256": proof.get("read_back_checksum_sha256") if verified else None,
+        "restoration_verified": False,
+        "external_delivery": False,
+    }
+
+
+def civilian_protection_restore_drill(owner_id: str) -> dict[str, Any]:
+    """Restore an isolated temporary copy of the owner's bounded inbox projection.
+
+    Never modifies production data or claims a production backup/restore.
+    """
+    snapshot = civilian_protection_inbox(owner_id)
+    unavailable = {
+        "ok": False, "isolated_restore_verified": False,
+        "production_restoration_verified": False,
+    }
+    if not snapshot["available"]:
+        return {**unavailable, "status": "durable_store_unavailable"}
+    encoded = json.dumps(
+        list(snapshot["incidents"]), sort_keys=True, default=str,
+        separators=(",", ":"), ensure_ascii=False,
+    )
+    expected = hashlib.sha256(encoded.encode()).hexdigest()
+    try:
+        # Explicitly isolated, memory-only databases; no production destination.
+        with sqlite3.connect(":memory:") as source, sqlite3.connect(":memory:") as restored:
+            source.execute("CREATE TABLE snapshot (payload TEXT NOT NULL)")
+            source.execute("INSERT INTO snapshot VALUES (?)", (encoded,))
+            source.commit()
+            source.backup(restored)
+            readback = restored.execute("SELECT payload FROM snapshot").fetchall()
+            integrity = restored.execute("PRAGMA integrity_check").fetchone()
+        matches = (
+            len(readback) == 1
+            and hashlib.sha256(readback[0][0].encode()).hexdigest() == expected
+            and integrity == ("ok",)
+        )
+    except (sqlite3.Error, OSError):
+        return {**unavailable, "status": "isolated_restore_failed"}
+    return {
+        "ok": matches,
+        "status": "isolated_restore_readback" if matches else "isolated_restore_mismatch",
+        "isolated_restore_verified": matches,
+        "production_restoration_verified": False,
+        "records_checked": len(snapshot["incidents"]),
+        "snapshot_sha256": expected if matches else None,
+        "scope": "bounded incident inbox projection, memory only",
+    }
+
+
+def civilian_protection_restore_evidence(owner_id: str) -> dict[str, Any]:
+    """Persist server-observed isolated recovery results, never client claims."""
+    owner = str(uuid.UUID(owner_id))
+    drill = civilian_protection_restore_drill(owner)
+    result = {**drill, "durable_recovery_receipt": False, "receipt_id": None}
+    if not drill["ok"] or not _hrm_database_url():
+        return {**result, "ok": False}
+    receipt_id = f"smi-{uuid.uuid4().hex}"
+    payload = _normalise_payload({
+        "brain_part": "civilian_protection",
+        "command": "isolated_restore_drill",
+        "signal": "🟣",
+        "guardian": "required",
+        "green_gate": "not_certified",
+        "founder_final": "required",
+        "safe_payload": {
+            "owner_id": owner,
+            "snapshot_sha256": drill["snapshot_sha256"],
+            "records_checked": drill["records_checked"],
+            "isolated_restore_verified": True,
+            "production_restoration_verified": False,
+        },
+    })
+    try:
+        proof = _write_postgres(
+            _PROTECTION_KIND, payload, receipt_id, _now(), independent_readback=True,
+        )
+    except Exception:  # noqa: BLE001 - retain correlation without a second write.
+        return {
+            **result, "ok": False, "receipt_id": receipt_id,
+            "status": "restore_receipt_commit_or_readback_unconfirmed",
+        }
+    verified = bool(
+        proof.get("ok") and proof.get("read_back_ok") and proof.get("durable")
+        and not proof.get("fallback_used") and proof.get("read_back_checksum_sha256")
+    )
+    return {
+        **result, "ok": verified, "receipt_id": receipt_id,
+        "durable_recovery_receipt": verified,
+        "status": "isolated_restore_receipt_verified" if verified else "restore_receipt_unconfirmed",
+        "read_back_checksum_sha256": proof.get("read_back_checksum_sha256") if verified else None,
+    }
+
+
+def civilian_protection_mail_alert(
+    owner_id: str, *, incident_id: str, verified_email: str,
+) -> dict[str, Any]:
+    """Send one explicitly requested, minimal alert to the verified Founder email.
+
+    Reserve a durable intent before invoking the existing relay. Never retry an
+    uncertain send, never accept an arbitrary recipient, and never claim inbox
+    delivery or emergency-service dispatch.
+    """
+    from . import mail_outbound
+
+    owner = str(uuid.UUID(owner_id))
+    incident = str(uuid.UUID(incident_id))
+    result = {
+        "ok": False, "accepted_by_relay": False,
+        "recipient_delivery_proven": False, "automatic_dispatch": False,
+    }
+    if not verified_email or not _hrm_database_url():
+        return {**result, "status": "verified_email_or_hrm_unavailable"}
+    mail = mail_outbound.status()
+    if not (mail["send_enabled"] and mail["relay_configured"]):
+        return {**result, "status": "mail_relay_unavailable"}
+    inbox = civilian_protection_inbox(owner)
+    if not inbox["available"]:
+        return {**result, "status": "incident_inbox_unavailable"}
+    if not any(
+        item["incident_id"] == incident and not item["resolved_reported"]
+        for item in inbox["incidents"]
+    ):
+        raise ValueError("active_incident_not_found")
+    intent_id = "smi-" + uuid.uuid5(
+        uuid.NAMESPACE_URL, f"oap:protection:mail:{owner}:{incident}",
+    ).hex
+    intent = _normalise_payload({
+        "brain_part": "civilian_protection",
+        "command": "mail_alert_intent",
+        "signal": "🟣",
+        "guardian": "required",
+        "green_gate": "not_certified",
+        "founder_final": "required",
+        "safe_payload": {"owner_id": owner, "incident_id": incident, "human_requested": True},
+    })
+    try:
+        proof = _write_postgres(
+            _PROTECTION_KIND, intent, intent_id, _now(), independent_readback=True,
+        )
+    except Exception:  # noqa: BLE001 - duplicate or uncertain intent is never resent.
+        return {**result, "status": "intent_exists_or_unconfirmed", "receipt_id": intent_id}
+    if not (
+        proof.get("ok") and proof.get("durable") and proof.get("read_back_ok")
+        and not proof.get("fallback_used") and proof.get("read_back_checksum_sha256")
+    ):
+        return {**result, "status": "intent_unconfirmed", "receipt_id": intent_id}
+    try:
+        relay = mail_outbound.send(
+            recipients=[verified_email],
+            subject="OAP private protection notification",
+            body="An incident requires your attention. Sign in to your private SMI dashboard to review it.",
+        )
+    except (ValueError, mail_outbound.MailUnavailable):
+        return {**result, "status": "relay_failed_or_unconfirmed_no_retry", "receipt_id": intent_id}
+    if relay.get("accepted_by_relay") is not True:
+        return {**result, "status": "relay_unconfirmed_no_retry", "receipt_id": intent_id}
+    outcome_id = f"smi-{uuid.uuid4().hex}"
+    outcome = _normalise_payload({
+        "brain_part": "civilian_protection",
+        "command": "mail_alert_relay_accepted",
+        "signal": "🟣",
+        "guardian": "required",
+        "green_gate": "not_certified",
+        "founder_final": "required",
+        "safe_payload": {
+            "owner_id": owner, "incident_id": incident, "intent_id": intent_id,
+            "accepted_by_relay": True, "recipient_delivery_proven": False,
+            "message_id_sha256": hashlib.sha256(str(relay.get("message_id", "")).encode()).hexdigest(),
+        },
+    })
+    try:
+        receipt = _write_postgres(
+            _PROTECTION_KIND, outcome, outcome_id, _now(), independent_readback=True,
+        )
+    except Exception:  # noqa: BLE001 - relay acceptance does not justify resending.
+        receipt = {}
+    durable = bool(
+        receipt.get("ok") and receipt.get("read_back_ok") and receipt.get("durable")
+        and not receipt.get("fallback_used") and receipt.get("read_back_checksum_sha256")
+    )
+    return {
+        **result, "ok": durable, "accepted_by_relay": True,
+        "status": "relay_accepted_receipt_verified" if durable else "relay_accepted_receipt_unconfirmed",
+        "receipt_id": outcome_id, "intent_id": intent_id,
+    }
+
+
+def civilian_protection_recent_evidence(owner_id: str) -> dict[str, Any]:
+    """Owner-scoped receipt readback; existence is not production certification."""
+    owner = str(uuid.UUID(owner_id))
+    empty = {"available": False, "receipts": {}, "production_verified": False}
+    if not _hrm_database_url():
+        return empty
+    try:
+        with _connect_postgres() as connection, connection.cursor() as cursor:
+            cursor.execute("SET TRANSACTION READ ONLY")
+            cursor.execute(
+                """
+                SELECT DISTINCT ON (command) command, receipt_id, created_at
+                FROM smi_evidence_receipts
+                WHERE receipt_kind = %s AND brain_part = 'civilian_protection'
+                  AND payload_json->>'owner_id' = %s
+                  AND command IN ('report','acknowledge','resolve_reported',
+                    'recovery_probe','isolated_restore_drill','mail_alert_intent',
+                    'mail_alert_relay_accepted')
+                ORDER BY command, created_at DESC, receipt_id DESC
+                """,
+                (_PROTECTION_KIND, owner),
+            )
+            rows = cursor.fetchall()
+    except Exception:  # noqa: BLE001 - read failure is unknown, not success.
+        return empty
+    return {
+        **empty, "available": True,
+        "receipts": {
+            row["command"]: {
+                "receipt_id": str(row["receipt_id"]),
+                "recorded_at": str(row["created_at"]),
+                "scope": "stored_hrm_record_not_production_certification",
+            }
+            for row in rows
+        },
+    }

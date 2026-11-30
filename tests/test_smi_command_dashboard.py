@@ -230,3 +230,271 @@ def test_smi_command_dashboard_puts_important_signals_first():
     assert signals[0]["id"] == "inference"
     assert signals[0]["label"] == "SMI Inference"
     assert signals[-1]["id"] == "human_authority"
+
+
+def test_civilian_protection_uses_existing_read_only_dashboard(client):
+    response = client.get("/mission/smi/status")
+    assert response.status_code == 200
+    protection = response.get_json()["civilian_protection"]
+    assert len(protection["divisions"]) == 7
+    assert protection["production_verified"] is False
+    assert protection["independent_execution"] is False
+    assert all(
+        item["operational_state"] == "unverified"
+        for item in protection["divisions"]
+    )
+    page = client.get("/mission/smi").get_data(as_text=True)
+    assert "Defence &amp; Protection" in page
+    for item in protection["divisions"]:
+        assert item["name"] in page
+
+
+def test_civilian_protection_links_reuse_existing_routes(client):
+    from flask import url_for
+
+    page = client.get("/mission/smi").get_data(as_text=True)
+    with client.application.test_request_context():
+        tracker = url_for("humanitarian_tracker.dashboard")
+        refresh = url_for("humanitarian_tracker.status", refresh=1)
+    for route in (
+        "/mission/war-room", "/mission/infrastructure",
+        "/mission/studio/threat-posture", "/mission/intelligence",
+        "/mission/judgement", "/mission/organism", tracker, refresh,
+    ):
+        assert f'href="{route}"' in page
+    assert "Personal emergency preparation (not saved)" in page
+    assert page.count('type="checkbox"') >= 4
+
+
+def test_protection_inbox_and_founder_actions(client, csrf, monkeypatch):
+    from mission_control import smi_receipt_backend
+
+    monkeypatch.setattr(
+        smi_receipt_backend, "civilian_protection_inbox",
+        lambda owner: {"available": True, "incidents": (), "external_delivery": False},
+    )
+    page = client.get("/mission/smi?protection=1").get_data(as_text=True)
+    assert "Record incident" in page
+    assert "Verify durable HRM write/readback" in page
+    calls = []
+
+    def record(owner, **kwargs):
+        calls.append((owner, kwargs))
+        return {"ok": True, "receipt_id": "test-receipt", "restoration_verified": False}
+
+    monkeypatch.setattr(smi_receipt_backend, "record_civilian_protection_event", record)
+    url = "/mission/smi/protection/event"
+    assert client.post(url, data={"action": "report"}).status_code == 403
+    assert not calls
+    response = client.post(
+        url, data={**csrf, "action": "report", "category": "security", "severity": "urgent"},
+    )
+    assert response.status_code == 303
+    assert calls[0][1]["category"] == "security"
+    response = client.post(url, data={**csrf, "action": "recovery_probe"})
+    assert response.get_json()["restoration_verified"] is False
+
+
+def test_protection_requires_authenticated_founder(anonymous_client):
+    assert anonymous_client.get("/mission/smi/protection/monitor").status_code == 401
+    assert anonymous_client.post("/mission/smi/protection/event").status_code == 401
+
+
+def test_protection_receipt_rejects_invalid_inputs_and_no_durable_store(monkeypatch):
+    import pytest
+
+    from mission_control import smi_receipt_backend as backend
+
+    owner = "11111111-1111-4111-8111-111111111111"
+    monkeypatch.setattr(backend, "_hrm_database_url", lambda: "")
+    assert backend.civilian_protection_inbox(owner)["available"] is False
+    with pytest.raises(ValueError):
+        backend.record_civilian_protection_event(owner, action="dispatch")
+    with pytest.raises(ValueError):
+        backend.record_civilian_protection_event(owner, action="report", category="unknown")
+    assert backend.record_civilian_protection_event(
+        owner, action="report", category="security", severity="urgent",
+    )["ok"] is False
+    assert backend.record_civilian_protection_event(owner, action="recovery_probe")["ok"] is False
+
+
+def test_protection_inventory_contains_seven_targets_per_division(client):
+    protection = client.get("/mission/smi/status").get_json()["civilian_protection"]
+    assert protection["target_count"] == 49
+    assert all(len(item["targets"]) == 7 for item in protection["divisions"])
+    assert all(
+        target["operational_state"] == "unverified"
+        for item in protection["divisions"] for target in item["targets"]
+    )
+
+
+def test_protection_isolated_restore_drill(monkeypatch):
+    from mission_control import smi_receipt_backend as backend
+
+    owner = "11111111-1111-4111-8111-111111111111"
+    monkeypatch.setattr(
+        backend, "civilian_protection_inbox",
+        lambda owner_id: {"available": True, "incidents": ({"incident_id": "example"},)},
+    )
+    result = backend.civilian_protection_restore_drill(owner)
+    assert result["ok"] is True
+    assert result["records_checked"] == 1
+    assert result["production_restoration_verified"] is False
+    assert len(result["snapshot_sha256"]) == 64
+    monkeypatch.setattr(
+        backend, "civilian_protection_inbox",
+        lambda owner_id: {"available": False, "incidents": ()},
+    )
+    assert backend.civilian_protection_restore_drill(owner)["ok"] is False
+
+
+def test_protection_monitor_returns_private_alerts_and_unknown_state(client, monkeypatch):
+    from mission_control import organism_runtime, postgres_db, smi_receipt_backend
+
+    monkeypatch.setattr(
+        postgres_db, "postgres_status",
+        lambda: {"reachable": True, "initialized": True},
+    )
+    monkeypatch.setattr(
+        organism_runtime, "civilian_protection_observation",
+        lambda: {"fresh": False, "observed": False},
+    )
+    monkeypatch.setattr(
+        smi_receipt_backend, "civilian_protection_inbox",
+        lambda owner: {"available": True, "incidents": (
+            {"severity": "urgent", "acknowledged": False, "resolved_reported": False},
+            {"severity": "routine", "acknowledged": True, "resolved_reported": False},
+            {"severity": "urgent", "acknowledged": False, "resolved_reported": True},
+        )},
+    )
+    response = client.get("/mission/smi/protection/monitor")
+    payload = response.get_json()
+    assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store"
+    assert payload["recent_unacknowledged"] == 1
+    assert payload["recent_urgent_unacknowledged"] == 1
+    assert "Scheduled worker evidence missing or stale" in payload["service_alerts"]
+    assert payload["external_delivery"] is False
+    monkeypatch.setattr(
+        smi_receipt_backend, "civilian_protection_inbox",
+        lambda owner: {"available": False, "incidents": ()},
+    )
+    payload = client.get("/mission/smi/protection/monitor").get_json()
+    assert payload["recent_unacknowledged"] is None
+    assert payload["recent_urgent_unacknowledged"] is None
+    assert "Private incident inbox unavailable" in payload["service_alerts"]
+
+
+def test_real_postgres_protection_incident_lifecycle(monkeypatch):
+    import os
+    from uuid import uuid4
+
+    import pytest
+
+    from mission_control import mail_outbound
+    from mission_control import smi_receipt_backend as backend
+
+    if os.environ.get("OAP_REAL_POSTGRES_PROOF") != "1":
+        pytest.skip("explicit isolated CI PostgreSQL proof only")
+    # Fixed ephemeral CI target, never a configurable production database.
+    monkeypatch.setenv(
+        "OAP_HRM_DATABASE_URL",
+        "postgresql://postgres:postgres@127.0.0.1:5432/oap_ci?sslmode=disable",
+    )
+    owner, other = str(uuid4()), str(uuid4())
+    with backend._connect_postgres() as connection:
+        backend._init_postgres_schema(connection)
+    try:
+        report = backend.record_civilian_protection_event(
+            owner, action="report", category="security", severity="urgent",
+        )
+        assert report["ok"] is True
+        assert len(report["read_back_checksum_sha256"]) == 64
+        incident = report["incident_id"]
+        inbox = backend.civilian_protection_inbox(owner)
+        assert inbox["available"] is True
+        row = inbox["incidents"][0]
+        assert row["incident_id"] == incident
+        assert row["acknowledged"] is False
+        assert backend.civilian_protection_inbox(other)["incidents"] == ()
+        with pytest.raises(ValueError, match="incident_not_found"):
+            backend.record_civilian_protection_event(
+                other, action="acknowledge", incident_id=incident,
+            )
+        # Test the real database's one-attempt reservation. The relay is a
+        # controlled test boundary, not evidence of external delivery.
+        sends = []
+        monkeypatch.setattr(
+            mail_outbound, "status",
+            lambda: {"send_enabled": True, "relay_configured": True},
+        )
+
+        def relay(**kwargs):
+            sends.append(kwargs)
+            return {"accepted_by_relay": True, "message_id": "ci-only"}
+
+        monkeypatch.setattr(mail_outbound, "send", relay)
+        with pytest.raises(ValueError, match="active_incident_not_found"):
+            backend.civilian_protection_mail_alert(
+                other, incident_id=incident, verified_email="other@example.invalid",
+            )
+        alert = backend.civilian_protection_mail_alert(
+            owner, incident_id=incident, verified_email="owner@example.invalid",
+        )
+        assert alert["ok"] is True
+        assert alert["recipient_delivery_proven"] is False
+        assert sends[0]["recipients"] == ["owner@example.invalid"]
+        replay = backend.civilian_protection_mail_alert(
+            owner, incident_id=incident, verified_email="owner@example.invalid",
+        )
+        assert replay["ok"] is False
+        assert len(sends) == 1
+        ack = backend.record_civilian_protection_event(
+            owner, action="acknowledge", incident_id=incident,
+        )
+        assert ack["ok"] is True
+        assert backend.civilian_protection_inbox(owner)["incidents"][0]["acknowledged"] is True
+        resolution = backend.record_civilian_protection_event(
+            owner, action="resolve_reported", incident_id=incident,
+        )
+        assert resolution["ok"] is True
+        assert resolution["restoration_verified"] is False
+        assert backend.civilian_protection_inbox(owner)["incidents"][0]["resolved_reported"] is True
+        drill = backend.civilian_protection_restore_drill(owner)
+        assert drill["isolated_restore_verified"] is True
+        assert drill["production_restoration_verified"] is False
+        evidence = backend.civilian_protection_restore_evidence(owner)
+        assert evidence["ok"] is True
+        assert evidence["durable_recovery_receipt"] is True
+        assert len(evidence["read_back_checksum_sha256"]) == 64
+        assert evidence["production_restoration_verified"] is False
+        probe = backend.record_civilian_protection_event(owner, action="recovery_probe")
+        assert probe["ok"] is True
+        assert probe["external_delivery"] is False
+    finally:
+        with backend._connect_postgres() as connection, connection.cursor() as cursor:
+            cursor.execute(
+                "DELETE FROM smi_evidence_receipts WHERE receipt_kind=%s "
+                "AND payload_json->>'owner_id' IN (%s,%s)",
+                (backend._PROTECTION_KIND, owner, other),
+            )
+            connection.commit()
+
+
+def test_protection_mail_uses_authenticated_verified_email_not_form_recipient(client, csrf, monkeypatch):
+    from mission_control import smi_receipt_backend
+
+    calls = []
+
+    def alert(owner, **kwargs):
+        calls.append(kwargs)
+        return {"ok": True, "accepted_by_relay": True, "recipient_delivery_proven": False}
+
+    monkeypatch.setattr(smi_receipt_backend, "civilian_protection_mail_alert", alert)
+    response = client.post(
+        "/mission/smi/protection/event",
+        data={**csrf, "action": "mail_alert", "incident_id": "id", "email": "other@example.invalid"},
+    )
+    assert response.status_code == 202
+    assert calls == [{"incident_id": "id", "verified_email": "member@example.test"}]
+    assert response.get_json()["recipient_delivery_proven"] is False
