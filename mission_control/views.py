@@ -303,6 +303,15 @@ def smi_command_dashboard_view():
             render_template(
                 "smi_command_dashboard.html",
                 command=smi_command_dashboard.status(),
+                protection_inbox=(
+                    smi_receipt_backend.civilian_protection_inbox(
+                        web_security.authenticated_identity()
+                    ) if request.args.get("protection") == "1" else None
+                ),
+                protection_csrf=(
+                    web_security.csrf_token()
+                    if request.args.get("protection") == "1" else None
+                ),
             )
         )
     )
@@ -314,6 +323,53 @@ def smi_command_dashboard_status():
     """Return the same read-only Founder command projection as JSON."""
 
     return _no_store(make_response(jsonify(smi_command_dashboard.status())))
+
+
+@bp.get("/smi/protection/monitor")
+@web_security.login_required(api=True, founder_only=True)
+def civilian_protection_monitor():
+    """On-demand checks of owned service readiness, not an intrusion detector."""
+    db = postgres_db.postgres_status()
+    inbox = smi_receipt_backend.civilian_protection_inbox(
+        web_security.authenticated_identity()
+    )
+    return _no_store(make_response(jsonify({
+        "database_reachable": db.get("reachable") is True,
+        "database_initialized": db.get("initialized") is True,
+        "hrm_inbox_readable": inbox["available"],
+        "continuous_monitoring": False,
+        "intrusion_detection": False,
+        "full_security_verified": False,
+    })))
+
+
+@bp.post("/smi/protection/event")
+@web_security.login_required(api=True, founder_only=True)
+def civilian_protection_event():
+    """Only explicit Founder form submissions may append bounded HRM records."""
+    if not web_security.csrf_valid(request):
+        return _no_store(make_response(jsonify(error="csrf_failed"), 403))
+    owner = web_security.authenticated_identity()
+    if not web_security.PUBLIC_WRITE_LIMITER.allow("civilian-protection:" + owner):
+        return _no_store(make_response(jsonify(error="rate_limited"), 429))
+    action = request.form.get("action", "")
+    try:
+        result = smi_receipt_backend.record_civilian_protection_event(
+            owner, action=action,
+            category=request.form.get("category", ""),
+            severity=request.form.get("severity", ""),
+            incident_id=request.form.get("incident_id", ""),
+        )
+    except ValueError:
+        return _no_store(make_response(jsonify(error="invalid_protection_request"), 400))
+    if not result["ok"]:
+        return _no_store(make_response(jsonify(result), 503))
+    if action == "recovery_probe":
+        return _no_store(make_response(jsonify(result)))
+    return _no_store(redirect(
+        url_for("mission_control.smi_command_dashboard_view", protection="1", _anchor="civilian-protection"),
+        code=303,
+    ))
 
 
 @bp.get("/brain")
