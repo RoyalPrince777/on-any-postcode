@@ -391,6 +391,7 @@ def test_real_postgres_protection_incident_lifecycle(monkeypatch):
 
     import pytest
 
+    from mission_control import mail_outbound
     from mission_control import smi_receipt_backend as backend
 
     if os.environ.get("OAP_REAL_POSTGRES_PROOF") != "1":
@@ -420,6 +421,34 @@ def test_real_postgres_protection_incident_lifecycle(monkeypatch):
             backend.record_civilian_protection_event(
                 other, action="acknowledge", incident_id=incident,
             )
+        # Test the real database's one-attempt reservation. The relay is a
+        # controlled test boundary, not evidence of external delivery.
+        sends = []
+        monkeypatch.setattr(
+            mail_outbound, "status",
+            lambda: {"send_enabled": True, "relay_configured": True},
+        )
+
+        def relay(**kwargs):
+            sends.append(kwargs)
+            return {"accepted_by_relay": True, "message_id": "ci-only"}
+
+        monkeypatch.setattr(mail_outbound, "send", relay)
+        with pytest.raises(ValueError, match="active_incident_not_found"):
+            backend.civilian_protection_mail_alert(
+                other, incident_id=incident, verified_email="other@example.invalid",
+            )
+        alert = backend.civilian_protection_mail_alert(
+            owner, incident_id=incident, verified_email="owner@example.invalid",
+        )
+        assert alert["ok"] is True
+        assert alert["recipient_delivery_proven"] is False
+        assert sends[0]["recipients"] == ["owner@example.invalid"]
+        replay = backend.civilian_protection_mail_alert(
+            owner, incident_id=incident, verified_email="owner@example.invalid",
+        )
+        assert replay["ok"] is False
+        assert len(sends) == 1
         ack = backend.record_civilian_protection_event(
             owner, action="acknowledge", incident_id=incident,
         )
@@ -450,3 +479,22 @@ def test_real_postgres_protection_incident_lifecycle(monkeypatch):
                 (backend._PROTECTION_KIND, owner, other),
             )
             connection.commit()
+
+
+def test_protection_mail_uses_authenticated_verified_email_not_form_recipient(client, csrf, monkeypatch):
+    from mission_control import smi_receipt_backend
+
+    calls = []
+
+    def alert(owner, **kwargs):
+        calls.append(kwargs)
+        return {"ok": True, "accepted_by_relay": True, "recipient_delivery_proven": False}
+
+    monkeypatch.setattr(smi_receipt_backend, "civilian_protection_mail_alert", alert)
+    response = client.post(
+        "/mission/smi/protection/event",
+        data={**csrf, "action": "mail_alert", "incident_id": "id", "email": "other@example.invalid"},
+    )
+    assert response.status_code == 202
+    assert calls == [{"incident_id": "id", "verified_email": "member@example.test"}]
+    assert response.get_json()["recipient_delivery_proven"] is False
