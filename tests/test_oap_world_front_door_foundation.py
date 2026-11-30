@@ -5,12 +5,11 @@ WORLD = Path(__file__).resolve().parents[1] / "templates" / "world.html"
 
 def test_world_front_door_preserves_identity_and_navigation():
     page = WORLD.read_text(encoding="utf-8")
-    page += WORLD.with_name("_oap_world_navigation.html").read_text(encoding="utf-8")
     assert 'class="worldmark"' in page
     assert "ON ANY POSTCODE" in page
     assert 'href="/the-spot"' in page
     assert 'href="/linkup"' in page
-    assert 'href="/enter-my-world?next=/my-world"' in page
+    assert 'href="/my-world"' in page
     assert "prefers-reduced-motion:reduce" in page
 
 
