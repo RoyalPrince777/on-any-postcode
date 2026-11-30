@@ -184,7 +184,7 @@
     </section>
 
     <section class="panel card" id="private-oap-world" aria-label="Founder development products">
-      <details><summary>🌍 OAP World · My World first</summary>
+      <details id="private-world-directory"><summary>🌍 OAP World · My World first</summary>
         {% include "_oap_world_navigation.html" %}
       </details>
     </section>
@@ -277,6 +277,9 @@
 
 <script>
 (() => {
+  const directory = document.getElementById('private-world-directory');
+  const worldLink = document.querySelector('a[href="#private-oap-world"]');
+  if (directory && worldLink) worldLink.addEventListener('click', () => { directory.open = true; });
   const state = document.getElementById('inference-state');
   const detail = document.getElementById('inference-detail');
   const checked = document.getElementById('inference-checked');
