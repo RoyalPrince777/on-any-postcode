@@ -134,6 +134,7 @@ def mission_protocol_keeper() -> dict[str, object]:
         "intelligence_owner": "SMI",
         "required": True,
         "dynamic_mission_lead_preserved": True,
+        "challenge_preserve": challenge_preserve_contract(),
         "continue_authorised_bounded_work": True,
         "guardian_required": True,
         "hrm_proof_required": True,
@@ -246,6 +247,28 @@ def _adaptive_level(*, lenses: tuple[str, ...], semantic_lenses: tuple[str, ...]
         "stop_reason": "minimum sufficient intelligence selected; escalate only if new evidence, risk or mission complexity appears",
     }
 
+# One standing counterbalance inside SMI, not another agent family.
+CHALLENGE_PRESERVE_PAIR = ("Shere Khan", "Bagheera")
+
+
+def challenge_preserve_contract() -> dict[str, object]:
+    """Define the OS review pair without pretending either agent has executed."""
+    return {
+        "intelligence_owner": "SMI",
+        "coordinator": "SMI Commander",
+        "challenge": {"name": "Shere Khan", "principle": "CHALLENGE",
+                      "passport": "JUNGLE-SHERE-KHAN-001"},
+        "preserve": {"name": "Bagheera", "principle": "PRESERVE",
+                     "passport": "JUNGLE-BAGHEERA-001"},
+        "review_only": True,
+        "independent_verdicts_verified": False,
+        "runtime_verified": False,
+        "guardian_required": True,
+        "hrm_proof_required": True,
+        "human_authority_final": True,
+    }
+
+
 def dynamic_anatomy_command(message: object, lenses: Iterable[str]) -> dict[str, object] | None:
     """Resolve a Founder SMI invocation to the existing organism's review scope."""
     words = str(message or "").casefold().strip().split(maxsplit=1)
@@ -264,6 +287,7 @@ def dynamic_anatomy_command(message: object, lenses: Iterable[str]) -> dict[str,
     return {
         "scope": "FULL_DIGITAL_ORGANISM",
         "routing_fabric": "Nexus",
+        "challenge_preserve": challenge_preserve_contract(),
         "commander": "SMI Commander",
         "selection_policy": "minimum_sufficient_dynamic_anatomy",
         "review_perspectives": tuple(name for name, triggers in perspectives
@@ -420,7 +444,7 @@ REVIEW_ROLE_LENSES: tuple[tuple[str, tuple[str, ...], str], ...] = (
     ("AEI", ("aei", "automatically executing intelligence"), "permitted execution readiness, auditability and failure limits"),
     ("Neo", ("neo",), "true path, execution coherence and recovery"),
     ("Shere Khan", ("shere khan", "claw test"), "adversarial stress-test, threat intelligence, failure-hunting, survivability authority and false-Green blocking; Claw Test is one pressure mode"),
-    ("Bagheera", ("bagheera",), "protection, balance and reversible judgement"),
+    ("Bagheera", ("bagheera",), "preservation of existing UI, data, routes and capabilities; balance, last-known-good recovery and reversible judgement"),
     ("Agent Smith", ("agent smith", "smith"), "duplication, corruption, bypass and false-green detection"),
     ("Morpheus", ("morpheus",), "mission clarity and alignment"),
     ("Trinity", ("trinity",), "integration and continuity"),
@@ -442,8 +466,7 @@ REVIEW_ROLE_LENSES: tuple[tuple[str, tuple[str, ...], str], ...] = (
 
 CORE_AUTO_REVIEW = (
     "Neo",
-    "Shere Khan",
-    "Bagheera",
+    *CHALLENGE_PRESERVE_PAIR,
 )
 
 DEFAULT_AUTO_REVIEW = (
@@ -484,6 +507,8 @@ def selected_review_roles(message: object, *, auto_mode: bool) -> tuple[str, ...
         if any(role in explicit for role in ("Nirmata", "AEI", "Gorilla")):
             _add(selected, ("Nirmata", "AEI", "Gorilla"))
         return tuple(selected)
+    if any(role in explicit for role in CHALLENGE_PRESERVE_PAIR):
+        return tuple(dict.fromkeys((*explicit, *CHALLENGE_PRESERVE_PAIR)))
     return explicit
 
 
