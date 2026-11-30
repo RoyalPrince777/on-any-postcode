@@ -164,13 +164,10 @@ def _health_probe(job: RuntimeJob) -> dict[str, Any]:
             smi_auto.evidence_swot_for_failed_build(github_evidence["latest_failure"])
         )
     local_model = oap_inference_gateway.probe_local(force=True)
-    recovery = smi_recursive_improvement.mandatory_recovery_review()
     return {
         "kind": "runtime_health_probe",
         "mission_protocol_keeper": smi_auto.mission_protocol_keeper(),
-        "agent_review": smi_recursive_improvement.agent_review_inventory(),
-        "mandatory_recovery": recovery,
-        "recovery_review_targets": smi_recursive_improvement.recovery_review_targets(recovery),
+        **smi_recursive_improvement.recovery_intelligence_snapshot(),
         "local_model_evidence": {
             "reachable": local_model.get("reachable") is True,
             "model_available": local_model.get("model_available") is True,
