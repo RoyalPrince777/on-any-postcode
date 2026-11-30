@@ -187,3 +187,14 @@ def test_agent_review_inventory_fails_closed_on_invalid_registry(monkeypatch):
     assert review["agent_count"] is None
     assert review["agents"] == []
     assert review["upgrades_applied"] is False
+
+
+def test_human_intelligence_review_applies_to_every_canonical_agent():
+    review = smi_recursive_improvement.agent_review_inventory()
+    assert review["available"] is True
+    criteria = review["human_intelligence_criteria"]
+    assert len(criteria) == len({item["id"] for item in criteria}) == 14
+    assert all(item["score"] is None and item["status"] == "UNKNOWN" for item in criteria)
+    assert all(row["human_intelligence_review"] == criteria for row in review["agents"])
+    assert all(row["performance_verified"] is False for row in review["agents"])
+    assert review["upgrades_applied"] is False
