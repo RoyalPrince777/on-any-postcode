@@ -54,6 +54,18 @@
       <p class="org-boundary"><strong>Current canonical SMI:</strong> {{ archive.current_name }}. Historical names remain lineage, not parallel brains.</p>
     </section>
 
+    <section class="mc-panel" id="agent-conversations">
+      <div class="mc-section-heading"><div><p class="mc-eyebrow">Existing owner-scoped SMI chat store</p><h2>Agent Conversations</h2></div><span class="mc-lock-badge">Read only</span></div>
+      {% if conversation_history is defined and conversation_history.available %}
+        {% if conversation_history["items"] %}<div class="org-grid">
+          {% for item in conversation_history["items"] %}
+          <article class="org-card"><h3>{{ item.title }}</h3><div class="org-meta">{{ item.updated_at }} · {{ item.message_count }} messages</div></article>
+          {% endfor %}
+        </div>{% else %}<div class="org-empty">No conversations returned for this owner.</div>{% endif %}
+      {% else %}<div class="org-empty">Conversation store unavailable. Archive coverage unknown.</div>{% endif %}
+      <p class="org-boundary">Latest 50 existing SMI conversations; stored chat does not establish independent agent execution, individual learning, or external ChatGPT import. <a href="{{ url_for('mission_control.ollama_chat_dashboard') }}">Open Personal SMI history</a>.</p>
+    </section>
+
     <section class="mc-panel" id="council">
       <div class="mc-section-heading"><div><p class="mc-eyebrow">Distinct review roles</p><h2>SMI Council</h2></div><span class="mc-lock-badge">Founder Final</span></div>
       <div class="org-grid">
