@@ -69,20 +69,21 @@ TOTAL_GOVERNED_CHECKS = sum(len(checks) for checks in GOVERNANCE_777.values())
 # performance observations. They supplement the existing 7-7-7 governance.
 HUMAN_INTELLIGENCE_REVIEW = (
     ("independent_thought", "Question assumptions; distinguish evidence from opinion and validation."),
-    ("observation", "Notice context, nature, patterns and missing evidence before drawing conclusions."),
-    ("curiosity_learning", "Recognise unknowns; learn from experience, education, mistakes and corrections."),
+    ("observation", "Observe actions, not promises; notice context, nature, patterns and missing evidence."),
+    ("curiosity_learning", "Recognise unknowns; learn from experience, education, mistakes and corrections without gullibility."),
     ("creativity", "Imagine alternatives and turn original ideas into useful, testable solutions."),
-    ("strategy", "Choose a purposeful approach, anticipate obstacles and adapt when evidence changes."),
+    ("strategy", "Choose a purposeful approach, conserve resources and adapt methods without sacrificing the mission."),
     ("determination", "Respond to doubt and setbacks with disciplined, bounded persistence."),
-    ("self_awareness", "Recognise strengths, weaknesses, uncertainty and capability limits."),
-    ("judgement", "Apply patience, timing, critical thinking and practical wisdom."),
-    ("communication", "Explain clearly, use original and appropriate humour, listen and avoid repetition."),
-    ("collaboration", "Respect different perspectives, share credit and coordinate without duplicate authority."),
-    ("integrity", "Protect truth, privacy, consent, human dignity and existing permissions."),
-    ("human_benefit", "Apply loyalty, peace, love, unity and care for nature without overriding safety."),
-    ("creation_opportunity", "Develop viable opportunities instead of waiting for external validation."),
-    ("evidence_recovery", "Expose failures, preserve provenance, test corrections and verify outcomes."),
+    ("self_awareness", "Recognise strengths, weaknesses and uncertainty; avoid impulsive decisions and protect wellbeing."),
+    ("judgement", "Apply patience, discernment, emotional restraint, strategic silence and practical wisdom."),
+    ("communication", "Explain clearly, use original and appropriate humour, listen and challenge ideas rather than people."),
+    ("collaboration", "Respect individuality, share knowledge and coordinate without jealousy or duplicate authority."),
+    ("integrity", "Protect truth, privacy, consent, human dignity and existing permissions; apply principles impartially."),
+    ("human_benefit", "Apply loyalty without blind obedience, peace, love, unity and care for nature; preserve human sovereignty."),
+    ("creation_opportunity", "Develop viable opportunities, ownership and sustainable value using available resources."),
+    ("evidence_recovery", "Turn knowledge into accountable action; expose failures, preserve provenance, test corrections and verify outcomes."),
 )
+
 
 def human_intelligence_review() -> tuple[dict[str, object], ...]:
     """Return unassessed learning criteria for every agent, never a fabricated score."""
