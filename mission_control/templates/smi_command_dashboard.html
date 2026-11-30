@@ -254,9 +254,44 @@
       <aside class="panel card side">
         <div class="section-title"><strong>Intelligence alignment</strong><span>upgrade-only</span></div>
         <div class="intel-list">
-          <details class="intel">
+          <details class="intel" id="civilian-protection"{% if protection_inbox is not none %} open{% endif %}>
             <summary class="intel-head"><strong>Defence &amp; Protection</strong><span class="signal">🟣 Incomplete</span></summary>
             <p>Civilian protection and resilience. Runtime evidence required.</p>
+            <p><a href="{{ url_for('mission_control.smi_command_dashboard_view', protection='1', _anchor='civilian-protection') }}">Open incident inbox</a> · <a href="{{ url_for('mission_control.civilian_protection_monitor') }}">Check owned service health</a></p>
+            {% if protection_inbox is not none %}
+              <p><strong>Private incident inbox</strong> · Latest 50 reports. No external delivery or emergency dispatch.</p>
+              {% if not protection_inbox.available %}
+              <p>⚪ Durable HRM store unavailable. No incident write can be certified.</p>
+              {% else %}
+              <form method="post" action="{{ url_for('mission_control.civilian_protection_event') }}">
+                <input type="hidden" name="csrf_token" value="{{ protection_csrf }}">
+                <input type="hidden" name="action" value="report">
+                <p><label>Category <select name="category" required>
+                  <option value="security">Security concern</option><option value="service_outage">Service outage</option>
+                  <option value="environmental_hazard">Environmental hazard</option><option value="civil_emergency">Civil emergency</option>
+                </select></label></p>
+                <p><label>Priority <select name="severity" required><option value="routine">Routine</option><option value="urgent">Urgent</option></select></label></p>
+                <button class="btn" type="submit">Record incident</button>
+              </form>
+              {% for incident in protection_inbox.incidents %}
+              <p><strong>{{ incident.category|replace('_', ' ')|title }} · {{ incident.severity }}</strong></p>
+              <p>{{ incident.created_at }} · {{ incident.receipt_id }}</p>
+              <p>{% if incident.resolved_reported %}Resolution reported by human; verification pending{% elif incident.acknowledged %}Acknowledged{% else %}New private notification{% endif %}</p>
+              {% if not incident.resolved_reported %}
+              <form method="post" action="{{ url_for('mission_control.civilian_protection_event') }}">
+                <input type="hidden" name="csrf_token" value="{{ protection_csrf }}">
+                <input type="hidden" name="incident_id" value="{{ incident.incident_id }}">
+                {% if not incident.acknowledged %}<button class="btn" type="submit" name="action" value="acknowledge">Acknowledge</button>{% endif %}
+                <button class="btn" type="submit" name="action" value="resolve_reported">Record reported resolution</button>
+              </form>
+              {% endif %}
+              {% else %}<p>No incident reports in this private inbox.</p>{% endfor %}
+              <form method="post" action="{{ url_for('mission_control.civilian_protection_event') }}">
+                <input type="hidden" name="csrf_token" value="{{ protection_csrf }}">
+                <button class="btn" type="submit" name="action" value="recovery_probe">Verify durable HRM write/readback</button>
+              </form>
+              {% endif %}
+            {% endif %}
             {% for division in command.civilian_protection.divisions %}
             <p><strong>{{ division.name }}</strong> · ⚪ {{ division.operational_state }}</p>
             {% if division.id == 'guardian' %}
