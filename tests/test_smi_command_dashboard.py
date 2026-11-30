@@ -55,7 +55,7 @@ def test_smi_command_dashboard_route_is_read_only(client):
     assert response.headers["Cache-Control"] == "no-store"
     assert "SMI Home" in page
     assert "Sovereign Megaverse Intelligence" in page
-    assert "Your intelligence, visible without the noise." in page
+    assert "One brain. One living organism." in page
     assert "Mission to 100" in page
     assert "Essential controls" in page
     assert "Movement Intelligence" in page
@@ -273,3 +273,15 @@ def test_private_ui_declutters_without_losing_product_routes(client):
     assert page.count('class="smi21-card ') == 21
     assert 'class="smi21-card ' in page and 'Open intelligence evidence' in page
     assert 'class="chip green">Software scope' not in page
+
+
+def test_reference_led_ui_has_single_character_stage_and_no_artwork_statistics(client):
+    page = client.get("/mission/smi").get_data(as_text=True)
+    assert page.count('id="smi-character-art"') == 1
+    assert 'data-ui-baseline="2026-10-01"' in page
+    assert 'class="command-deck"' in page
+    assert "Operational completion: Unknown" in page
+    assert "24,792" not in page and "6,428" not in page
+    assert "smi_global_intelligence_command_centre.png" not in page
+    assert 'href="/mission/founder-library"' in page
+    assert 'href="/linkup/incoming"' in page
