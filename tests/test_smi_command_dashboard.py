@@ -346,3 +346,40 @@ def test_protection_isolated_restore_drill(monkeypatch):
         lambda owner_id: {"available": False, "incidents": ()},
     )
     assert backend.civilian_protection_restore_drill(owner)["ok"] is False
+
+
+def test_protection_monitor_returns_private_alerts_and_unknown_state(client, monkeypatch):
+    from mission_control import organism_runtime, postgres_db, smi_receipt_backend
+
+    monkeypatch.setattr(
+        postgres_db, "postgres_status",
+        lambda: {"reachable": True, "initialized": True},
+    )
+    monkeypatch.setattr(
+        organism_runtime, "civilian_protection_observation",
+        lambda: {"fresh": False, "observed": False},
+    )
+    monkeypatch.setattr(
+        smi_receipt_backend, "civilian_protection_inbox",
+        lambda owner: {"available": True, "incidents": (
+            {"severity": "urgent", "acknowledged": False, "resolved_reported": False},
+            {"severity": "routine", "acknowledged": True, "resolved_reported": False},
+            {"severity": "urgent", "acknowledged": False, "resolved_reported": True},
+        )},
+    )
+    response = client.get("/mission/smi/protection/monitor")
+    payload = response.get_json()
+    assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store"
+    assert payload["recent_unacknowledged"] == 1
+    assert payload["recent_urgent_unacknowledged"] == 1
+    assert "Scheduled worker evidence missing or stale" in payload["service_alerts"]
+    assert payload["external_delivery"] is False
+    monkeypatch.setattr(
+        smi_receipt_backend, "civilian_protection_inbox",
+        lambda owner: {"available": False, "incidents": ()},
+    )
+    payload = client.get("/mission/smi/protection/monitor").get_json()
+    assert payload["recent_unacknowledged"] is None
+    assert payload["recent_urgent_unacknowledged"] is None
+    assert "Private incident inbox unavailable" in payload["service_alerts"]
