@@ -77,7 +77,7 @@
     .section-title{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
     .section-title strong{font-size:.92rem}.section-title span{font-size:.7rem;color:var(--muted)}
     .score{display:grid;grid-template-columns:96px 1fr;gap:14px;align-items:center;padding:14px;border:1px solid var(--line);border-radius:18px;background:rgba(4,13,25,.68)}
-    .dial{width:92px;height:92px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--green) 0 360deg,rgba(255,255,255,.06) 0);position:relative}
+    .dial{width:92px;height:92px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.06);position:relative}
     .dial::after{content:"";position:absolute;inset:8px;border-radius:50%;background:#07111d}
     .dial b{z-index:1;font-size:1.05rem}.score small{display:block;color:var(--muted);line-height:1.45}
     .stars{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:12px}
@@ -139,7 +139,7 @@
         <p>One brain. One sovereign command surface. Evidence before Green.</p>
       </div>
       <div class="scope" aria-label="Scope and truth state">
-        <span class="chip green">Software scope</span>
+        <span class="chip">Software scope</span>
         <span class="chip">Live excluded</span>
         <span class="chip gold">Human Authority final</span>
       </div>
@@ -197,7 +197,7 @@
           <div><strong>Mission completion unverified</strong><small>{{ command.mission_to_100.signal_count }} signals · {{ command.mission_to_100.major_dimension_count }} dimensions · {{ command.mission_to_100.reviewer_count }} evidence reviewers. 777 remains an evidence seal, not decoration.</small></div>
         </div>
         <div class="stars" aria-label="Seven evidence stars">
-          <span class="star">★ Law</span><span class="star">★ Truth</span><span class="star">★ Build</span><span class="star">★ Security</span><span class="star">★ Recovery</span><span class="star">★ E2E</span><span class="star">★ Final</span>
+          <span class="star">☆ Law</span><span class="star">☆ Truth</span><span class="star">☆ Build</span><span class="star">☆ Security</span><span class="star">☆ Recovery</span><span class="star">☆ E2E</span><span class="star">☆ Final</span>
         </div>
         <div class="statgrid">
           <div class="stat"><b>{{ command.mission_to_100.signal_count }}</b><span>Signal field</span></div>
@@ -259,6 +259,7 @@
             <p>Civilian protection and resilience. Runtime evidence required.</p>
             <p id="protection-live-alerts" role="status" aria-live="polite" data-monitor="{{ url_for('mission_control.civilian_protection_monitor') }}">Open this section to check private alerts.</p>
             <button id="protection-refresh" type="button" class="btn">Check protection alerts</button>
+            <details><summary>Runtime receipts</summary><div id="protection-receipts" aria-live="polite">⚪ No receipts observed yet.</div></details>
             <p><a href="{{ url_for('mission_control.smi_command_dashboard_view', protection='1', _anchor='civilian-protection') }}">Open incident inbox</a> · <a href="{{ url_for('mission_control.civilian_protection_monitor') }}">Check owned service health</a></p>
             {% if protection_inbox is not none %}
               <p><strong>Private incident inbox</strong> · Latest 50 reports. Optional Founder-requested email relay; final delivery unverified. No emergency dispatch.</p>
@@ -326,10 +327,10 @@
             {% endif %}
             {% endfor %}
           </details>
-          <a class="intel" href="{{ command.character.href }}"><div class="intel-head"><strong>SMI Character</strong><span class="signal">🟢 software</span></div><p>{{ command.character.states|length }} governed states · movement bound to state · animation never counts as learning.</p></a>
-          <a class="intel" href="{{ command.movement.href }}"><div class="intel-head"><strong>Movement Intelligence</strong><span class="signal">{{ '🟢' if command.movement.architecture_ready else '🟣' }}</span></div><p>{{ command.movement.component_count }} components · {{ command.movement.mode_count }} movement modes · owned route intelligence.</p></a>
-          <a class="intel" href="{{ command.learning.href }}"><div class="intel-head"><strong>Learning Intelligence</strong><span class="signal">{{ '🟢' if command.learning.receipt_learning_defined else '🟣' }}</span></div><p>HRM + receipts + bounded behaviour learning. No self-authorised change.</p></a>
-          <a class="intel" href="/mission/war-room"><div class="intel-head"><strong>War Room</strong><span class="signal">{{ '🟢' if command.war_room.validation_passed else '🟣' }}</span></div><p>Challenge, evidence, recovery and Founder review without pretending simulation is proof.</p></a>
+          <a class="intel" href="{{ command.character.href }}"><div class="intel-head"><strong>SMI Character</strong><span class="signal">🟣 Software only</span></div><p>{{ command.character.states|length }} governed states · movement bound to state · animation never counts as learning.</p></a>
+          <a class="intel" href="{{ command.movement.href }}"><div class="intel-head"><strong>Movement Intelligence</strong><span class="signal">{{ '🟣 Software ready' if command.movement.architecture_ready else '⚪ Unverified' }}</span></div><p>{{ command.movement.component_count }} components · {{ command.movement.mode_count }} movement modes · owned route intelligence.</p></a>
+          <a class="intel" href="{{ command.learning.href }}"><div class="intel-head"><strong>Learning Intelligence</strong><span class="signal">{{ '🟣 Defined' if command.learning.receipt_learning_defined else '⚪ Unverified' }}</span></div><p>HRM + receipts + bounded behaviour learning. No self-authorised change.</p></a>
+          <a class="intel" href="/mission/war-room"><div class="intel-head"><strong>War Room</strong><span class="signal">{{ '🟣 Checks passed' if command.war_room.validation_passed else '⚪ Unverified' }}</span></div><p>Challenge, evidence, recovery and Founder review without pretending simulation is proof.</p></a>
         </div>
       </aside>
     </section>
@@ -384,6 +385,7 @@
   const section = document.getElementById('civilian-protection');
   const status = document.getElementById('protection-live-alerts');
   const button = document.getElementById('protection-refresh');
+  const receipts = document.getElementById('protection-receipts');
   if (!section || !status || !button) return;
   let busy = false;
   async function refreshProtection() {
@@ -401,8 +403,23 @@
       parts.push(...alerts);
       if (payload.worker_observation?.receipt_id) parts.push('Worker receipt: ' + payload.worker_observation.receipt_id);
       status.textContent = parts.join(' · ');
+      if (receipts) {
+        receipts.replaceChildren();
+        const evidence = payload.receipt_evidence || {};
+        const entries = Object.entries(evidence.receipts || {});
+        if (!evidence.available || !entries.length) {
+          receipts.textContent = '⚪ No attributable HRM records available.';
+        } else {
+          for (const [action, receipt] of entries) {
+            const line = document.createElement('p');
+            line.textContent = '🟣 ' + action.replaceAll('_', ' ') + ' · ' + receipt.recorded_at + ' · ' + receipt.receipt_id;
+            receipts.append(line);
+          }
+        }
+      }
     } catch (_error) {
       status.textContent = 'Protection status unavailable; last known state is not current.';
+      if (receipts) receipts.textContent = '⚪ Receipt evidence unavailable.';
     } finally {
       busy = false;
       button.disabled = false;
