@@ -239,7 +239,17 @@ def test_smi_home_keeps_existing_routes_and_consolidates_visible_controls(client
     assert 'href="/mission/organiser"' in page
     assert client.get("/mission/organiser").status_code == 200
     assert 'href="/mission/war-room#smi-cc"' in page
-    assert "Protection · Recovery · Founder Final." in page
+    assert "Protection · Recovery · Founder Final" in page
     assert "window.setInterval(check" not in page
     assert "🟢 software" not in page
     assert page.index('class="hero"') < page.index('id="important-signals-title"')
+
+
+def test_my_world_first_directory_is_founder_only(client, anonymous_client):
+    page = client.get("/mission/smi").get_data(as_text=True)
+    assert page.count('aria-label="Private OAP World development"') == 1
+    for route in ("/the-spot", "/the-link", "/linkup", "/arena", "/the-spot/market"):
+        assert page.count(f'href="{route}"') == 1
+    for route in ("/world", "/world?source=oap-os", "/mission/smi"):
+        response = anonymous_client.get(route, follow_redirects=False)
+        assert 'aria-label="Private OAP World development"' not in response.get_data(as_text=True)
