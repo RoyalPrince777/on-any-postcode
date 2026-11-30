@@ -1419,3 +1419,41 @@ def civilian_protection_mail_alert(
         "status": "relay_accepted_receipt_verified" if durable else "relay_accepted_receipt_unconfirmed",
         "receipt_id": outcome_id, "intent_id": intent_id,
     }
+
+
+def civilian_protection_recent_evidence(owner_id: str) -> dict[str, Any]:
+    """Owner-scoped receipt readback; existence is not production certification."""
+    owner = str(uuid.UUID(owner_id))
+    empty = {"available": False, "receipts": {}, "production_verified": False}
+    if not _hrm_database_url():
+        return empty
+    try:
+        with _connect_postgres() as connection, connection.cursor() as cursor:
+            cursor.execute("SET TRANSACTION READ ONLY")
+            cursor.execute(
+                """
+                SELECT DISTINCT ON (command) command, receipt_id, created_at
+                FROM smi_evidence_receipts
+                WHERE receipt_kind = %s AND brain_part = 'civilian_protection'
+                  AND payload_json->>'owner_id' = %s
+                  AND command IN ('report','acknowledge','resolve_reported',
+                    'recovery_probe','isolated_restore_drill','mail_alert_intent',
+                    'mail_alert_relay_accepted')
+                ORDER BY command, created_at DESC, receipt_id DESC
+                """,
+                (_PROTECTION_KIND, owner),
+            )
+            rows = cursor.fetchall()
+    except Exception:  # noqa: BLE001 - read failure is unknown, not success.
+        return empty
+    return {
+        **empty, "available": True,
+        "receipts": {
+            row["command"]: {
+                "receipt_id": str(row["receipt_id"]),
+                "recorded_at": str(row["created_at"]),
+                "scope": "stored_hrm_record_not_production_certification",
+            }
+            for row in rows
+        },
+    }
