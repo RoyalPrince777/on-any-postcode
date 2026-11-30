@@ -299,3 +299,21 @@ def test_master_chart_functional_links_reuse_registered_ids():
     assert links["organ_systems"]["Reproductive"]["targets"] == ("growth", "genes")
     assert "outside_anatomy" not in links
     assert review["full_organism_verified"] is False
+
+
+def test_commander_protocol_keeper_is_mandatory_without_new_authority():
+    selection = smi_auto.route_divisions(("truth", "engineering"))
+    keeper = selection["mission_protocol_keeper"]
+    assert keeper["role"] == "Commander"
+    assert keeper["required"] is True
+    assert keeper["intelligence_owner"] == "SMI"
+    assert keeper["dynamic_mission_lead_preserved"] is True
+    assert keeper["continue_authorised_bounded_work"] is True
+    assert keeper["guardian_required"] and keeper["hrm_proof_required"]
+    assert keeper["green_gate_required"] and keeper["human_authority_final"]
+    assert not keeper["execution_verified"]
+    assert not keeper["execution_granted"] and not keeper["approval_granted"]
+    private = smi_auto.observe("POST", "/mission/ollama", message="Upgrade")
+    assert private["mission_protocol_keeper"] == keeper
+    public = smi_auto.observe("GET", "/the-spot")
+    assert public["mission_protocol_keeper"] is None
