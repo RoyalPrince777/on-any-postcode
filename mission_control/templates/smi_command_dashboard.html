@@ -127,6 +127,7 @@
       <a href="/mission/agents" aria-label="Open Intelligence directory"><span class="icon">◈</span><span>Intelligence</span></a>
       <a href="/movement" aria-label="Open Movement Intelligence"><span class="icon">⌁</span><span>Movement</span></a>
       <a href="/mission/brain" aria-label="Open SMI Brain status"><span class="icon">◉</span><span>SMI Brain</span></a>
+      <a href="/mission/organiser" aria-label="Open Organiser"><span class="icon">📒</span><span>Organiser</span></a>
     </nav>
     <a class="final" href="/mission/war-room" aria-label="Open Founder Final gate"><span class="icon">👑</span><span>Founder Final</span></a>
   </aside>
@@ -136,7 +137,7 @@
       <div class="brand">
         <div class="eyebrow">Founder Private · SMI</div>
         <h1>Sovereign Megaverse Intelligence</h1>
-        <p>One brain. One sovereign command surface. Evidence before Green.</p>
+        <p>One brain. One sovereign command surface. Truth over everything.</p>
       </div>
       <div class="scope" aria-label="Scope and truth state">
         <span class="chip green">Software scope</span>
@@ -145,12 +146,47 @@
       </div>
     </header>
 
+    <section class="hero">
+      <article class="presence panel">
+        <div class="portrait-wrap" aria-label="SMI Character">
+          <div class="rings" aria-hidden="true"></div>
+          <div class="portrait"><img src="/static/oap/smi_global_intelligence_command_centre.png" alt="Existing SMI intelligence command centre artwork; full-body character asset not yet verified" loading="eager" decoding="async"></div>
+          <span class="state-orb">● CHARACTER DISPLAY · LIVE MOTION UNVERIFIED</span>
+        </div>
+        <div class="mission-copy">
+          <div class="kicker">SMI · Character · Intelligence · Control</div>
+          <h2>Your intelligence, visible without the noise.</h2>
+          <p>Mission first. Character state, learning, movement, memory, protection, War Room, recovery and proof stay one tap away. Deep diagnostics remain available without crowding the front surface.</p>
+          <div class="primary-actions">
+            <a class="btn primary" href="{{ command.sovereign_ui.primary_route }}">◎ Talk to SMI</a>
+          </div>
+        </div>
+      </article>
+
+      <aside class="overview panel">
+        <div class="section-title"><strong>Mission to 100</strong><span>software evidence</span></div>
+        <div class="score">
+          <div class="dial"><b>—</b></div>
+          <div><strong>Mission completion unverified</strong><small>{{ command.mission_to_100.signal_count }} signals · {{ command.mission_to_100.major_dimension_count }} dimensions · {{ command.mission_to_100.reviewer_count }} evidence reviewers. 777 remains an evidence seal, not decoration.</small></div>
+        </div>
+        <div class="stars" aria-label="Seven evidence stars">
+          <span class="star">★ Law</span><span class="star">★ Truth</span><span class="star">★ Build</span><span class="star">★ Security</span><span class="star">★ Recovery</span><span class="star">★ E2E</span><span class="star">★ Final</span>
+        </div>
+        <div class="statgrid">
+          <div class="stat"><b>{{ command.mission_to_100.signal_count }}</b><span>Signal field</span></div>
+          <div class="stat"><b>{{ command.mission_to_100.major_dimension_count }}</b><span>Health dimensions</span></div>
+          <div class="stat"><b>{{ command.brain.count }}</b><span>SMI brain count</span></div>
+          <div class="stat"><b>{{ command.intelligence.worlds }}</b><span>Intelligence worlds</span></div>
+        </div>
+        <div class="truth"><strong>Truth Mode:</strong> this page describes the approved software model, not verified mission completion. Live/external runtime is intentionally excluded from this surface and cannot silently affect the software score.</div>
+      </aside>
+    </section>
+
     <section class="panel card" aria-labelledby="port-alignment-title">
       <div class="section-title"><strong id="port-alignment-title">System Alignment</strong><span>One front door · many systems</span></div>
       <p>SMI 5000 · Private Founder HQ. KORADASO 5052 · Approved offline releases. Internal services remain separate and are not public destinations.</p>
       <a class="btn" href="{{ url_for('mission_control.smi_port_alignment_status') }}">Inspect service evidence</a>
       <a class="btn" href="/mission/smi/maps/">Open private Maps</a>
-      <a class="btn war" href="/mission/war-room">Founder Final</a>
       <p>Publication locked. Listener observations do not verify service identity, runtime quality or release approval.</p>
     </section>
 
@@ -180,65 +216,22 @@
       </div>
     </section>
 
-    <section class="hero">
-      <article class="presence panel">
-        <div class="portrait-wrap" aria-label="SMI Character">
-          <div class="rings" aria-hidden="true"></div>
-          <div class="portrait"><img src="/static/oap/smi_global_intelligence_command_centre.png" alt="Existing SMI intelligence command centre artwork; full-body character asset not yet verified" loading="eager" decoding="async"></div>
-          <span class="state-orb">● CHARACTER DISPLAY · LIVE MOTION UNVERIFIED</span>
-        </div>
-        <div class="mission-copy">
-          <div class="kicker">SMI · Character · Intelligence · Control</div>
-          <h2>Your intelligence, visible without the noise.</h2>
-          <p>Mission first. Character state, learning, movement, memory, protection, War Room, recovery and proof stay one tap away. Deep diagnostics remain available without crowding the front surface.</p>
-          <div class="primary-actions">
-            <a class="btn primary" href="{{ command.sovereign_ui.primary_route }}">◎ Enter SMI</a>
-            <a class="btn war" href="/mission/war-room">⚔ War Room</a>
-            <a class="btn" href="/mission/agents">◈ Intelligence</a>
-          </div>
-        </div>
-      </article>
-
-      <aside class="overview panel">
-        <div class="section-title"><strong>Mission to 100</strong><span>software evidence</span></div>
-        <div class="score">
-          <div class="dial"><b>—</b></div>
-          <div><strong>Mission completion unverified</strong><small>{{ command.mission_to_100.signal_count }} signals · {{ command.mission_to_100.major_dimension_count }} dimensions · {{ command.mission_to_100.reviewer_count }} evidence reviewers. 777 remains an evidence seal, not decoration.</small></div>
-        </div>
-        <div class="stars" aria-label="Seven evidence stars">
-          <span class="star">★ Law</span><span class="star">★ Truth</span><span class="star">★ Build</span><span class="star">★ Security</span><span class="star">★ Recovery</span><span class="star">★ E2E</span><span class="star">★ Final</span>
-        </div>
-        <div class="statgrid">
-          <div class="stat"><b>{{ command.mission_to_100.signal_count }}</b><span>Signal field</span></div>
-          <div class="stat"><b>{{ command.mission_to_100.major_dimension_count }}</b><span>Health dimensions</span></div>
-          <div class="stat"><b>{{ command.brain.count }}</b><span>SMI brain count</span></div>
-          <div class="stat"><b>{{ command.intelligence.worlds }}</b><span>Intelligence worlds</span></div>
-        </div>
-        <div class="truth"><strong>Truth Mode:</strong> this page describes the approved software model, not verified mission completion. Live/external runtime is intentionally excluded from this surface and cannot silently affect the software score.</div>
-      </aside>
-    </section>
-
     <section class="panel card" aria-labelledby="captain-all-in-title">
-      <div class="section-title"><strong id="captain-all-in-title">🧭 SMI × Captain ALL IN</strong><span>One command surface · evidence before Green</span></div>
-      <p style="color:var(--muted);line-height:1.5;margin:0 0 12px">SMI directs intelligence priorities. Captain ALL IN coordinates authorised work; specialist roles do not imply independently running agents. Founder Final remains human-controlled.</p>
-      <div class="primary-actions" style="margin-top:0">
-        <a class="btn primary" href="{{ command.sovereign_ui.primary_route }}" aria-label="Talk to SMI about Captain ALL IN coordination">🧠 Talk to SMI</a>
-        <a class="btn" href="/mission/agents" aria-label="Open intelligence and specialist roles">◈ Specialists</a>
-        <a class="btn war" href="/mission/war-room" aria-label="Review evidence and Founder Final decisions">⚔ Evidence &amp; Founder Final</a>
-      </div>
+      <div class="section-title"><strong id="captain-all-in-title">🧭 SMI Commander</strong><span>One command surface · evidence before Green</span></div>
+      <p style="color:var(--muted);line-height:1.5;margin:0 0 12px">SMI directs intelligence priorities. SMI Commander coordinates authorised work. All registered agents are included in collective review; specialist execution requires evidence. Founder Final remains human-controlled.</p>
+      <a class="btn war" href="/mission/war-room#smi-cc">Open mission controls</a>
     </section>
 
     <section class="panel card inference-panel" aria-live="polite" aria-labelledby="inference-title">
-      <div class="section-title"><strong id="inference-title">SMI Inference</strong><span id="inference-checked">Checking live readiness…</span></div>
+      <div class="section-title"><strong id="inference-title">SMI Inference</strong><span id="inference-checked">Not checked</span></div>
       <div class="inference-row">
-        <div class="inference-state" id="inference-state"><span class="dot">●</span><strong>Checking</strong></div>
+        <div class="inference-state" id="inference-state"><span class="dot">●</span><strong>UNKNOWN</strong></div>
         <div class="inference-copy">
           <strong id="inference-title-text">First-party inference</strong>
-          <span id="inference-detail">Checking local OAP inference and OAP Core worker.</span>
+          <span id="inference-detail">Check local OAP inference and OAP Core worker on request.</span>
         </div>
         <div class="inference-actions">
           <button class="btn" id="inference-refresh" type="button">↻ Check backend</button>
-          <a class="btn primary" href="{{ command.sovereign_ui.primary_route }}">🧠 Talk to SMI</a>
         </div>
       </div>
     </section>
@@ -247,12 +240,12 @@
       <article class="panel card wide">
         <div class="section-title"><strong>Essential controls</strong><span>clear function · real route · named owner</span></div>
         <div class="control-grid">
-          {% for control in command.sovereign_ui.essential_controls %}
+          {% for control in command.sovereign_ui.essential_controls if control.id not in ("smi_chat", "protection", "recovery", "founder_final") %}
           <a class="control" href="{{ control.href }}" aria-label="{{ control.label }} — {{ control.function }}">
             <span class="ci">{{ control.icon }}</span>
             <span class="control-copy">
               <strong>{{ control.label }}</strong>
-              <span class="control-function">{{ control.function }}</span>
+              <span class="control-function">{{ control.function }}{% if control.id == "war_room" %} Protection · Recovery · Founder Final.{% endif %}</span>
             </span>
             <span class="control-meta"><span>{{ control.owner }}</span><span>{{ control.route_label }}</span></span>
           </a>
@@ -263,10 +256,10 @@
       <aside class="panel card side">
         <div class="section-title"><strong>Intelligence alignment</strong><span>upgrade-only</span></div>
         <div class="intel-list">
-          <a class="intel" href="{{ command.character.href }}"><div class="intel-head"><strong>SMI Character</strong><span class="signal">🟢 software</span></div><p>{{ command.character.states|length }} governed states · movement bound to state · animation never counts as learning.</p></a>
-          <a class="intel" href="{{ command.movement.href }}"><div class="intel-head"><strong>Movement Intelligence</strong><span class="signal">{{ '🟢' if command.movement.architecture_ready else '🟣' }}</span></div><p>{{ command.movement.component_count }} components · {{ command.movement.mode_count }} movement modes · owned route intelligence.</p></a>
-          <a class="intel" href="{{ command.learning.href }}"><div class="intel-head"><strong>Learning Intelligence</strong><span class="signal">{{ '🟢' if command.learning.receipt_learning_defined else '🟣' }}</span></div><p>HRM + receipts + bounded behaviour learning. No self-authorised change.</p></a>
-          <a class="intel" href="/mission/war-room"><div class="intel-head"><strong>War Room</strong><span class="signal">{{ '🟢' if command.war_room.validation_passed else '🟣' }}</span></div><p>Challenge, evidence, recovery and Founder review without pretending simulation is proof.</p></a>
+          <a class="intel" href="{{ command.character.href }}"><div class="intel-head"><strong>SMI Character</strong><span class="signal">🟣 Source only</span></div><p>{{ command.character.states|length }} governed states · movement bound to state · animation never counts as learning.</p></a>
+          <a class="intel" href="{{ command.movement.href }}"><div class="intel-head"><strong>Movement Intelligence</strong><span class="signal">{{ 'Source only' if command.movement.architecture_ready else 'Unverified' }}</span></div><p>{{ command.movement.component_count }} components · {{ command.movement.mode_count }} movement modes · owned route intelligence.</p></a>
+          <a class="intel" href="{{ command.learning.href }}"><div class="intel-head"><strong>Learning Intelligence</strong><span class="signal">{{ 'Source only' if command.learning.receipt_learning_defined else 'Unverified' }}</span></div><p>HRM + receipts + bounded behaviour learning. No self-authorised change.</p></a>
+          <a class="intel" href="/mission/war-room"><div class="intel-head"><strong>War Room</strong><span class="signal">{{ 'Source only' if command.war_room.validation_passed else 'Unverified' }}</span></div><p>Challenge, evidence, recovery and Founder review without pretending simulation is proof.</p></a>
         </div>
       </aside>
     </section>
@@ -311,8 +304,7 @@
     }
   }
   refresh.addEventListener('click', check);
-  check();
-  window.setInterval(check, 15000);
+  // Founder requests checks explicitly; no automatic polling.
 })();
 </script>
 </body>
