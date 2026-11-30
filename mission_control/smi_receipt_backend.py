@@ -1237,3 +1237,47 @@ def record_civilian_protection_event(
         "restoration_verified": False,
         "external_delivery": False,
     }
+
+
+def civilian_protection_restore_drill(owner_id: str) -> dict[str, Any]:
+    """Restore an isolated temporary copy of the owner's bounded inbox projection.
+
+    Never modifies production data or claims a production backup/restore.
+    """
+    snapshot = civilian_protection_inbox(owner_id)
+    unavailable = {
+        "ok": False, "isolated_restore_verified": False,
+        "production_restoration_verified": False,
+    }
+    if not snapshot["available"]:
+        return {**unavailable, "status": "durable_store_unavailable"}
+    encoded = json.dumps(
+        list(snapshot["incidents"]), sort_keys=True, default=str,
+        separators=(",", ":"), ensure_ascii=False,
+    )
+    expected = hashlib.sha256(encoded.encode()).hexdigest()
+    try:
+        # Explicitly isolated, memory-only databases; no production destination.
+        with sqlite3.connect(":memory:") as source, sqlite3.connect(":memory:") as restored:
+            source.execute("CREATE TABLE snapshot (payload TEXT NOT NULL)")
+            source.execute("INSERT INTO snapshot VALUES (?)", (encoded,))
+            source.commit()
+            source.backup(restored)
+            readback = restored.execute("SELECT payload FROM snapshot").fetchall()
+            integrity = restored.execute("PRAGMA integrity_check").fetchone()
+        matches = (
+            len(readback) == 1
+            and hashlib.sha256(readback[0][0].encode()).hexdigest() == expected
+            and integrity == ("ok",)
+        )
+    except (sqlite3.Error, OSError):
+        return {**unavailable, "status": "isolated_restore_failed"}
+    return {
+        "ok": matches,
+        "status": "isolated_restore_readback" if matches else "isolated_restore_mismatch",
+        "isolated_restore_verified": matches,
+        "production_restoration_verified": False,
+        "records_checked": len(snapshot["incidents"]),
+        "snapshot_sha256": expected if matches else None,
+        "scope": "bounded incident inbox projection, memory only",
+    }
