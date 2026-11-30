@@ -241,3 +241,13 @@ def test_recovery_review_prioritises_observed_faults_without_certifying_proof():
     assert [target["kind"] for target in targets] == ["SOURCE_REPAIR_REVIEW", "PROOF_REQUIRED"]
     assert all(target["verified"] is False for target in targets)
     assert all(target["challenge"] == "Shere Khan" and target["preserve"] == "Bagheera" for target in targets)
+
+
+def test_shared_recovery_snapshot_has_stable_digest_and_unique_targets():
+    first = smi_recursive_improvement.recovery_intelligence_snapshot()
+    second = smi_recursive_improvement.recovery_intelligence_snapshot()
+    assert first["recovery_findings_digest"] == second["recovery_findings_digest"]
+    targets = first["recovery_review_targets"]
+    assert len(targets) == len({item["id"] for item in targets}) == 7
+    assert first["mandatory_recovery"]["native_execution_verified"] is False
+    assert all(item["verified"] is False for item in targets)
