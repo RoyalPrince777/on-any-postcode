@@ -14,6 +14,7 @@ import json
 import os
 from collections.abc import Callable, Iterable, Mapping
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from . import (
@@ -181,6 +182,82 @@ def agent_review_inventory() -> dict[str, Any]:
     }
 
 
+def mandatory_recovery_review() -> dict[str, Any]:
+    """Run bounded source red-team checks; never certify runtime or apply changes."""
+    root = Path(__file__).resolve().parents[1]
+    paths = {
+        "dashboard": "mission_control/templates/smi_command_dashboard.html",
+        "home": "templates/home.html",
+        "world": "templates/world.html",
+        "boundary": "mission_control/surface_security.py",
+        "views": "mission_control/views.py",
+    }
+    sources = {}
+    for name, relative in paths.items():
+        try:
+            sources[name] = (root / relative).read_text(encoding="utf-8")
+        except (OSError, UnicodeError):
+            sources[name] = None
+
+    def row(key: str, title: str, finding: str, *names: str) -> dict[str, Any]:
+        return {
+            "id": key, "priority": title, "finding": finding,
+            "source_paths": tuple(paths[name] for name in names),
+            "runtime_status": "UNKNOWN", "repair_verified": False,
+        }
+
+    dash = sources["dashboard"]
+    home = sources["home"]
+    world = sources["world"]
+    boundary = sources["boundary"]
+    views = sources["views"]
+    include = '{% include "_oap_world_navigation.html" %}'
+    privacy = (
+        "SOURCE_UNAVAILABLE" if any(value is None for value in (dash, home, world))
+        else "DIRECTORY_EXPOSED_IN_PUBLIC_TEMPLATE" if include in home or include in world
+        else "DIRECTORY_PRIVATE_SOURCE_ONLY" if include in dash
+        else "PRIVATE_DIRECTORY_MISSING"
+    )
+    auth = (
+        "SOURCE_UNAVAILABLE" if views is None
+        else "FOUNDER_DECORATOR_PRESENT" if '@web_security.login_required(founder_only=True)\ndef smi_command_dashboard_view' in views
+        else "FOUNDER_DECORATOR_NOT_FOUND"
+    )
+    gateway = (
+        "SOURCE_UNAVAILABLE" if boundary is None
+        else "GATEWAY_DASHBOARD_REDIRECT_REVIEW"
+        if '"/mission/smi": "/mission/ollama"' in boundary
+        else "NO_LITERAL_DASHBOARD_REDIRECT_FOUND"
+    )
+    ui = (
+        "SOURCE_UNAVAILABLE" if dash is None
+        else "CHARACTER_ASSET_NOT_VERIFIED" if "full-body character asset not yet verified" in dash
+        else "ORIGINAL_UI_COMPARISON_REQUIRED"
+    )
+    rows = (
+        row("private_first", "Founder-private port 5000", privacy, "dashboard", "home", "world"),
+        row("authentication", "Authentication and Guardian", auth, "views"),
+        row("original_ui", "Original character-first UI", ui, "dashboard"),
+        row("consolidation", "Dashboard and chat consolidation", gateway, "boundary"),
+        row("duplicates", "Duplicate routes, controls and registries", "FULL_ROUTE_AND_REGISTRY_AUDIT_REQUIRED", "dashboard", "boundary"),
+        row("native_verification", "Native SMI and Redmi A5 verification", "INDEPENDENT_TARGET_RECEIPTS_REQUIRED"),
+        row("publication", "Founder Final before publication", "PUBLICATION_GATE_RUNTIME_PROOF_REQUIRED"),
+    )
+    return {
+        "commander": "SMI Commander",
+        "standing_review": True,
+        "truth_over_everything": True,
+        "my_world_first": True,
+        "all_agents_included_in_review": True,
+        "priorities": rows,
+        "publication_authorized": False,
+        "automatic_apply": False,
+        "native_execution_verified": False,
+        "independent_agent_verdicts": False,
+        "human_authority_final": True,
+    }
+
+
 def status() -> dict[str, Any]:
     """Return the stable authority contract without running a live probe."""
 
@@ -225,6 +302,7 @@ def run_cycle() -> dict[str, Any]:
         error_code="completion_evidence_unavailable",
     )
     agent_review = agent_review_inventory()
+    recovery = mandatory_recovery_review()
     weaknesses = _collect_weaknesses(smi, core, organism, completion)
     if not agent_review["available"]:
         weaknesses = ("unknown:canonical_agent_registry", *weaknesses)[:21]
@@ -292,6 +370,7 @@ def run_cycle() -> dict[str, Any]:
         "evidence_digest": evidence_digest,
         "weaknesses": weaknesses,
         "agent_review": agent_review,
+        "mandatory_recovery": recovery,
         "candidate": candidate,
         "proof": {
             "live_cycle_ran": True,
