@@ -52,6 +52,9 @@
     <p class="eyebrow">Canonical roster · Commander protocol</p><h2 id="agent-review-title">Agent evolution review</h2>
     {% if review.available %}
       <p class="muted">{{ review.agent_count }} registered review targets. Runtime performance and upgrades remain unverified.</p>
+      {% if review.human_intelligence_criteria %}<details><summary>Human Intelligence · review criteria for every agent</summary><div class="grid">
+      {% for criterion in review.human_intelligence_criteria %}<article class="card"><strong>{{ criterion.id.replace('_', ' ')|title }}</strong><p>{{ criterion.criterion }}</p><small>{{ criterion.status }} · evidence required</small></article>{% endfor %}
+      </div></details>{% endif %}
       <details><summary>Review all registered agents</summary><div class="grid">
       {% for agent in review.agents %}<article class="card"><strong>{{ agent.name }}</strong><small>{{ agent.agent_id }} · {{ agent.role }}</small><p>{{ agent.upgrade_status }}</p><small>Runtime: {{ agent.runtime_evidence_status }}</small>{% for target in agent.source_review_targets %}<p>{{ target }}</p>{% endfor %}</article>{% endfor %}
       </div></details>
