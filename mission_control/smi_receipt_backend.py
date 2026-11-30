@@ -1281,3 +1281,47 @@ def civilian_protection_restore_drill(owner_id: str) -> dict[str, Any]:
         "snapshot_sha256": expected if matches else None,
         "scope": "bounded incident inbox projection, memory only",
     }
+
+
+def civilian_protection_restore_evidence(owner_id: str) -> dict[str, Any]:
+    """Persist server-observed isolated recovery results, never client claims."""
+    owner = str(uuid.UUID(owner_id))
+    drill = civilian_protection_restore_drill(owner)
+    result = {**drill, "durable_recovery_receipt": False, "receipt_id": None}
+    if not drill["ok"] or not _hrm_database_url():
+        return {**result, "ok": False}
+    receipt_id = f"smi-{uuid.uuid4().hex}"
+    payload = _normalise_payload({
+        "brain_part": "civilian_protection",
+        "command": "isolated_restore_drill",
+        "signal": "🟣",
+        "guardian": "required",
+        "green_gate": "not_certified",
+        "founder_final": "required",
+        "safe_payload": {
+            "owner_id": owner,
+            "snapshot_sha256": drill["snapshot_sha256"],
+            "records_checked": drill["records_checked"],
+            "isolated_restore_verified": True,
+            "production_restoration_verified": False,
+        },
+    })
+    try:
+        proof = _write_postgres(
+            _PROTECTION_KIND, payload, receipt_id, _now(), independent_readback=True,
+        )
+    except Exception:  # noqa: BLE001 - retain correlation without a second write.
+        return {
+            **result, "ok": False, "receipt_id": receipt_id,
+            "status": "restore_receipt_commit_or_readback_unconfirmed",
+        }
+    verified = bool(
+        proof.get("ok") and proof.get("read_back_ok") and proof.get("durable")
+        and not proof.get("fallback_used") and proof.get("read_back_checksum_sha256")
+    )
+    return {
+        **result, "ok": verified, "receipt_id": receipt_id,
+        "durable_recovery_receipt": verified,
+        "status": "isolated_restore_receipt_verified" if verified else "restore_receipt_unconfirmed",
+        "read_back_checksum_sha256": proof.get("read_back_checksum_sha256") if verified else None,
+    }
