@@ -63,7 +63,7 @@ def _page(*, error: str = "", form: dict[str, object] | None = None, status: int
             ],
         }
     except Exception:  # noqa: BLE001 - a missing store must not imply an empty history.
-        pass
+        conversation_history = {"available": False, "items": []}
     response = make_response(
         render_template(
             "organiser.html",
