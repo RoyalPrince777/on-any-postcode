@@ -123,6 +123,26 @@ def recommend_matrix_mouse(mission: object) -> dict[str, object] | None:
     }
 
 
+def mission_protocol_keeper() -> dict[str, object]:
+    """Standing governance assignment, not proof of a separate agent execution."""
+    return {
+        "role": "Commander",
+        "function": "Mission Protocol Keeper",
+        "governance_owner": "Captain ALL IN",
+        "intelligence_owner": "SMI",
+        "required": True,
+        "dynamic_mission_lead_preserved": True,
+        "continue_authorised_bounded_work": True,
+        "guardian_required": True,
+        "hrm_proof_required": True,
+        "green_gate_required": True,
+        "execution_verified": False,
+        "execution_granted": False,
+        "approval_granted": False,
+        "human_authority_final": True,
+    }
+
+
 def route_divisions(divisions: object, *, thinking: object = "AUTO", mission: object = "") -> dict[str, object]:
     """Select several bounded specialist perspectives without creating agents."""
     from . import intelligence_lenses
@@ -151,6 +171,7 @@ def route_divisions(divisions: object, *, thinking: object = "AUTO", mission: ob
     checks = ai_behaviour.review_checks_for(str(depth))
     return {
         "divisions": tuple(teams),
+        "mission_protocol_keeper": mission_protocol_keeper(),
         "specialist_recommendation": recommend_matrix_mouse(mission),
         "thinking_mode": choice,
         "thinking_depth": depth,
@@ -318,6 +339,7 @@ def observe(method: object, path: object, endpoint: object = None, message: obje
         "selector": "surface+action+mission",
         "smi_intelligence": adaptive,
         "private_surface": private_surface,
+        "mission_protocol_keeper": mission_protocol_keeper() if private_surface else None,
         "write_action": write_action,
         "war_room_escalation": consequential,
         "provider_call_performed": False,
