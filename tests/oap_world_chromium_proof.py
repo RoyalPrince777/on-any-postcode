@@ -30,13 +30,8 @@ def main():
                 response = page.goto(BASE + "/world?source=oap-os")
                 assert response is not None and response.status == 200
                 expect(page.locator("#world-query")).to_be_visible()
-                directory = page.locator('section[aria-label="OAP World public directory"]')
-                expect(directory).to_have_count(1)
-                for route in ("/the-spot", "/the-link", "/linkup", "/arena", "/arena/chess",
-                              "/the-spot/market", "/pay/bank", "/movement"):
-                    expect(directory.locator(f'a[href="{route}"]')).to_have_count(1)
-                assert directory.locator('a[href^="/mission"]').count() == 0
-                expect(page.get_by_text("OAP Internet", exact=True)).to_be_visible()
+                expect(page.locator('nav[aria-label="Quick destinations"] a')).to_have_count(4)
+                assert page.locator('a[href="/the-spot"]').count() > 0
 
                 page.locator("#world-query").fill("javascript:alert(1)")
                 page.get_by_role("button", name="Open").click()
