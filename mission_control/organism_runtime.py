@@ -732,3 +732,43 @@ def _json_object(value: object) -> dict[str, Any]:
         parsed = json.loads(value)
         return _payload(parsed)
     raise ValueError("stored runtime payload is invalid")
+
+
+def civilian_protection_observation() -> dict[str, Any]:
+    """Read back the latest completed health job's bounded protection evidence."""
+    empty = {"observed": False, "fresh": False, "continuous_monitoring_verified": False}
+    try:
+        with postgres_db.connect(readonly=True) as connection:
+            row = connection.execute(
+                """
+                SELECT r.receipt_id, r.created_at,
+                       r.detail->'civilian_protection_observation',
+                       r.created_at >= CURRENT_TIMESTAMP - INTERVAL '10 minutes',
+                       EXISTS (
+                           SELECT 1 FROM oap_runtime_workers w
+                           WHERE w.worker_id = r.worker_id AND w.status = 'ACTIVE'
+                             AND w.heartbeat_at >= CURRENT_TIMESTAMP - INTERVAL '90 seconds'
+                       )
+                FROM oap_runtime_receipts r
+                JOIN oap_runtime_jobs j ON j.job_id = r.job_id
+                WHERE j.job_type = 'RUNTIME_HEALTH_PROBE'
+                  AND j.state = 'SUCCEEDED' AND r.event_type = 'JOB_SUCCEEDED'
+                  AND jsonb_typeof(r.detail->'civilian_protection_observation') = 'object'
+                ORDER BY r.created_at DESC LIMIT 1
+                """
+            ).fetchone()
+    except Exception:  # noqa: BLE001 - absent evidence is not a healthy signal.
+        return empty
+    if not row:
+        return empty
+    observation = _json_object(row[2])
+    return {
+        **empty,
+        "observed": True,
+        "fresh": row[3] is True and row[4] is True,
+        "receipt_id": str(row[0]),
+        "recorded_at": str(row[1]),
+        "database_reachable": observation.get("database_reachable") is True,
+        "database_initialized": observation.get("database_initialized") is True,
+        "human_authority_present": observation.get("human_authority_present") is True,
+    }
