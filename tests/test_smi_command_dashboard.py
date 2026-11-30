@@ -245,11 +245,16 @@ def test_smi_home_keeps_existing_routes_and_consolidates_visible_controls(client
     assert page.index('class="hero"') < page.index('id="important-signals-title"')
 
 
-def test_my_world_first_directory_is_founder_only(client, anonymous_client):
+def test_my_world_first_directory_is_available_to_founder(client):
     page = client.get("/mission/smi").get_data(as_text=True)
     assert page.count('aria-label="Private OAP World development"') == 1
     for route in ("/the-spot", "/the-link", "/linkup", "/arena", "/the-spot/market"):
         assert page.count(f'href="{route}"') == 1
+
+
+def test_private_directory_is_not_visible_anonymously(anonymous_client):
     for route in ("/world", "/world?source=oap-os", "/mission/smi"):
         response = anonymous_client.get(route, follow_redirects=False)
-        assert 'aria-label="Private OAP World development"' not in response.get_data(as_text=True)
+        assert 'aria-label="Private OAP World development"' not in response.get_data(as_text=True), route
+        if route == "/mission/smi":
+            assert response.status_code in (302, 401, 403, 404)
