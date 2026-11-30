@@ -31,11 +31,11 @@ case "${1:---local-private}" in
     [[ $# -le 1 ]] || exit 2
     export OAP_SURFACE_ROLE=local-private OAP_PUBLIC_ISOLATION=false
     unset OAP_SMI_GITHUB_READ_TOKEN OAP_HOME_NODE_BRIDGE_SECRET OAP_HOME_NODE_BRIDGE_URL
-    command -v flock >/dev/null 2>&1 || { echo "Local worker refused: flock unavailable" >&2; exit 2; }
     umask 077
     state_dir="${OAP_HOME_STATE:-$HOME/.local/state/oap-home-node}"
-    mkdir -p "$state_dir"
     if [[ "$MODE" == "--local-private" ]]; then
+      command -v flock >/dev/null 2>&1 || { echo "Local worker refused: flock unavailable" >&2; exit 2; }
+      mkdir -p "$state_dir"
       exec 9>"$state_dir/local-organism.lock"
       flock -n 9 || { echo "Local organism already running; existing worker untouched" >&2; exit 2; }
     fi
