@@ -13,6 +13,7 @@ from . import (
     ai_behaviour_protocol,
     all_intelligence,
     bank_authorisation,
+    oap_bank_intelligence_catalog,
     bank_authorisation_store,
     bank_permission_scope,
     brain,
@@ -201,6 +202,7 @@ def status() -> dict[str, Any]:
         "important_signals": important_signals,
         "smi_21_dimensions": smi_21_dimensions,
         "financial_mission": {
+            "staffing": oap_bank_intelligence_catalog.founder_staffing(),
             "route": "sika_review",
             "source": "sika_execution_gate.capability_matrix",
             "evidence_state": "Confirmed" if unlock_matrix["evidence_available"] else "Unknown",
