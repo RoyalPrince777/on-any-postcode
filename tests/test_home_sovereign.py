@@ -84,10 +84,12 @@ def test_gateway_shows_seven_oap_intelligence_families(client):
 
 
 
-def test_public_dashboard_strips_to_shop_customer_jobs(client):
+def test_public_dashboard_keeps_world_directory_and_shop_customer_jobs(client):
     page = client.get("/world").get_data(as_text=True)
     assert "STRIP OF NOISE" not in page
-    for text in ("Signal", "Quick Actions", "OAP Status", "Library", "Studio", "Link Up", "Guardian", "HRM"):
+    for label in ("Signal", "The Spot", "The Link", "Link Up", "OAP World"):
+        assert label in page
+    for text in ("Quick Actions", "OAP Status", "Library", "Studio", "Guardian", "HRM"):
         assert text not in page
     for href in (
         "/the-spot/market",
@@ -221,3 +223,15 @@ def test_marketplace_uses_local_shop_retail_ux():
         'aria-label="Shop sections"',
     ):
         assert marker in shop
+
+
+def test_public_world_directory_shared_across_browser_and_os(anonymous_client):
+    for path in ("/world", "/world?source=oap-os"):
+        page = anonymous_client.get(path).get_data(as_text=True)
+        assert page.count('aria-label="OAP World public directory"') == 1
+        for href in ("/the-spot", "/the-link", "/linkup", "/arena", "/oap-tv", "/the-spot/market"):
+            assert f'href="{href}"' in page
+        assert 'href="/mission' not in page
+        assert "protected conversations" in page
+    for path in ("/the-spot", "/the-link", "/linkup", "/arena", "/oap-tv", "/the-spot/market"):
+        assert anonymous_client.get(path, follow_redirects=False).status_code not in (404, 405)
