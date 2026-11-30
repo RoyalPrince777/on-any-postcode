@@ -198,3 +198,16 @@ def test_human_intelligence_review_applies_to_every_canonical_agent():
     assert all(row["human_intelligence_review"] == criteria for row in review["agents"])
     assert all(row["performance_verified"] is False for row in review["agents"])
     assert review["upgrades_applied"] is False
+
+
+def test_mandatory_recovery_standing_review_never_certifies_source_as_runtime():
+    review = smi_recursive_improvement.mandatory_recovery_review()
+    assert review["commander"] == "SMI Commander"
+    assert review["standing_review"] is True
+    assert review["my_world_first"] is True
+    assert len({row["id"] for row in review["priorities"]}) == 7
+    assert all(row["runtime_status"] == "UNKNOWN" for row in review["priorities"])
+    assert not any(row["repair_verified"] for row in review["priorities"])
+    assert review["publication_authorized"] is False
+    assert review["automatic_apply"] is False
+    assert review["native_execution_verified"] is False
