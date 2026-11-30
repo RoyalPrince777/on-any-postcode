@@ -257,6 +257,8 @@
           <details class="intel" id="civilian-protection"{% if protection_inbox is not none %} open{% endif %}>
             <summary class="intel-head"><strong>Defence &amp; Protection</strong><span class="signal">🟣 Incomplete</span></summary>
             <p>Civilian protection and resilience. Runtime evidence required.</p>
+            <p id="protection-live-alerts" role="status" aria-live="polite" data-monitor="{{ url_for('mission_control.civilian_protection_monitor') }}">Open this section to check private alerts.</p>
+            <button id="protection-refresh" type="button" class="btn">Check protection alerts</button>
             <p><a href="{{ url_for('mission_control.smi_command_dashboard_view', protection='1', _anchor='civilian-protection') }}">Open incident inbox</a> · <a href="{{ url_for('mission_control.civilian_protection_monitor') }}">Check owned service health</a></p>
             {% if protection_inbox is not none %}
               <p><strong>Private incident inbox</strong> · Latest 50 reports. No external delivery or emergency dispatch.</p>
@@ -372,6 +374,43 @@
   refresh.addEventListener('click', check);
   check();
   window.setInterval(check, 15000);
+})();
+</script>
+
+<script>
+(() => {
+  const section = document.getElementById('civilian-protection');
+  const status = document.getElementById('protection-live-alerts');
+  const button = document.getElementById('protection-refresh');
+  if (!section || !status || !button) return;
+  let busy = false;
+  async function refreshProtection() {
+    if (!section.open || document.hidden || busy) return;
+    busy = true;
+    button.disabled = true;
+    try {
+      const response = await fetch(status.dataset.monitor, {credentials:'same-origin', cache:'no-store'});
+      if (!response.ok) throw new Error('monitor_unavailable');
+      const payload = await response.json();
+      const count = payload.recent_unacknowledged;
+      const urgent = payload.recent_urgent_unacknowledged;
+      const alerts = Array.isArray(payload.service_alerts) ? payload.service_alerts : [];
+      const parts = [count === null ? 'Inbox unavailable' : count + ' unacknowledged recent reports (' + urgent + ' urgent)'];
+      parts.push(...alerts);
+      if (payload.worker_observation?.receipt_id) parts.push('Worker receipt: ' + payload.worker_observation.receipt_id);
+      status.textContent = parts.join(' · ');
+    } catch (_error) {
+      status.textContent = 'Protection status unavailable; last known state is not current.';
+    } finally {
+      busy = false;
+      button.disabled = false;
+    }
+  }
+  button.addEventListener('click', refreshProtection);
+  section.addEventListener('toggle', refreshProtection);
+  document.addEventListener('visibilitychange', refreshProtection);
+  window.setInterval(refreshProtection, 60000);
+  refreshProtection();
 })();
 </script>
 </body>
