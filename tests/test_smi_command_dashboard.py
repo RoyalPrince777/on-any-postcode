@@ -230,3 +230,16 @@ def test_smi_command_dashboard_puts_important_signals_first():
     assert signals[0]["id"] == "inference"
     assert signals[0]["label"] == "SMI Inference"
     assert signals[-1]["id"] == "human_authority"
+
+
+def test_smi_home_keeps_existing_routes_and_consolidates_visible_controls(client):
+    page = client.get("/mission/smi").get_data(as_text=True)
+    assert "SMI Commander" in page
+    assert "Truth over everything" in page
+    assert 'href="/mission/organiser"' in page
+    assert client.get("/mission/organiser").status_code == 200
+    assert 'href="/mission/war-room#smi-cc"' in page
+    assert "Protection · Recovery · Founder Final." in page
+    assert "window.setInterval(check" not in page
+    assert "🟢 software" not in page
+    assert page.index('class="hero"') < page.index('id="important-signals-title"')
