@@ -10,6 +10,7 @@ from . import (
     organiser_schedules,
     public_store,
     smi_archive,
+    smi_chat_runtime_core,
     web_security,
     workspaces,
 )
@@ -49,12 +50,27 @@ def _page(*, error: str = "", form: dict[str, object] | None = None, status: int
         workspaces.WorkspaceUnavailable,
     ) as exc:
         store_error = str(exc)
+    # Reuse the canonical owner-scoped conversation store, not a new archive.
+    # Only metadata is projected; a stored chat is not an agent execution receipt.
+    conversation_history = {"available": False, "items": []}
+    try:
+        conversations = smi_chat_runtime_core.list_conversations(owner_id)
+        conversation_history = {
+            "available": True,
+            "items": [
+                {key: item[key] for key in ("conversation_id", "title", "updated_at", "message_count")}
+                for item in conversations
+            ],
+        }
+    except Exception:  # noqa: BLE001 - a missing store must not imply an empty history.
+        pass
     response = make_response(
         render_template(
             "organiser.html",
             schedules=schedules,
             briefs=briefs,
             archive=smi_archive.status(),
+            conversation_history=conversation_history,
             error=error or store_error,
             form=form or {},
             imported=request.args.get("imported", ""),
