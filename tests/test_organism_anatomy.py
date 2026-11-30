@@ -32,7 +32,7 @@ def test_locked_anatomy_and_governance_are_preserved():
 
     assert systems["smi"]["anatomy"] == "Brain"
     assert systems["living_kernel"]["anatomy"] == "Heart"
-    assert systems["nexus"]["anatomy"] == "Nervous system"
+    assert systems["nexus"]["anatomy"] == "Neck and nervous system"
     assert systems["living_kernel"]["aliases"] == ("OAP Kernel",)
     assert regions["brainstem"]["kind"] == "bridge"
     assert regions["synthetic_mind"]["kind"] == "internal_organ"
