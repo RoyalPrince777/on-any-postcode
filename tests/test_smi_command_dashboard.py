@@ -258,3 +258,18 @@ def test_private_directory_is_not_visible_anonymously(anonymous_client):
         assert 'aria-label="Private OAP World development"' not in response.get_data(as_text=True), route
         if route == "/mission/smi":
             assert response.status_code in (302, 401, 403, 404)
+
+
+def test_private_ui_declutters_without_losing_product_routes(client):
+    page = client.get("/mission/smi").get_data(as_text=True)
+    assert page.count('class="world-group"') == 6
+    for route in ("/the-spot", "/the-link", "/linkup", "/the-spot/pulse",
+                  "/the-spot/signal", "/the-spot/news", "/the-spot/postcode-rooms",
+                  "/the-spot/discovery", "/arena", "/arena/chess", "/the-spot/market",
+                  "/the-spot/sika", "/pay/bank", "/oap-tv", "/the-spot/music",
+                  "/the-spot/radio", "/movement", "/travel", "/eats", "/world/languages", "/koradaso"):
+        assert page.count(f'href="{route}"') >= 1, route
+    assert page.count('class="btn primary" href="/mission/ollama"') == 1
+    assert page.count('class="smi21-card ') == 21
+    assert 'class="smi21-card ' in page and 'Open intelligence evidence' in page
+    assert 'class="chip green">Software scope' not in page
