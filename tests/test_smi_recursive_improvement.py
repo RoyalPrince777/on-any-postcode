@@ -211,3 +211,21 @@ def test_mandatory_recovery_standing_review_never_certifies_source_as_runtime():
     assert review["publication_authorized"] is False
     assert review["automatic_apply"] is False
     assert review["native_execution_verified"] is False
+
+
+def test_dynamic_anatomy_alignment_preserves_existing_organs_and_truth():
+    from mission_control import organism
+
+    alignment = organism.dynamic_anatomy_alignment()
+    assert alignment["nexus"]["system_id"] == "nexus"
+    assert alignment["nexus"]["placement"] == "Neck and nervous bridge"
+    assert alignment["living_kernel"]["system_id"] == "living_kernel"
+    assert alignment["oasis"]["system_id"] == "oasis"
+    assert len(alignment["nexus"]["internal_perspectives"]) == 3
+    assert alignment["nexus"]["internal_perspectives"][2]["passport"] is None
+    assert alignment["nexus"]["new_agents_created"] is False
+    assert alignment["runtime_verified"] is False
+    assert alignment["human_authority_final"] is True
+    assert alignment["worldstream"]["mapping_status"] == "PROPOSED_TARGETS_REQUIRE_VERIFICATION"
+    assert alignment["living_pulse"]["mapping_status"] == "PROPOSED_TARGETS_REQUIRE_VERIFICATION"
+    assert organism.master_anatomy_review()["dynamic_anatomy_alignment"] == alignment
