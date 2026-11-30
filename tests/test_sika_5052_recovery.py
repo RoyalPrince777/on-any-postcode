@@ -49,3 +49,47 @@ def test_current_header_with_missing_or_duplicate_account_link_fails_closed():
         repair.apply_bank_html(current.replace(account, ""))
     with pytest.raises(ValueError, match="ambiguous"):
         repair.apply_bank_html(current.replace(account, account + account))
+
+
+def _load_deployment_checker():
+    path = SCRIPT.with_name("check_sika_browser_5052.py")
+    spec = spec_from_file_location("sika_deployment_checker", path)
+    assert spec is not None and spec.loader is not None
+    checker = module_from_spec(spec)
+    spec.loader.exec_module(checker)
+    return checker
+
+
+def test_deployment_checker_preserves_hq_evidence_when_public_unreachable(monkeypatch):
+    from urllib.error import URLError
+
+    checker = _load_deployment_checker()
+
+    def unavailable():
+        raise URLError("public unavailable")
+
+    monkeypatch.setattr(checker, "_checks", lambda: iter([
+        ("public", unavailable), ("hq", lambda: [("HQ boundary", True)]),
+        ("other", lambda: [("Lock", False)]),
+    ]))
+    assert checker.collect_checks() == [
+        {"check": "public", "state": "UNKNOWN", "error": "URLError"},
+        {"check": "HQ boundary", "state": "PASS"},
+        {"check": "Lock", "state": "FAIL"},
+    ]
+    assert checker.main() == 1
+
+
+def test_deployment_checker_never_passes_missing_financial_locks(monkeypatch):
+    import json
+
+    checker = _load_deployment_checker()
+    status = {"money_movement_enabled": False, "regulated_execution_enabled": False,
+              "capabilities": {}}
+    monkeypatch.setattr(checker, "fetch", lambda *args, **kwargs: (
+        200, {"Cache-Control": "no-store"}, json.dumps(status).encode(),
+    ))
+    groups = dict(checker._checks())
+    rows = groups[f"Financial locks {checker.HQ}"]()
+    assert rows[-1][1] is False
+    assert rows[1][1] is True
