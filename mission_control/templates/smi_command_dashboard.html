@@ -219,6 +219,36 @@
       </div>
     </section>
 
+    {% set staffing = command.financial_mission.staffing %}
+    <section class="panel card" aria-labelledby="bank-leadership-title">
+      <div class="section-title"><strong id="bank-leadership-title">SIKA Bank Leadership</strong><span>Founder private · advisory only</span></div>
+      <p>Private release locked · No borrowing or real money activation · Runtime unverified</p>
+      {% for row in staffing.leadership %}
+      <details style="margin:8px 0">
+        <summary>{{ row.title }} — {{ row.lead.name if row.lead else 'Vacant' }}</summary>
+        <p>{{ row.duty }}</p>
+        {% if row.lead %}<p>Passport: {{ row.lead.passport_id }} · Fit: {{ row.lead.matched_capabilities|join(' · ') }}</p>{% endif %}
+        <p>Reviewer: {{ row.reviewer.name if row.reviewer else 'Vacant' }} · HRM receipt required</p>
+      </details>
+      {% endfor %}
+      <details>
+        <summary>Departments ({{ staffing.department_count }})</summary>
+        {% for row in staffing.departments %}
+        <details style="margin:8px 0">
+          <summary>{{ row.title }} — {{ row.lead.name if row.lead else 'Vacant' }}</summary>
+          <p>{{ row.duty }}</p>
+          {% if row.lead %}<p>Passport: {{ row.lead.passport_id }} · Fit: {{ row.lead.matched_capabilities|join(' · ') }}</p>{% endif %}
+          <p>Reviewer: {{ row.reviewer.name if row.reviewer else 'Vacant' }} · Execution unverified</p>
+        </details>
+        {% endfor %}
+      </details>
+      <div class="primary-actions">
+        <a class="btn" href="/mission/agents">Canonical passports</a>
+        <a class="btn" href="/pay/bank/control-center">Bank controls</a>
+        <a class="btn war" href="/mission/war-room">Evidence &amp; Founder Final</a>
+      </div>
+    </section>
+
     <section class="panel card inference-panel" aria-live="polite" aria-labelledby="inference-title">
       <div class="section-title"><strong id="inference-title">SMI Inference</strong><span id="inference-checked">Checking live readiness…</span></div>
       <div class="inference-row">
