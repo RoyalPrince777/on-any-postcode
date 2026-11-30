@@ -552,7 +552,7 @@ def test_specialist_menu_alignment_and_truthful_destination_labels():
         assert response.status_code == 200
         html = response.get_data(as_text=True)
         assert f"<h1>{title}</h1>" in html
-        assert html.count('class="card" href=') == 3
+        assert html.count('class="card" href=') == (2 if route == "/transport/operators" else 3)
         assert 'grid-template-columns:repeat(2,minmax(0,1fr))' in html
         assert "overflow-wrap:anywhere" in html
         assert 'href="/transport"' in html
@@ -563,6 +563,8 @@ def test_specialist_menu_alignment_and_truthful_destination_labels():
     assert "Sign-in required" in logistics
     operators = client.get("/transport/operators").get_data(as_text=True)
     assert "Technical availability data" in operators
+    assert "Software subscriptions" not in operators
+    assert 'href="/transport/operators/subscriptions"' not in operators
     control = client.get("/transport/control-center").get_data(as_text=True)
     assert "View the 21 capability groups" in control
     assert "Evidence-gated operational status" in control
