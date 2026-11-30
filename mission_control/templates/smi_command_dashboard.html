@@ -261,7 +261,7 @@
             <button id="protection-refresh" type="button" class="btn">Check protection alerts</button>
             <p><a href="{{ url_for('mission_control.smi_command_dashboard_view', protection='1', _anchor='civilian-protection') }}">Open incident inbox</a> · <a href="{{ url_for('mission_control.civilian_protection_monitor') }}">Check owned service health</a></p>
             {% if protection_inbox is not none %}
-              <p><strong>Private incident inbox</strong> · Latest 50 reports. No external delivery or emergency dispatch.</p>
+              <p><strong>Private incident inbox</strong> · Latest 50 reports. Optional Founder-requested email relay; final delivery unverified. No emergency dispatch.</p>
               {% if not protection_inbox.available %}
               <p>⚪ Durable HRM store unavailable. No incident write can be certified.</p>
               {% else %}
@@ -285,6 +285,8 @@
                 <input type="hidden" name="incident_id" value="{{ incident.incident_id }}">
                 {% if not incident.acknowledged %}<button class="btn" type="submit" name="action" value="acknowledge">Acknowledge</button>{% endif %}
                 <button class="btn" type="submit" name="action" value="resolve_reported">Record reported resolution</button>
+                <button class="btn" type="submit" name="action" value="mail_alert">Send private alert to my verified email (once)</button>
+                <p>Optional email alert; no emergency-service dispatch. Relay acceptance is not delivery confirmation.</p>
               </form>
               {% endif %}
               {% else %}<p>No incident reports in this private inbox.</p>{% endfor %}
