@@ -383,3 +383,65 @@ def test_protection_monitor_returns_private_alerts_and_unknown_state(client, mon
     assert payload["recent_unacknowledged"] is None
     assert payload["recent_urgent_unacknowledged"] is None
     assert "Private incident inbox unavailable" in payload["service_alerts"]
+
+
+def test_real_postgres_protection_incident_lifecycle(monkeypatch):
+    import os
+    from uuid import uuid4
+
+    import pytest
+
+    from mission_control import smi_receipt_backend as backend
+
+    if os.environ.get("OAP_REAL_POSTGRES_PROOF") != "1":
+        pytest.skip("explicit isolated CI PostgreSQL proof only")
+    # Fixed ephemeral CI target, never a configurable production database.
+    monkeypatch.setenv(
+        "OAP_HRM_DATABASE_URL",
+        "postgresql://postgres:postgres@127.0.0.1:5432/oap_ci?sslmode=disable",
+    )
+    owner, other = str(uuid4()), str(uuid4())
+    with backend._connect_postgres() as connection:
+        backend._init_postgres_schema(connection)
+    try:
+        report = backend.record_civilian_protection_event(
+            owner, action="report", category="security", severity="urgent",
+        )
+        assert report["ok"] is True
+        assert len(report["read_back_checksum_sha256"]) == 64
+        incident = report["incident_id"]
+        inbox = backend.civilian_protection_inbox(owner)
+        assert inbox["available"] is True
+        row = inbox["incidents"][0]
+        assert row["incident_id"] == incident
+        assert row["acknowledged"] is False
+        assert backend.civilian_protection_inbox(other)["incidents"] == ()
+        with pytest.raises(ValueError, match="incident_not_found"):
+            backend.record_civilian_protection_event(
+                other, action="acknowledge", incident_id=incident,
+            )
+        ack = backend.record_civilian_protection_event(
+            owner, action="acknowledge", incident_id=incident,
+        )
+        assert ack["ok"] is True
+        assert backend.civilian_protection_inbox(owner)["incidents"][0]["acknowledged"] is True
+        resolution = backend.record_civilian_protection_event(
+            owner, action="resolve_reported", incident_id=incident,
+        )
+        assert resolution["ok"] is True
+        assert resolution["restoration_verified"] is False
+        assert backend.civilian_protection_inbox(owner)["incidents"][0]["resolved_reported"] is True
+        drill = backend.civilian_protection_restore_drill(owner)
+        assert drill["isolated_restore_verified"] is True
+        assert drill["production_restoration_verified"] is False
+        probe = backend.record_civilian_protection_event(owner, action="recovery_probe")
+        assert probe["ok"] is True
+        assert probe["external_delivery"] is False
+    finally:
+        with backend._connect_postgres() as connection, connection.cursor() as cursor:
+            cursor.execute(
+                "DELETE FROM smi_evidence_receipts WHERE receipt_kind=%s "
+                "AND payload_json->>'owner_id' IN (%s,%s)",
+                (backend._PROTECTION_KIND, owner, other),
+            )
+            connection.commit()
