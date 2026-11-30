@@ -102,7 +102,9 @@ def prove_transport(browser, viewport):
         assert result is not None and result.status == 200
         assert_layout(page)
         items = page.locator('section.grid a.card')
-        assert items.count() == 3, submenu
+        assert items.count() == (2 if submenu == "/transport/operators" else 3), submenu
+                if submenu == "/transport/operators":
+                    assert page.locator('a[href="/transport/operators/subscriptions"]').count() == 0
         for i in range(items.count()):
             rect = items.nth(i).bounding_box()
             assert rect and rect["height"] >= 44 and rect["width"] >= 120, (submenu, i, rect)
