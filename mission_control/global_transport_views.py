@@ -393,7 +393,6 @@ _INSIDE_DOORS = {
         (
             ("Shared bikes", "Mitcham discovery information", "/transport/shared-bikes/mitcham"),
             ("Provider status", "Technical availability data", "/transport/shared-bikes/status"),
-            ("Software subscriptions", "Private operator offer and consent records", "/transport/operators/subscriptions"),
         ),
     ),
     "control-center": (
