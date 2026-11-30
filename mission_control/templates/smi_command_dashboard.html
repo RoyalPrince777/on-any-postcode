@@ -125,11 +125,12 @@
       <a href="{{ command.sovereign_ui.primary_route }}" aria-label="Talk to SMI"><span class="icon">🧠</span><span>Talk to SMI</span></a>
       <a href="/mission/war-room" aria-label="Open War Room review"><span class="icon">⚔</span><span>War Room</span></a>
       <a href="/mission/agents" aria-label="Open Intelligence directory"><span class="icon">◈</span><span>Intelligence</span></a>
-      <a href="/world" aria-label="Open public OAP World"><span class="icon">🌍</span><span>OAP World</span></a>
+      <a href="#private-oap-world" aria-label="Open private OAP World development"><span class="icon">🌍</span><span>OAP World</span></a>
+      <a href="/my-world" aria-label="Open My World"><span class="icon">👤</span><span>My World</span></a>
       <a href="/mission/brain" aria-label="Open SMI Brain status"><span class="icon">◉</span><span>SMI Brain</span></a>
       <a href="/mission/organiser" aria-label="Open Organiser"><span class="icon">📒</span><span>Organiser</span></a>
     </nav>
-    <a class="final" href="/mission/war-room" aria-label="Open Founder Final gate"><span class="icon">👑</span><span>Founder Final</span></a>
+
   </aside>
 
   <main class="main">
@@ -182,6 +183,12 @@
       </aside>
     </section>
 
+    <section class="panel card" id="private-oap-world" aria-label="Founder development products">
+      <details><summary>🌍 OAP World · My World first</summary>
+        {% include "_oap_world_navigation.html" %}
+      </details>
+    </section>
+
     <section class="panel card" aria-labelledby="port-alignment-title">
       <div class="section-title"><strong id="port-alignment-title">System Alignment</strong><span>One front door · many systems</span></div>
       <p>SMI 5000 · Private Founder HQ. KORADASO 5052 · Approved offline releases. Internal services remain separate and are not public destinations.</p>
@@ -219,7 +226,7 @@
     <section class="panel card" aria-labelledby="captain-all-in-title">
       <div class="section-title"><strong id="captain-all-in-title">🧭 SMI Commander</strong><span>One command surface · evidence before Green</span></div>
       <p style="color:var(--muted);line-height:1.5;margin:0 0 12px">SMI directs intelligence priorities. SMI Commander coordinates authorised work. All registered agents are included in collective review; specialist execution requires evidence. Founder Final remains human-controlled.</p>
-      <a class="btn war" href="/mission/war-room#smi-cc">Open mission controls</a>
+      <a class="btn war" href="/mission/war-room#smi-cc">Open mission controls · Protection · Recovery · Founder Final</a>
     </section>
 
     <section class="panel card inference-panel" aria-live="polite" aria-labelledby="inference-title">
@@ -240,12 +247,12 @@
       <article class="panel card wide">
         <div class="section-title"><strong>Essential controls</strong><span>clear function · real route · named owner</span></div>
         <div class="control-grid">
-          {% for control in command.sovereign_ui.essential_controls if control.id not in ("smi_chat", "protection", "recovery", "founder_final", "movement") %}
+          {% for control in command.sovereign_ui.essential_controls if control.id not in ("smi_chat", "protection", "recovery", "founder_final", "movement", "intelligence", "war_room") %}
           <a class="control" href="{{ control.href }}" aria-label="{{ control.label }} — {{ control.function }}">
             <span class="ci">{{ control.icon }}</span>
             <span class="control-copy">
               <strong>{{ control.label }}</strong>
-              <span class="control-function">{{ control.function }}{% if control.id == "war_room" %} Protection · Recovery · Founder Final.{% endif %}</span>
+              <span class="control-function">{{ control.function }}</span>
             </span>
             <span class="control-meta"><span>{{ control.owner }}</span><span>{{ control.route_label }}</span></span>
           </a>
@@ -256,10 +263,10 @@
       <aside class="panel card side">
         <div class="section-title"><strong>Intelligence alignment</strong><span>upgrade-only</span></div>
         <div class="intel-list">
-          <a class="intel" href="{{ command.character.href }}"><div class="intel-head"><strong>SMI Character</strong><span class="signal">🟣 Source only</span></div><p>{{ command.character.states|length }} governed states · movement bound to state · animation never counts as learning.</p></a>
-          <div class="intel"><div class="intel-head"><strong>Movement Intelligence</strong><span class="signal">{{ 'Source only' if command.movement.architecture_ready else 'Unverified' }}</span></div><p>{{ command.movement.component_count }} components · {{ command.movement.mode_count }} movement modes · public access through OAP World.</p></div>
-          <a class="intel" href="{{ command.learning.href }}"><div class="intel-head"><strong>Learning Intelligence</strong><span class="signal">{{ 'Source only' if command.learning.receipt_learning_defined else 'Unverified' }}</span></div><p>HRM + receipts + bounded behaviour learning. No self-authorised change.</p></a>
-          <a class="intel" href="/mission/war-room"><div class="intel-head"><strong>War Room</strong><span class="signal">{{ 'Source only' if command.war_room.validation_passed else 'Unverified' }}</span></div><p>Challenge, evidence, recovery and Founder review without pretending simulation is proof.</p></a>
+          <div class="intel"><div class="intel-head"><strong>SMI Character</strong><span class="signal">🟣 Source only</span></div><p>{{ command.character.states|length }} governed states · movement bound to state · animation never counts as learning.</p></div>
+          <div class="intel"><div class="intel-head"><strong>Movement Intelligence</strong><span class="signal">{{ 'Source only' if command.movement.architecture_ready else 'Unverified' }}</span></div><p>{{ command.movement.component_count }} components · {{ command.movement.mode_count }} movement modes · private development through OAP World.</p></div>
+          <div class="intel"><div class="intel-head"><strong>Learning Intelligence</strong><span class="signal">{{ 'Source only' if command.learning.receipt_learning_defined else 'Unverified' }}</span></div><p>HRM + receipts + bounded behaviour learning. No self-authorised change.</p></div>
+          <div class="intel"><div class="intel-head"><strong>War Room</strong><span class="signal">{{ 'Source only' if command.war_room.validation_passed else 'Unverified' }}</span></div><p>Challenge, evidence, recovery and Founder review without pretending simulation is proof.</p></div>
         </div>
       </aside>
     </section>
