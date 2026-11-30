@@ -264,3 +264,54 @@ def test_civilian_protection_links_reuse_existing_routes(client):
         assert f'href="{route}"' in page
     assert "Personal emergency preparation (not saved)" in page
     assert page.count('type="checkbox"') >= 4
+
+
+def test_protection_inbox_and_founder_actions(client, csrf, monkeypatch):
+    from mission_control import smi_receipt_backend
+
+    monkeypatch.setattr(
+        smi_receipt_backend, "civilian_protection_inbox",
+        lambda owner: {"available": True, "incidents": (), "external_delivery": False},
+    )
+    page = client.get("/mission/smi?protection=1").get_data(as_text=True)
+    assert "Record incident" in page
+    assert "Verify durable HRM write/readback" in page
+    calls = []
+
+    def record(owner, **kwargs):
+        calls.append((owner, kwargs))
+        return {"ok": True, "receipt_id": "test-receipt", "restoration_verified": False}
+
+    monkeypatch.setattr(smi_receipt_backend, "record_civilian_protection_event", record)
+    url = "/mission/smi/protection/event"
+    assert client.post(url, data={"action": "report"}).status_code == 403
+    assert not calls
+    response = client.post(
+        url, data={**csrf, "action": "report", "category": "security", "severity": "urgent"},
+    )
+    assert response.status_code == 303
+    assert calls[0][1]["category"] == "security"
+    response = client.post(url, data={**csrf, "action": "recovery_probe"})
+    assert response.get_json()["restoration_verified"] is False
+
+
+def test_protection_requires_authenticated_founder(anonymous_client):
+    assert anonymous_client.get("/mission/smi/protection/monitor").status_code == 401
+    assert anonymous_client.post("/mission/smi/protection/event").status_code == 401
+
+
+def test_protection_receipt_rejects_invalid_inputs_and_no_durable_store(monkeypatch):
+    import pytest
+    from mission_control import smi_receipt_backend as backend
+
+    owner = "11111111-1111-4111-8111-111111111111"
+    monkeypatch.setattr(backend, "_hrm_database_url", lambda: "")
+    assert backend.civilian_protection_inbox(owner)["available"] is False
+    with pytest.raises(ValueError):
+        backend.record_civilian_protection_event(owner, action="dispatch")
+    with pytest.raises(ValueError):
+        backend.record_civilian_protection_event(owner, action="report", category="unknown")
+    assert backend.record_civilian_protection_event(
+        owner, action="report", category="security", severity="urgent",
+    )["ok"] is False
+    assert backend.record_civilian_protection_event(owner, action="recovery_probe")["ok"] is False
