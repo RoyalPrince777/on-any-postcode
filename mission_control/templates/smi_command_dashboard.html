@@ -254,6 +254,13 @@
       <aside class="panel card side">
         <div class="section-title"><strong>Intelligence alignment</strong><span>upgrade-only</span></div>
         <div class="intel-list">
+          <details class="intel">
+            <summary class="intel-head"><strong>Defence &amp; Protection</strong><span class="signal">🟣 Incomplete</span></summary>
+            <p>Civilian protection and resilience. Runtime evidence required.</p>
+            {% for division in command.civilian_protection.divisions %}
+            <p>{{ division.name }} · ⚪ {{ division.operational_state }}</p>
+            {% endfor %}
+          </details>
           <a class="intel" href="{{ command.character.href }}"><div class="intel-head"><strong>SMI Character</strong><span class="signal">🟢 software</span></div><p>{{ command.character.states|length }} governed states · movement bound to state · animation never counts as learning.</p></a>
           <a class="intel" href="{{ command.movement.href }}"><div class="intel-head"><strong>Movement Intelligence</strong><span class="signal">{{ '🟢' if command.movement.architecture_ready else '🟣' }}</span></div><p>{{ command.movement.component_count }} components · {{ command.movement.mode_count }} movement modes · owned route intelligence.</p></a>
           <a class="intel" href="{{ command.learning.href }}"><div class="intel-head"><strong>Learning Intelligence</strong><span class="signal">{{ '🟢' if command.learning.receipt_learning_defined else '🟣' }}</span></div><p>HRM + receipts + bounded behaviour learning. No self-authorised change.</p></a>
