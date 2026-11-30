@@ -24,7 +24,7 @@ def test_full_anatomy_contains_oap_owned_organs_and_single_brain():
     assert validation["checks"]["brain_count"] == 1
     assert systems["smi"]["anatomy"] == "Brain"
     assert systems["oap_core"]["name"] == "OAP CORE"
-    assert systems["nexus"]["anatomy"] == "Nervous system"
+    assert systems["nexus"]["anatomy"] == "Neck and nervous system"
     assert systems["living_kernel"]["anatomy"] == "Heart"
     assert organs["tune_core"]["name"] == "OAP Music"
     assert organs["commerce_core"]["name"] == "OAP Commerce Core"
