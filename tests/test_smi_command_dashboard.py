@@ -247,3 +247,20 @@ def test_civilian_protection_uses_existing_read_only_dashboard(client):
     assert "Defence &amp; Protection" in page
     for item in protection["divisions"]:
         assert item["name"] in page
+
+
+def test_civilian_protection_links_reuse_existing_routes(client):
+    from flask import url_for
+
+    page = client.get("/mission/smi").get_data(as_text=True)
+    with client.application.test_request_context():
+        tracker = url_for("humanitarian_tracker.dashboard")
+        refresh = url_for("humanitarian_tracker.status", refresh=1)
+    for route in (
+        "/mission/war-room", "/mission/infrastructure",
+        "/mission/studio/threat-posture", "/mission/intelligence",
+        "/mission/judgement", "/mission/organism", tracker, refresh,
+    ):
+        assert f'href="{route}"' in page
+    assert "Personal emergency preparation (not saved)" in page
+    assert page.count('type="checkbox"') >= 4
