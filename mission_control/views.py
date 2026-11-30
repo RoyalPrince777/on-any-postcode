@@ -335,6 +335,9 @@ def civilian_protection_monitor():
         web_security.authenticated_identity()
     )
     worker = organism_runtime.civilian_protection_observation()
+    evidence = smi_receipt_backend.civilian_protection_recent_evidence(
+        web_security.authenticated_identity()
+    )
     alerts = []
     if db.get("reachable") is not True:
         alerts.append("Database unavailable")
@@ -353,6 +356,7 @@ def civilian_protection_monitor():
         "database_initialized": db.get("initialized") is True,
         "hrm_inbox_readable": inbox["available"],
         "worker_observation": worker,
+        "receipt_evidence": evidence,
         "service_alerts": alerts,
         "recent_unacknowledged": len(unread) if inbox["available"] else None,
         "recent_urgent_unacknowledged": (
