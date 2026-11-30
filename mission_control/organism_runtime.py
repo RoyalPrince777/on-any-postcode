@@ -761,7 +761,10 @@ def civilian_protection_observation() -> dict[str, Any]:
         return empty
     if not row:
         return empty
-    observation = _json_object(row[2])
+    try:
+        observation = _json_object(row[2])
+    except (TypeError, ValueError):
+        return empty
     return {
         **empty,
         "observed": True,
