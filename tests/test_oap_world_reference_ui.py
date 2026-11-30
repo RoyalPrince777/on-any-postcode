@@ -6,7 +6,6 @@ WORLD = ROOT / "templates" / "world.html"
 
 def test_oap_world_reference_ui_contract():
     page = WORLD.read_text(encoding="utf-8")
-    page += WORLD.with_name("_oap_world_navigation.html").read_text(encoding="utf-8")
     for marker in (
         "OAP World",
         "One World. One Front Door. Many systems inside.",
