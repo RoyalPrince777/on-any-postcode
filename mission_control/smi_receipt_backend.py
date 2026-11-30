@@ -1113,3 +1113,127 @@ def receipt_backend_status(*, require_durable: bool = False) -> dict[str, Any]:
             "public_private_separation": True,
         },
     }
+
+
+# Private civilian protection records use the existing HRM store, not a new
+# database or a generic client-supplied proof producer.
+_PROTECTION_KIND = "civilian_protection_event"
+PROTECTION_CATEGORIES = ("security", "service_outage", "environmental_hazard", "civil_emergency")
+PROTECTION_SEVERITIES = ("routine", "urgent")
+
+
+def civilian_protection_inbox(owner_id: str) -> dict[str, Any]:
+    """Read at most 50 recent incident reports and human acknowledgement states."""
+    owner = str(uuid.UUID(owner_id))
+    result = {"available": False, "incidents": (), "external_delivery": False}
+    if not _hrm_database_url():
+        return result
+    try:
+        with _connect_postgres() as connection, connection.cursor() as cursor:
+            cursor.execute("SET TRANSACTION READ ONLY")
+            cursor.execute(
+                """
+                SELECT r.payload_json->>'incident_id' AS incident_id,
+                       r.payload_json->>'category' AS category,
+                       r.payload_json->>'severity' AS severity,
+                       r.receipt_id, r.created_at,
+                       EXISTS (
+                         SELECT 1 FROM smi_evidence_receipts e
+                         WHERE e.receipt_kind = r.receipt_kind
+                           AND e.payload_json->>'owner_id' = %s
+                           AND e.payload_json->>'incident_id' = r.payload_json->>'incident_id'
+                           AND e.command = 'acknowledge'
+                       ) AS acknowledged,
+                       EXISTS (
+                         SELECT 1 FROM smi_evidence_receipts e
+                         WHERE e.receipt_kind = r.receipt_kind
+                           AND e.payload_json->>'owner_id' = %s
+                           AND e.payload_json->>'incident_id' = r.payload_json->>'incident_id'
+                           AND e.command = 'resolve_reported'
+                       ) AS resolved_reported
+                FROM smi_evidence_receipts r
+                WHERE r.receipt_kind = %s AND r.command = 'report'
+                  AND r.payload_json->>'owner_id' = %s
+                ORDER BY r.created_at DESC, r.receipt_id DESC LIMIT 50
+                """,
+                (owner, owner, _PROTECTION_KIND, owner),
+            )
+            rows = cursor.fetchall()
+    except Exception:  # noqa: BLE001 - do not expose database errors.
+        return result
+    return {**result, "available": True, "incidents": tuple(dict(row) for row in rows)}
+
+
+def record_civilian_protection_event(
+    owner_id: str, *, action: str, category: str = "", severity: str = "",
+    incident_id: str = "",
+) -> dict[str, Any]:
+    """Write a bounded human report, acknowledgement or HRM recovery probe.
+
+    No external delivery, automatic response or independent resolution claim.
+    A durable write is mandatory; an unavailable store never yields success.
+    """
+    owner = str(uuid.UUID(owner_id))
+    if action not in {"report", "acknowledge", "resolve_reported", "recovery_probe"}:
+        raise ValueError("invalid_protection_action")
+    payload: dict[str, Any] = {"owner_id": owner, "human_report": True}
+    if action == "report":
+        if category not in PROTECTION_CATEGORIES or severity not in PROTECTION_SEVERITIES:
+            raise ValueError("invalid_protection_category_or_severity")
+        payload.update(incident_id=str(uuid.uuid4()), category=category, severity=severity)
+    elif action in {"acknowledge", "resolve_reported"}:
+        incident = str(uuid.UUID(incident_id))
+        if not _hrm_database_url():
+            return {"ok": False, "status": "durable_store_unavailable"}
+        try:
+            with _connect_postgres() as connection, connection.cursor() as cursor:
+                cursor.execute("SET TRANSACTION READ ONLY")
+                cursor.execute(
+                    """
+                    SELECT receipt_id FROM smi_evidence_receipts
+                    WHERE receipt_kind = %s AND command = 'report'
+                      AND payload_json->>'owner_id' = %s
+                      AND payload_json->>'incident_id' = %s
+                    LIMIT 1
+                    """,
+                    (_PROTECTION_KIND, owner, incident),
+                )
+                found = cursor.fetchone()
+        except Exception:  # noqa: BLE001 - fail closed.
+            return {"ok": False, "status": "durable_store_unavailable"}
+        if not found:
+            raise ValueError("incident_not_found")
+        payload["incident_id"] = incident
+    else:
+        payload = {"owner_id": owner, "probe": True, "restoration_verified": False}
+    if not _hrm_database_url():
+        return {"ok": False, "status": "durable_store_unavailable"}
+    receipt_id = f"smi-{uuid.uuid4().hex}"
+    normalised = _normalise_payload({
+        "brain_part": "civilian_protection",
+        "command": action,
+        "signal": "🟣",
+        "guardian": "required",
+        "green_gate": "not_certified",
+        "founder_final": "required",
+        "safe_payload": payload,
+    })
+    try:
+        proof = _write_postgres(
+            _PROTECTION_KIND, normalised, receipt_id, _now(), independent_readback=True,
+        )
+    except Exception:  # noqa: BLE001 - a commit may have occurred; do not retry blindly.
+        return {"ok": False, "status": "commit_or_readback_unconfirmed", "receipt_id": receipt_id}
+    verified = bool(
+        proof.get("ok") and proof.get("read_back_ok") and proof.get("durable")
+        and not proof.get("fallback_used") and proof.get("read_back_checksum_sha256")
+    )
+    return {
+        "ok": verified,
+        "status": "recorded_and_read_back" if verified else "commit_or_readback_unconfirmed",
+        "receipt_id": receipt_id,
+        "incident_id": payload.get("incident_id"),
+        "read_back_checksum_sha256": proof.get("read_back_checksum_sha256") if verified else None,
+        "restoration_verified": False,
+        "external_delivery": False,
+    }
