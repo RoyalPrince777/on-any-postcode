@@ -174,13 +174,17 @@ def _normalize_vehicle(
         lon = float(vehicle.get("lon"))
     except (TypeError, ValueError):
         return None
+    if not (math.isfinite(lat) and math.isfinite(lon) and -90 <= lat <= 90 and -180 <= lon <= 180):
+        return None
     distance = _distance_km(centre_lat, centre_lon, lat, lon)
     if distance > radius_km:
         return None
     raw_id = vehicle.get("vehicle_id") or vehicle.get("bike_id") or vehicle.get("id")
     rental_uris = vehicle.get("rental_uris") if isinstance(vehicle.get("rental_uris"), dict) else {}
+    if not raw_id:
+        return None
     return {
-        "oap_vehicle_id": _public_vehicle_id(operator, raw_id or f"{lat}:{lon}"),
+        "oap_vehicle_id": _public_vehicle_id(operator, raw_id),
         "operator": operator,
         "latitude": round(lat, 6),
         "longitude": round(lon, 6),
