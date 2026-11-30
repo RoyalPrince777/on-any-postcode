@@ -122,7 +122,6 @@
     <div class="crest" title="Sovereign Megaverse Intelligence">♛</div>
     <nav>
       <a class="active" href="/mission/smi" aria-label="Open SMI Home"><span class="icon">◎</span><span>SMI Home</span></a>
-      <a href="{{ command.sovereign_ui.primary_route }}" aria-label="Talk to SMI"><span class="icon">🧠</span><span>Talk to SMI</span></a>
       <a href="/mission/war-room" aria-label="Open War Room review"><span class="icon">⚔</span><span>War Room</span></a>
       <a href="/mission/agents" aria-label="Open Intelligence directory"><span class="icon">◈</span><span>Intelligence</span></a>
       <a href="#private-oap-world" aria-label="Open private OAP World development"><span class="icon">🌍</span><span>OAP World</span></a>
@@ -141,7 +140,7 @@
         <p>One brain. One sovereign command surface. Truth over everything.</p>
       </div>
       <div class="scope" aria-label="Scope and truth state">
-        <span class="chip green">Software scope</span>
+        <span class="chip">Software scope</span>
         <span class="chip">Live excluded</span>
         <span class="chip gold">Human Authority final</span>
       </div>
@@ -156,8 +155,8 @@
         </div>
         <div class="mission-copy">
           <div class="kicker">SMI · Character · Intelligence · Control</div>
-          <h2>Your intelligence, visible without the noise.</h2>
-          <p>Mission first. Character state, learning, movement, memory, protection, War Room, recovery and proof stay one tap away. Deep diagnostics remain available without crowding the front surface.</p>
+          <h2>Talk to SMI</h2>
+          <p>Mission first. Ask, work, review.</p>
           <div class="primary-actions">
             <a class="btn primary" href="{{ command.sovereign_ui.primary_route }}">◎ Talk to SMI</a>
           </div>
@@ -190,11 +189,12 @@
     </section>
 
     <section class="panel card" aria-labelledby="port-alignment-title">
-      <div class="section-title"><strong id="port-alignment-title">System Alignment</strong><span>One front door · many systems</span></div>
+      <details><summary id="port-alignment-title">System alignment · service evidence</summary>
       <p>SMI 5000 · Private Founder HQ. KORADASO 5052 · Approved offline releases. Internal services remain separate and are not public destinations.</p>
       <a class="btn" href="{{ url_for('mission_control.smi_port_alignment_status') }}">Inspect service evidence</a>
       <a class="btn" href="/mission/smi/maps/">Open private Maps</a>
       <p>Publication locked. Listener observations do not verify service identity, runtime quality or release approval.</p>
+      </details>
     </section>
 
     <section class="panel important-signals" aria-labelledby="important-signals-title">
@@ -210,17 +210,19 @@
     </section>
 
     <section class="panel smi21-panel" aria-labelledby="smi21-title">
-      <div class="section-title"><strong id="smi21-title">🧠 SMI 21</strong><span>3 families · 7 dimensions each · canonical evidence state</span></div>
+      <details><summary id="smi21-title">🧠 SMI 21 · evidence dimensions</summary>
+      <a class="btn" href="/mission/intelligence">Open intelligence evidence</a>
       <div class="smi21-grid">
         {% for dimension in command.smi_21_dimensions %}
-        <a class="smi21-card {{ dimension.state|lower }}" href="/mission/intelligence" aria-label="{{ dimension.name }} — {{ dimension.state }}">
+        <article class="smi21-card {{ dimension.state|lower }}" aria-label="{{ dimension.name }} — {{ dimension.state }}">
           <span class="smi21-family">{{ dimension.family }}</span>
           <span class="smi21-name">{{ dimension.name }}</span>
           <span class="smi21-state">{{ dimension.state|upper }}</span>
           <span class="smi21-checks">{{ dimension.checks|join(' · ') }}</span>
-        </a>
+        </article>
         {% endfor %}
       </div>
+      </details>
     </section>
 
     <section class="panel card" aria-labelledby="captain-all-in-title">
@@ -254,20 +256,21 @@
               <strong>{{ control.label }}</strong>
               <span class="control-function">{{ control.function }}</span>
             </span>
-            <span class="control-meta"><span>{{ control.owner }}</span><span>{{ control.route_label }}</span></span>
+            <span class="control-meta"><span>{{ control.owner }}</span></span>
           </a>
           {% endfor %}
         </div>
       </article>
 
       <aside class="panel card side">
-        <div class="section-title"><strong>Intelligence alignment</strong><span>upgrade-only</span></div>
+        <details><summary>Intelligence alignment · diagnostics</summary>
         <div class="intel-list">
           <div class="intel"><div class="intel-head"><strong>SMI Character</strong><span class="signal">🟣 Source only</span></div><p>{{ command.character.states|length }} governed states · movement bound to state · animation never counts as learning.</p></div>
           <div class="intel"><div class="intel-head"><strong>Movement Intelligence</strong><span class="signal">{{ 'Source only' if command.movement.architecture_ready else 'Unverified' }}</span></div><p>{{ command.movement.component_count }} components · {{ command.movement.mode_count }} movement modes · private development through OAP World.</p></div>
           <div class="intel"><div class="intel-head"><strong>Learning Intelligence</strong><span class="signal">{{ 'Source only' if command.learning.receipt_learning_defined else 'Unverified' }}</span></div><p>HRM + receipts + bounded behaviour learning. No self-authorised change.</p></div>
           <div class="intel"><div class="intel-head"><strong>War Room</strong><span class="signal">{{ 'Source only' if command.war_room.validation_passed else 'Unverified' }}</span></div><p>Challenge, evidence, recovery and Founder review without pretending simulation is proof.</p></div>
         </div>
+        </details>
       </aside>
     </section>
 
