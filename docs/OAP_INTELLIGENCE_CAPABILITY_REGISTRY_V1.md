@@ -73,3 +73,17 @@ The following remain fail-closed until real integrations, tests, legal/complianc
 - regulated or licensed activity
 
 No hidden fees are permitted by the registry policy. External providers and suppliers never gain OAP authority. Human Authority remains final for consequential execution.
+
+## OAP State Defence & Protection
+
+Private organisational civilian protection and resilience only. Seven divisions
+group existing capabilities without changing the 26-capability registry or
+seven Intelligence Worlds: Guardian, Cyber Defence, Intelligence, Territorial
+Awareness, Civil Defence, Counterintelligence and Strategic Command.
+
+Commander is the mission protocol keeper; existing agents may be selected
+dynamically subject to existing authority checks. Guardian, HRM evidence and
+Founder Final remain required. The registry projection grants no execution,
+governmental, armed, surveillance, offensive cyber or autonomous dispatch
+authority. No independent military or weapons operations. Each division remains
+operationally unverified until independently evidenced in the existing runtime.
