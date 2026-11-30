@@ -377,6 +377,18 @@ def civilian_protection_event():
     if not web_security.PUBLIC_WRITE_LIMITER.allow("civilian-protection:" + owner):
         return _no_store(make_response(jsonify(error="rate_limited"), 429))
     action = request.form.get("action", "")
+    if action == "mail_alert":
+        user = web_security.current_authenticated_user() or {}
+        if user.get("email_verified") is not True or not user.get("email"):
+            return _no_store(make_response(jsonify(error="verified_email_required"), 403))
+        try:
+            result = smi_receipt_backend.civilian_protection_mail_alert(
+                owner, incident_id=request.form.get("incident_id", ""),
+                verified_email=str(user["email"]),
+            )
+        except ValueError:
+            return _no_store(make_response(jsonify(error="invalid_protection_request"), 400))
+        return _no_store(make_response(jsonify(result), 202 if result["ok"] else 503))
     if action == "restore_drill":
         result = smi_receipt_backend.civilian_protection_restore_evidence(owner)
         return _no_store(make_response(jsonify(result), 200 if result["ok"] else 503))
