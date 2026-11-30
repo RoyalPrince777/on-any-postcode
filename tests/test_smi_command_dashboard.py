@@ -434,6 +434,11 @@ def test_real_postgres_protection_incident_lifecycle(monkeypatch):
         drill = backend.civilian_protection_restore_drill(owner)
         assert drill["isolated_restore_verified"] is True
         assert drill["production_restoration_verified"] is False
+        evidence = backend.civilian_protection_restore_evidence(owner)
+        assert evidence["ok"] is True
+        assert evidence["durable_recovery_receipt"] is True
+        assert len(evidence["read_back_checksum_sha256"]) == 64
+        assert evidence["production_restoration_verified"] is False
         probe = backend.record_civilian_protection_event(owner, action="recovery_probe")
         assert probe["ok"] is True
         assert probe["external_delivery"] is False
