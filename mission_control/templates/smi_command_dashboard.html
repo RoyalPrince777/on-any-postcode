@@ -289,11 +289,15 @@
               <form method="post" action="{{ url_for('mission_control.civilian_protection_event') }}">
                 <input type="hidden" name="csrf_token" value="{{ protection_csrf }}">
                 <button class="btn" type="submit" name="action" value="recovery_probe">Verify durable HRM write/readback</button>
+                <button class="btn" type="submit" name="action" value="restore_drill">Run isolated incident restore drill</button>
               </form>
               {% endif %}
             {% endif %}
             {% for division in command.civilian_protection.divisions %}
             <p><strong>{{ division.name }}</strong> · ⚪ {{ division.operational_state }}</p>
+            <details><summary>{{ division.targets|length }} capability targets</summary>
+              <ul>{% for target in division.targets %}<li>{{ target.name }} · ⚪ {{ target.operational_state }}</li>{% endfor %}</ul>
+            </details>
             {% if division.id == 'guardian' %}
             <p><a href="/mission/war-room">Protection review</a></p>
             {% elif division.id == 'cyber_defence' %}
