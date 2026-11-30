@@ -317,3 +317,20 @@ def test_commander_protocol_keeper_is_mandatory_without_new_authority():
     assert private["mission_protocol_keeper"] == keeper
     public = smi_auto.observe("GET", "/the-spot")
     assert public["mission_protocol_keeper"] is None
+
+
+def test_os_challenge_preserve_pair_is_connected_without_authority():
+    for name in ("Shere Khan", "Bagheera"):
+        roles = smi_auto.selected_review_roles(name, auto_mode=False)
+        assert set(roles) == {"Shere Khan", "Bagheera"}
+    assert smi_auto.selected_review_roles("Fox", auto_mode=False) == ("Fox",)
+    contract = smi_auto.mission_protocol_keeper()["challenge_preserve"]
+    assert contract["challenge"]["principle"] == "CHALLENGE"
+    assert contract["preserve"]["principle"] == "PRESERVE"
+    assert contract["review_only"] is True
+    assert contract["runtime_verified"] is False
+    assert contract["independent_verdicts_verified"] is False
+    assert contract["human_authority_final"] is True
+    route = smi_auto.dynamic_anatomy_command("SMI upgrade OS", ("architecture",))
+    assert route["challenge_preserve"] == contract
+    assert route["execution_granted"] is False
