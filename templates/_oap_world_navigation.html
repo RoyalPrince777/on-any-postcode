@@ -5,39 +5,47 @@
 .oap-world-nav .world-doors{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .oap-world-nav a{display:block;padding:12px;border:1px solid var(--line);border-radius:12px;color:var(--text);text-decoration:none}
 .oap-world-nav small{display:block;margin-top:5px;color:var(--muted)}
-.oap-world-nav .world-community{grid-column:1/-1}
-.oap-world-nav .world-community div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
+.oap-world-nav .world-group{min-width:0;border:1px solid var(--line);border-radius:12px;padding:12px}
+.oap-world-nav .world-group summary{cursor:pointer;color:var(--gold);font-weight:700}
+.oap-world-nav .world-links{display:grid;gap:8px;margin-top:12px}
 @media(min-width:700px){.oap-world-nav .world-doors{grid-template-columns:repeat(3,minmax(0,1fr))}}
 </style>
 <section class="oap-world-nav" aria-label="Private OAP World development">
 <h2>🌍 OAP World</h2>
 <p><small>My World first · private development · publication locked</small></p>
 <div class="world-doors">
-<div class="world-community">
+<details class="world-group"><summary>The Spot</summary><div class="world-links">
 <a href="/the-spot"><strong>📍 The Spot</strong><small>Empire · postcode to global</small></a>
-<div>
 <a href="/the-link"><strong>🔗 The Link</strong><small>Inside The Spot · connections</small></a>
 <a href="/linkup"><strong>💬 Link Up</strong><small>Inside The Link · protected conversations</small></a>
-</div>
-</div>
 <a href="/the-spot/pulse">📡 Pulse</a>
 <a href="/the-spot/signal">📣 Signal</a>
 <a href="/the-spot/news">📰 OAP Chronicle</a>
 <a href="/the-spot/postcode-rooms">🌍 Global Earth</a>
 <a href="/the-spot/discovery">🧭 Explorer</a>
+</div></details>
+<details class="world-group"><summary>Arena</summary><div class="world-links">
 <a href="/arena">🎮 OAP Arena</a>
 <a href="/arena/chess">♟️ Chess</a>
+</div></details>
+<details class="world-group"><summary>Market & SIKA</summary><div class="world-links">
 <a href="/the-spot/market">🛍️ OAP Market</a>
+<a href="/the-spot/sika">🪙 SIKA</a>
+<a href="/pay/bank">🪙 Pay</a>
+</div></details>
+<details class="world-group"><summary>Media</summary><div class="world-links">
 <a href="/oap-tv">📺 OAP TV</a>
 <a href="/the-spot/music">🎵 OAP Music</a>
 <a href="/the-spot/radio">📻 OAP Radio</a>
+</div></details>
+<details class="world-group"><summary>Movement</summary><div class="world-links">
 <a href="/movement">🗺️ Movement</a>
 <a href="/travel">✈️ Travel</a>
 <a href="/eats">🍲 Eats</a>
-<a href="/the-spot/sika">🪙 SIKA</a>
-<a href="/pay/bank">🪙 Pay</a>
 <a href="/world/languages">🌐 World Languages</a>
+</div></details>
+<details class="world-group"><summary>KORADASO</summary><div class="world-links">
 <a href="/koradaso">🌐 KORADASO<small>Local preview · no publication</small></a>
-
+</div></details>
 </div>
 </section>
