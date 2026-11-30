@@ -258,7 +258,29 @@
             <summary class="intel-head"><strong>Defence &amp; Protection</strong><span class="signal">🟣 Incomplete</span></summary>
             <p>Civilian protection and resilience. Runtime evidence required.</p>
             {% for division in command.civilian_protection.divisions %}
-            <p>{{ division.name }} · ⚪ {{ division.operational_state }}</p>
+            <p><strong>{{ division.name }}</strong> · ⚪ {{ division.operational_state }}</p>
+            {% if division.id == 'guardian' %}
+            <p><a href="/mission/war-room">Protection review</a></p>
+            {% elif division.id == 'cyber_defence' %}
+            <p><a href="/mission/infrastructure">Infrastructure health</a> · <a href="/mission/studio/threat-posture">Studio threat controls (JSON)</a></p>
+            {% elif division.id == 'intelligence' %}
+            <p><a href="/mission/intelligence">Intelligence evidence</a></p>
+            {% elif division.id == 'territorial_awareness' %}
+            <p><a href="{{ url_for('humanitarian_tracker.dashboard') }}">Civilian hazard awareness</a></p>
+            {% elif division.id == 'civil_defence' %}
+            <p><a href="{{ url_for('humanitarian_tracker.dashboard') }}">Emergency tracker</a> · <a href="{{ url_for('humanitarian_tracker.status', refresh=1) }}">Refresh emergency sources</a></p>
+            <fieldset>
+              <legend>Personal emergency preparation (not saved)</legend>
+              <p><label><input type="checkbox"> Emergency contacts available offline</label></p>
+              <p><label><input type="checkbox"> Essential medicines and supplies available</label></p>
+              <p><label><input type="checkbox"> Accessible evacuation and meeting plan agreed</label></p>
+              <p><label><input type="checkbox"> Backup power and communication available</label></p>
+            </fieldset>
+            {% elif division.id == 'counterintelligence' %}
+            <p><a href="/mission/judgement">Permission and governance review</a></p>
+            {% elif division.id == 'strategic_command' %}
+            <p><a href="/mission/war-room">Mission review</a> · <a href="/mission/organism">Continuity and memory</a></p>
+            {% endif %}
             {% endfor %}
           </details>
           <a class="intel" href="{{ command.character.href }}"><div class="intel-head"><strong>SMI Character</strong><span class="signal">🟢 software</span></div><p>{{ command.character.states|length }} governed states · movement bound to state · animation never counts as learning.</p></a>
