@@ -109,3 +109,28 @@ def test_smi_status_exposes_registry_without_changing_world_count():
     assert registry["creates_intelligence_worlds"] is False
     assert registry["creates_agents"] is False
     assert current["validation"]["checks"]["reusable_intelligence_capabilities"] == 26
+
+
+def test_civilian_protection_reuses_existing_capabilities_and_never_grants_authority():
+    current = status()
+    protection = current["civilian_protection"]
+    divisions = protection["divisions"]
+    assert tuple(item["id"] for item in divisions) == (
+        "guardian", "cyber_defence", "intelligence", "territorial_awareness",
+        "civil_defence", "counterintelligence", "strategic_command",
+    )
+    existing = {item.capability_id for item in capabilities()}
+    for item in divisions:
+        assert set(item["existing_capability_ids"]) <= existing
+        assert item["operational_state"] == "unverified"
+    for key in (
+        "independent_execution", "government_authority", "military_operations",
+        "weapons_control", "individual_tracking", "offensive_cyber_operations",
+        "autonomous_dispatch", "production_verified",
+    ):
+        assert protection[key] is False
+    assert protection["guardian_gate_required"] is True
+    assert protection["hrm_evidence_required"] is True
+    assert protection["human_authority_final"] is True
+    assert current["capability_count"] == 26
+    assert current["world_count"] == 7
