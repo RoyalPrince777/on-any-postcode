@@ -302,6 +302,7 @@ def test_protection_requires_authenticated_founder(anonymous_client):
 
 def test_protection_receipt_rejects_invalid_inputs_and_no_durable_store(monkeypatch):
     import pytest
+
     from mission_control import smi_receipt_backend as backend
 
     owner = "11111111-1111-4111-8111-111111111111"
