@@ -310,6 +310,73 @@ _PROTECTION_DIVISIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
 )
 
 
+_PROTECTION_TARGETS: dict[str, tuple[str, ...]] = {
+    "guardian": (
+        "Authentication review",
+        "Permission review",
+        "Session protection",
+        "Safety incident intake",
+        "Human acknowledgement",
+        "Audit evidence",
+        "Escalation review",
+    ),
+    "cyber_defence": (
+        "Owned service health",
+        "Database readiness",
+        "Configuration integrity",
+        "Authorised security logs",
+        "Defensive alert triage",
+        "Patch verification",
+        "Recovery readiness",
+    ),
+    "intelligence": (
+        "Source provenance",
+        "Evidence freshness",
+        "Source comparison",
+        "Uncertainty review",
+        "Civilian risk summaries",
+        "Misinformation review",
+        "Private reporting",
+    ),
+    "territorial_awareness": (
+        "Public weather hazards",
+        "Flood awareness",
+        "Air quality",
+        "Transport disruption",
+        "Accessibility information",
+        "Public shelter information",
+        "Environmental alerts",
+    ),
+    "civil_defence": (
+        "Incident reporting",
+        "Emergency source refresh",
+        "Preparedness checklist",
+        "Private notification inbox",
+        "Acknowledgement",
+        "Reported resolution",
+        "Emergency contact guidance",
+    ),
+    "counterintelligence": (
+        "Access review",
+        "Least privilege",
+        "Credential hygiene",
+        "Data minimisation",
+        "Audit review",
+        "Authorised leak prevention",
+        "Privacy review",
+    ),
+    "strategic_command": (
+        "Mission intake",
+        "Prioritisation",
+        "Existing-agent selection",
+        "Commander review",
+        "HRM independent write/readback",
+        "Restoration verification",
+        "Founder Final",
+    ),
+}
+
+
 def civilian_protection_status() -> dict[str, Any]:
     """Expose an advisory civilian protection scope; never grant execution."""
     return {
@@ -321,9 +388,14 @@ def civilian_protection_status() -> dict[str, Any]:
                 "name": name,
                 "existing_capability_ids": capability_ids,
                 "operational_state": "unverified",
+                "targets": tuple(
+                    {"name": target, "operational_state": "unverified"}
+                    for target in _PROTECTION_TARGETS[division_id]
+                ),
             }
             for division_id, name, capability_ids in _PROTECTION_DIVISIONS
         ),
+        "target_count": sum(len(items) for items in _PROTECTION_TARGETS.values()),
         "commander_role": "mission_protocol_keeper",
         "dynamic_leadership": "existing_agents_only",
         "guardian_gate_required": True,
