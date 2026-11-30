@@ -334,11 +334,33 @@ def civilian_protection_monitor():
     inbox = smi_receipt_backend.civilian_protection_inbox(
         web_security.authenticated_identity()
     )
+    worker = organism_runtime.civilian_protection_observation()
+    alerts = []
+    if db.get("reachable") is not True:
+        alerts.append("Database unavailable")
+    elif db.get("initialized") is not True:
+        alerts.append("Database readiness incomplete")
+    if not inbox["available"]:
+        alerts.append("Private incident inbox unavailable")
+    if not worker.get("fresh"):
+        alerts.append("Scheduled worker evidence missing or stale")
+    unread = [
+        item for item in inbox["incidents"]
+        if not item["acknowledged"] and not item["resolved_reported"]
+    ]
     return _no_store(make_response(jsonify({
         "database_reachable": db.get("reachable") is True,
         "database_initialized": db.get("initialized") is True,
         "hrm_inbox_readable": inbox["available"],
-        "worker_observation": organism_runtime.civilian_protection_observation(),
+        "worker_observation": worker,
+        "service_alerts": alerts,
+        "recent_unacknowledged": len(unread) if inbox["available"] else None,
+        "recent_urgent_unacknowledged": (
+            sum(item["severity"] == "urgent" for item in unread)
+            if inbox["available"] else None
+        ),
+        "notification_scope": "private_browser_polling_latest_50",
+        "external_delivery": False,
         "continuous_monitoring": False,
         "intrusion_detection": False,
         "full_security_verified": False,
