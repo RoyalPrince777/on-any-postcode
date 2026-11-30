@@ -166,3 +166,24 @@ def test_heartbeat_and_single_receipt_do_not_certify_continuous_cycle(monkeypatc
         assert cycle["proof"]["continuous_cycle_proven"] is False
         assert cycle["output_state"] == "REVIEW_REQUIRED"
         assert cycle["light"] == "orange"
+
+
+def test_agent_review_inventory_uses_canonical_passports_without_performance_claims():
+    review = smi_recursive_improvement.agent_review_inventory()
+    assert review["available"] is True
+    assert review["agent_count"] == smi_recursive_improvement.agents.LOCKED_AGENT_COUNT
+    assert len({row["agent_id"] for row in review["agents"]}) == review["agent_count"]
+    assert any(row["agent_id"] == "NIRMATA-001" for row in review["agents"])
+    assert all(row["runtime_evidence_status"] == "UNKNOWN" for row in review["agents"])
+    assert all(row["performance_verified"] is False for row in review["agents"])
+    assert review["upgrades_applied"] is False
+
+
+def test_agent_review_inventory_fails_closed_on_invalid_registry(monkeypatch):
+    monkeypatch.setattr(smi_recursive_improvement.agents, "validate_agent_registry",
+                        lambda **kwargs: {"registry_complete": False})
+    review = smi_recursive_improvement.agent_review_inventory()
+    assert review["available"] is False
+    assert review["agent_count"] is None
+    assert review["agents"] == []
+    assert review["upgrades_applied"] is False
