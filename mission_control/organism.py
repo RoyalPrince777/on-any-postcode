@@ -134,8 +134,8 @@ ORGANISM_SYSTEMS: tuple[dict[str, Any], ...] = (
     {
         "id": "nexus",
         "name": "NEXUS",
-        "anatomy": "Nervous system",
-        "responsibility": "Carries signals between systems; it is not another brain.",
+        "anatomy": "Neck and nervous system",
+        "responsibility": "Connects brain and body and carries signals throughout the organism; it is not another brain.",
         "aliases": (),
     },
     {
@@ -1050,6 +1050,43 @@ def master_functional_links() -> dict[str, Any]:
     return sections
 
 
+def dynamic_anatomy_alignment() -> dict[str, Any]:
+    """Project Founder anatomy alignment onto existing systems; not runtime proof."""
+    return {
+        "nexus": {
+            "system_id": "nexus",
+            "placement": "Neck and nervous bridge",
+            "brain_connection": "brainstem",
+            "internal_perspectives": (
+                {"name": "Octopus", "passport": "ANIMAL-OCTOPUS-001", "function": "Multi-system coordination"},
+                {"name": "Spider", "passport": "ANIMAL-SPIDER-001", "function": "Dependency and duplicate mapping"},
+                {"name": "Queen Bee / Bee Swarm", "passport": None, "function": "Collective coordination; distributed work only when needed"},
+            ),
+            "new_agents_created": False,
+            "execution_granted": False,
+        },
+        "living_kernel": {"system_id": "living_kernel", "placement": "Heart"},
+        "oasis": {"system_id": "oasis", "placement": "Environment"},
+        "signal_intelligence_monitor": {
+            "targets": ("sp_signals", "thalamus"), "placement": "Sensory evidence observation",
+            "mapping_status": "FUNCTIONAL_ALIGNMENT",
+        },
+        "worldstream": {
+            "targets": ("parietal_lobe", "lungs", "sp_signals"),
+            "placement": "World awareness and external exchange",
+            "mapping_status": "PROPOSED_TARGETS_REQUIRE_VERIFICATION",
+        },
+        "living_pulse": {
+            "targets": ("living_kernel",), "placement": "Core heartbeat",
+            "mapping_status": "PROPOSED_TARGETS_REQUIRE_VERIFICATION",
+        },
+        "dynamic_selection": True,
+        "one_brain": True,
+        "runtime_verified": False,
+        "human_authority_final": True,
+    }
+
+
 def master_anatomy_review() -> dict[str, Any]:
     """Expose chart requirements and exact registered brain-region matches.
 
@@ -1076,6 +1113,7 @@ def master_anatomy_review() -> dict[str, Any]:
         "brain_registry_matches": brain_matches,
         "brain_mapping_gaps": brain_gaps,
         "functional_links": master_functional_links(),
+        "dynamic_anatomy_alignment": dynamic_anatomy_alignment(),
         "other_sections_mapping": "Section links proposed; individual parts require review",
         "operational_status": "Unknown",
         "full_organism_verified": False,
