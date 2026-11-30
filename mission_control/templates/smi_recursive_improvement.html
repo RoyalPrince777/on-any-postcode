@@ -46,6 +46,19 @@
     {% endif %}
   </section>
 
+  {% if cycle.get("mandatory_recovery") %}
+  <section class="section" aria-labelledby="mandatory-recovery-title">
+    <p class="eyebrow">SMI Commander · Truth Over Everything</p>
+    <h2 id="mandatory-recovery-title">Mandatory Recovery</h2>
+    <p class="muted">Standing source review. Native execution, repairs and publication are not certified by this view.</p>
+    <details><summary>Seven permanent priorities</summary><div class="grid">
+      {% for item in cycle.mandatory_recovery.priorities %}
+      <article class="card target"><strong>{{ item.priority }}</strong><p>{{ item.finding }}</p><small>Runtime: {{ item.runtime_status }}</small></article>
+      {% endfor %}
+    </div></details>
+  </section>
+  {% endif %}
+
   {% if cycle.get("agent_review") %}
   {% set review = cycle.agent_review %}
   <section class="section" aria-labelledby="agent-review-title">
