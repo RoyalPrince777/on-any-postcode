@@ -132,6 +132,7 @@ def _health_probe(job: RuntimeJob) -> dict[str, Any]:
         "brain_registry_matches": len(chart["brain_registry_matches"]),
         "brain_mapping_gaps": len(chart["brain_mapping_gaps"]),
         "other_sections_mapping": chart["other_sections_mapping"],
+        "dynamic_anatomy_alignment": chart["dynamic_anatomy_alignment"],
         "full_organism_verified": False,
     }
     # Read-only GitHub observation piggybacks on the existing scheduled
