@@ -164,6 +164,7 @@ def _health_probe(job: RuntimeJob) -> dict[str, Any]:
     local_model = oap_inference_gateway.probe_local(force=True)
     return {
         "kind": "runtime_health_probe",
+        "mission_protocol_keeper": smi_auto.mission_protocol_keeper(),
         "local_model_evidence": {
             "reachable": local_model.get("reachable") is True,
             "model_available": local_model.get("model_available") is True,
