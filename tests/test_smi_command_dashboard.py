@@ -233,3 +233,56 @@ def test_smi_command_dashboard_puts_important_signals_first():
     assert signals[0]["id"] == "inference"
     assert signals[0]["label"] == "SMI Inference"
     assert signals[-1]["id"] == "human_authority"
+
+
+def test_bank_staffing_reuses_canonical_passports_and_keeps_founder_final():
+    from mission_control import agents, oap_bank_intelligence_catalog
+
+    staffing = oap_bank_intelligence_catalog.founder_staffing()
+    canonical = {agent["agent_id"] for agent in agents.AGENT_REGISTRY}
+    leaders = staffing["leadership"]
+    assert [row["id"] for row in leaders] == ["ceo", "manager"]
+    assert all(row["lead"] for row in leaders)
+    assert leaders[0]["lead"]["passport_id"] != leaders[1]["lead"]["passport_id"]
+    departments = staffing["departments"]
+    assert staffing["department_count"] == len(departments) == 33
+    assert len({row["id"] for row in departments}) == 33
+    assert {key for key, _ in oap_bank_intelligence_catalog.DOMAINS} <= {
+        row["id"] for row in departments
+    }
+    for row in leaders + departments:
+        assert row["lead"] and row["reviewer"]
+        assert row["lead"]["passport_id"] in canonical
+        assert row["reviewer"]["passport_id"] in canonical
+        assert row["lead"]["passport_id"] != row["reviewer"]["passport_id"]
+        assert row["runtime_evidence"] == "unknown"
+        assert row["execution_granted"] is False
+        assert row["approval_granted"] is False
+    assert staffing["new_passports_created"] is False
+    assert staffing["agents_executed"] is False
+    assert staffing["public_release_allowed"] is False
+    assert staffing["money_movement"] is False
+    assert staffing["human_authority_final"] is True
+
+
+def test_bank_staffing_recomputes_and_does_not_invent_agents():
+    from mission_control import agents, oap_bank_intelligence_catalog
+
+    empty = oap_bank_intelligence_catalog.founder_staffing(registry=[])
+    assert all(row["lead"] is None and row["reviewer"] is None
+               and row["state"] == "vacant_or_incomplete"
+               for row in empty["leadership"] + empty["departments"])
+    current = oap_bank_intelligence_catalog.founder_staffing()
+    first = current["leadership"][0]["lead"]["passport_id"]
+    revised = oap_bank_intelligence_catalog.founder_staffing(
+        registry=[agent for agent in agents.AGENT_REGISTRY if agent["agent_id"] != first])
+    assert revised["leadership"][0]["lead"]["passport_id"] != first
+    assert "staffing" not in oap_bank_intelligence_catalog.status()
+
+
+def test_bank_staffing_is_connected_to_existing_command_projection():
+    command = smi_command_dashboard.status()
+    staffing = command["financial_mission"]["staffing"]
+    assert staffing["scope"] == "founder_private_advisory"
+    assert staffing["selection_dynamic"] is True
+    assert staffing["public_release_allowed"] is False
