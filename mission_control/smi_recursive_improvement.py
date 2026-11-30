@@ -150,6 +150,14 @@ def agent_review_inventory() -> dict[str, Any]:
                 "upgrade_status": "REVIEW_REQUIRED",
                 "performance_verified": False,
                 "human_intelligence_review": hrm_agent_lifecycle.human_intelligence_review(),
+                "prior_answer_review": {
+                    "status": "AWAITING_PRIVATE_SOURCE_READBACK",
+                    "source": "owner-scoped Organiser conversation archive",
+                    "required": ("attributed_original_answer", "canonical_passport_binding",
+                                 "source_reference", "reflection", "evidence_backed_next_action"),
+                    "creative_dialogue_is_performance_proof": False,
+                    "native_answer_delivery_verified": False,
+                },
             })
         if len({row["agent_id"] for row in rows}) != len(rows):
             raise ValueError("duplicate passport")
