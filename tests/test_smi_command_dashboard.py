@@ -230,3 +230,20 @@ def test_smi_command_dashboard_puts_important_signals_first():
     assert signals[0]["id"] == "inference"
     assert signals[0]["label"] == "SMI Inference"
     assert signals[-1]["id"] == "human_authority"
+
+
+def test_civilian_protection_uses_existing_read_only_dashboard(client):
+    response = client.get("/mission/smi/status")
+    assert response.status_code == 200
+    protection = response.get_json()["civilian_protection"]
+    assert len(protection["divisions"]) == 7
+    assert protection["production_verified"] is False
+    assert protection["independent_execution"] is False
+    assert all(
+        item["operational_state"] == "unverified"
+        for item in protection["divisions"]
+    )
+    page = client.get("/mission/smi").get_data(as_text=True)
+    assert "Defence &amp; Protection" in page
+    for item in protection["divisions"]:
+        assert item["name"] in page
