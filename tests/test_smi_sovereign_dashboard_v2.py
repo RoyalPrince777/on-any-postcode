@@ -20,7 +20,7 @@ def test_sovereign_dashboard_front_surface_is_low_noise_and_control_first():
     html = TEMPLATE.read_text(encoding="utf-8")
     required = (
         "Sovereign Megaverse Intelligence",
-        "Your intelligence, visible without the noise.",
+        "One brain. One living organism.",
         "Essential controls",
         "SMI Character",
         "Movement Intelligence",
