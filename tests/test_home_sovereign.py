@@ -221,3 +221,27 @@ def test_marketplace_uses_local_shop_retail_ux():
         'aria-label="Shop sections"',
     ):
         assert marker in shop
+
+
+def test_koradaso_world_tile_opens_canonical_public_world(client):
+    from html.parser import HTMLParser
+
+    class WorldLinks(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.world_tiles = []
+
+        def handle_starttag(self, tag, attrs):
+            attributes = dict(attrs)
+            if tag == "a" and "tile" in attributes.get("class", "").split():
+                if attributes.get("href") == "/world":
+                    self.world_tiles.append(attributes["href"])
+
+    browser = client.get("/koradaso")
+    assert browser.status_code == 200
+    links = WorldLinks()
+    links.feed(browser.get_data(as_text=True))
+    assert links.world_tiles == ["/world"]
+    world = client.get(links.world_tiles[0])
+    assert world.status_code == 200
+    assert world.get_data() == client.get("/world").get_data() or world.mimetype == "text/html"
