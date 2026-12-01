@@ -32,7 +32,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 public final class MainActivity extends ComponentActivity {
-    private static final String OAP_ORIGIN = "https://on-any-postcode.onrender.com";
+    private static final String OAP_ORIGIN = "https://onanypostcode.global";
     private WebView webView;
     private OapEngineView engineView;
     private EngineDocumentClient engineClient;
@@ -194,9 +194,11 @@ public final class MainActivity extends ComponentActivity {
                         && certified.getHost() != null
                         && certified.getHost().equalsIgnoreCase(origin.getHost())
                         && origin.getPort() == -1
-                        && "/world".equals(origin.getPath());
+                        && ("/world".equals(origin.getPath()) || "/koradaso".equals(origin.getPath()));
                 if (!fromWorld || message == null
-                        || !message.startsWith("OPEN WEB — Leave OAP World and visit ")) {
+                        || !("/world".equals(origin.getPath())
+                        ? message.startsWith("OPEN WEB — Leave OAP World and visit ")
+                        : message.startsWith("OPEN WEB — ") && message.endsWith(" is outside OAP. Continue?"))) {
                     result.cancel();
                     return true;
                 }
