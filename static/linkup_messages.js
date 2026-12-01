@@ -288,7 +288,10 @@
     }
     if (state.sending.has(form)) return;
     const textarea = bodyFor(form);
-    const payload = fixedPayload || {
+    const pending = [...state.pendingRetries.values()].find((entry) =>
+      entry.form === form && entry.payload.recipient_id === recipientFor(form) &&
+      entry.payload.body === (textarea?.value.trim() || ""));
+    const payload = fixedPayload || pending?.payload || {
       recipient_id: recipientFor(form),
       body: textarea?.value.trim() || "",
       ...(state.syncReady &&
@@ -365,6 +368,7 @@
         state.pendingRetries.set(payload.client_message_id, { form, payload });
         showRetry(form, payload, "Offline or interrupted. Safe retry queued.");
       } else {
+        state.pendingRetries.set(payload.client_message_id, { form, payload });
         showRetry(form, payload, message);
       }
     } finally {
