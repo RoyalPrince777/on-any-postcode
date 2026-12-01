@@ -109,6 +109,10 @@ def _collect_weaknesses(
     organism_coherence = organism.get("coherence")
     if isinstance(organism_coherence, Mapping):
         weaknesses.extend(_values(organism_coherence.get("issues")))
+        weaknesses.extend(
+            f"system_evidence_required:{system}"
+            for system in _values(organism_coherence.get("systems_requiring_evidence"))
+        )
 
     for gate in completion.get("missing_proof_gates", ()) or ():
         if isinstance(gate, Mapping):
