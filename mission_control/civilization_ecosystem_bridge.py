@@ -73,7 +73,16 @@ def project(signals: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
         }
         for entry in registry
     )
+    community = civilization.community_intelligence_status()
+    community["capabilities"] = tuple(
+        {**capability,
+         "domain_context_count": counts[capability["domain"]],
+         "context_is_capability_proof": False,
+         "state": "domain_context_only" if counts[capability["domain"]] else "no_evidence"}
+        for capability in community["capabilities"]
+    )
     return {
+        "community_intelligence": community,
         "classification": "read_only_civilization_ecosystem_crosswalk",
         "scope": "founder_internal",
         "domain_count": len(domains),
