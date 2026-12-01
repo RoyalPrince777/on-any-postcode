@@ -1,4 +1,7 @@
-"""OAP Metacognitive Intelligence: bounded Octopus evidence reasoning.
+"""OAP Metacognitive Intelligence: SMI-owned evidence reasoning.
+
+Octopus coordinates evidence review as an existing SMI specialist; it does not
+own metacognition or constitute a separate intelligence.
 
 Caller-provided evidence is *always* untrusted. No boolean supplied by a caller
 can authenticate a source, CI outcome, device result or HRM receipt. The only
