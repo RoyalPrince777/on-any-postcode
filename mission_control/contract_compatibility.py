@@ -118,12 +118,6 @@ def register(app: Flask) -> None:
                 f'<p class="atlas-mini">{_MAP_PURPOSE}</p>',
             )
 
-        if path == "/mission" and ">Provider Fabric</a>" not in page:
-            page = _inject_before_body(
-                page,
-                '<a href="/mission/providers" class="public-door">Provider Fabric</a>',
-            )
-
         if path == "/mission/war-room" and "OAP Live Signal Legend" not in page:
             page = _inject_before_body(
                 page,
