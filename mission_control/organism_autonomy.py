@@ -13,7 +13,7 @@ from typing import Any
 
 from oap.smi.autonomy import SMIAutonomyEngine
 
-from . import oap_core_autonomy, product_cores, routing
+from . import intelligence_alliances, oap_core_autonomy, product_cores, routing
 from .movement_operations import movement_schema_status
 from .organism import (
     BLOCKED_CONSEQUENTIAL_ACTIONS,
@@ -102,7 +102,10 @@ def observe() -> dict[str, Any]:
         "sp_signals": ("sensor_delivery_receipt", None),
         "oap_core": ("autonomy_configuration", oap_core.get("configured")),
         "nexus": ("signal_delivery_receipt", None),
-        "identity": ("passport_registry_validation", checks.get("roster_complete")),
+        "identity": (
+            "passport_registry_validation",
+            bool(architecture.get("passed") and checks.get("roster_complete")),
+        ),
         "smi": ("autonomy_configuration", smi.get("configured")),
         "aegis": ("independent_containment_receipt", None),
         "guardian": ("independent_enforcement_receipt", None),
@@ -232,6 +235,8 @@ def run_cycle() -> dict[str, Any]:
     coherence = coherence_review(observation)
     recovery = recovery_review(coherence)
     growth = growth_proposal(coherence)
+    alliances = intelligence_alliances.get_smi_command_alliances()
+    keeper = alliances["leadership"]["commander"]
     return {
         "kind": "digital_organism_autonomy_cycle",
         "mode": AUTONOMY_MODE,
@@ -239,6 +244,17 @@ def run_cycle() -> dict[str, Any]:
         "coherence": coherence,
         "recovery": recovery,
         "growth": growth,
+        "mission_keeper": {
+            "name": keeper["name"],
+            "role": keeper["role"],
+            "passport_id": keeper["passport_id"],
+            "reports_to": keeper["reports_to"],
+            "registry_validated": observation["system_observations"]["identity"][1],
+            "guardian_hrm_required": alliances["guardian_hrm_required"],
+            "founder_final_required": alliances["founder_final_required"],
+            "runtime_verified": False,
+            "execution_granted": False,
+        },
         "human_authority_final": True,
         "independent_approval": False,
         "independent_execution": False,
