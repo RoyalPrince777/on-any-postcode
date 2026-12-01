@@ -159,7 +159,6 @@ def _health_probe(job: RuntimeJob) -> dict[str, Any]:
                 github_evidence["latest_failure"], token=github_token,
             )
         )
-    if github_evidence.get("latest_failure", {}).get("ready"):
         github_evidence["latest_failure"]["swot_intelligence"] = (
             smi_auto.evidence_swot_for_failed_build(github_evidence["latest_failure"])
         )
