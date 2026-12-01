@@ -115,6 +115,10 @@
       </nav>
 
       <section class="linkup-public-welcome" aria-label="Link Up private communication">
+        <a class="linkup-create-card" href="{{ url_for('auth_page', next=url_for('linkup_front_door', intent='message')) }}">
+          <span aria-hidden="true">💬</span><span><strong>Open Messages</strong><small>Already have My Card? Sign in securely and go straight to your chats.</small></span>
+          <b aria-hidden="true">›</b>
+        </a>
         <p><strong>Simple private chat.</strong> Create My Card, Link with someone, then keep the conversation inside Link Up.</p>
       </section>
     </main>
