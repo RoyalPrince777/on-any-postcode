@@ -168,6 +168,7 @@ body.smi-chat-open .smi-welcome{opacity:0;animation:none}
        {% if receipt and receipt.observed is sameas true %}
        <p>Organism health receipt: {{ receipt.receipt_id }} · <time>{{ receipt.created_at }}</time>.</p>
        <p>Current worker revision: {{ receipt.current_worker_revision }}. Independent certification outstanding.</p>
+       <p>Receipt revision agreement: {{ 'matched' if receipt.receipt_revision_matches_worker is sameas true else ('mismatch' if receipt.receipt_revision_matches_worker is sameas false else 'unknown') }}. A match is not independent proof.</p>
        {% else %}
        <p>Organism health receipt: {{ 'no recent successful receipt' if receipt and receipt.observed is sameas false else 'unknown' }}.</p>
        {% endif %}
