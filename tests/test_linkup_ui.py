@@ -337,3 +337,30 @@ def test_my_emojis_are_private_chat_composer_language():
     assert 'aria-label="My Emojis"' in template
     assert 'title="My Emojis"' in template
     assert "My Emojis stay inside the private chat" in template
+
+
+def test_returning_linkup_member_skips_sign_in(anonymous_client, monkeypatch):
+    from mission_control import web_security
+
+    monkeypatch.setattr(
+        web_security, "current_authenticated_user",
+        lambda: {"id": "00000000-0000-0000-0000-000000000001",
+                 "name": "Returning member", "email": "member@example.test"},
+    )
+    response = anonymous_client.get(
+        "/enter-my-world", query_string={"next": "/linkup?intent=message"}
+    )
+    assert response.status_code == 302
+    assert response.headers["Location"] == "/linkup?intent=message"
+
+
+def test_expired_linkup_session_requires_sign_in(anonymous_client, monkeypatch):
+    from mission_control import web_security
+
+    monkeypatch.setattr(web_security, "current_authenticated_user", lambda: None)
+    response = anonymous_client.get(
+        "/enter-my-world", query_string={"next": "/linkup?intent=message"}
+    )
+    assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store"
+    assert anonymous_client.get("/linkup/messages/status").status_code in (401, 403)
