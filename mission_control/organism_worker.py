@@ -22,7 +22,12 @@ from . import (
     smi_github_failure_evidence,
     smi_auto,
 )
-from .organism_runtime import PostgresRuntimeStore, RuntimeJob, RuntimeLeaseLost, runtime_status
+from .organism_runtime import (
+    PostgresRuntimeStore,
+    RuntimeJob,
+    RuntimeLeaseLost,
+    runtime_status,
+)
 
 Handler = Callable[[RuntimeJob], dict[str, Any]]
 
