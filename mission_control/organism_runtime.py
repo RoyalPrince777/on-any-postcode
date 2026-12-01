@@ -95,6 +95,10 @@ RUNTIME_MIGRATION_CHECKSUM = hashlib.sha256(
 ).hexdigest()
 
 
+class RuntimeLeaseLost(RuntimeError):
+    """The claimed runtime attempt no longer owns a valid lease."""
+
+
 @dataclass(frozen=True, slots=True)
 class RuntimeJob:
     job_id: str
@@ -412,11 +416,12 @@ class PostgresRuntimeStore:
                      state='SUCCEEDED',lease_owner=NULL,lease_expires_at=NULL,
                      completed_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP
                    WHERE job_id=%s AND state='RUNNING' AND lease_owner=%s
+                     AND attempts=%s AND lease_expires_at > clock_timestamp()
                    RETURNING job_id""",
-                (job.job_id, worker),
+                (job.job_id, worker, job.attempts),
             ).fetchone()
             if row is None:
-                raise RuntimeError("job lease lost before completion")
+                raise RuntimeLeaseLost("job lease lost before completion")
             self._receipt(connection, job.job_id, worker, "JOB_SUCCEEDED", "SUCCEEDED", safe_detail)
             _append_runtime_audit(
                 connection,
@@ -435,11 +440,12 @@ class PostgresRuntimeStore:
                 """SELECT attempts,max_attempts,payload,job_type
                    FROM oap_runtime_jobs
                    WHERE job_id=%s AND state='RUNNING' AND lease_owner=%s
+                     AND attempts=%s AND lease_expires_at > clock_timestamp()
                    FOR UPDATE""",
-                (job.job_id, worker),
+                (job.job_id, worker, job.attempts),
             ).fetchone()
             if row is None:
-                raise RuntimeError("job lease lost before failure recording")
+                raise RuntimeLeaseLost("job lease lost before failure recording")
             attempts = int(row[0])
             max_attempts = int(row[1])
             body = _json_object(row[2])
@@ -631,9 +637,13 @@ class PostgresRuntimeStore:
                VALUES (%s,%s::jsonb,%s,%s,%s)
                ON CONFLICT (idempotency_key) DO UPDATE SET
                  idempotency_key=EXCLUDED.idempotency_key
+               WHERE oap_runtime_jobs.job_type=EXCLUDED.job_type
+                 AND oap_runtime_jobs.payload=EXCLUDED.payload
                RETURNING job_id""",
             (job_type, json.dumps(payload), idempotency_key, priority, max_attempts),
         ).fetchone()
+        if row is None:
+            raise ValueError("idempotency_key conflicts with existing job type or payload")
         return str(row[0])
 
     @staticmethod

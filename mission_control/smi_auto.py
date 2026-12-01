@@ -107,7 +107,8 @@ def recommend_matrix_mouse(mission: object) -> dict[str, object] | None:
         return None
     return {
         "agent": "Mouse",
-        "commander": "Morpheus",
+        "commander": "Morpheus",  # Existing Matrix family command, not mission protocol.
+        "mission_protocol_keeper": "Commander",
         "home_world": "matrix",
         "home_system": "Matrix System",
         "role": "Creative Simulation & Edge-Case Intelligence",

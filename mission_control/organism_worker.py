@@ -11,6 +11,8 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
+from oap.smi.oap_mind import assess_octopus_runtime_cycle
+
 from . import (
     autonomy_levels,
     oap_core_autonomy,
@@ -20,7 +22,12 @@ from . import (
     smi_github_failure_evidence,
     smi_runtime_autonomy,
 )
-from .organism_runtime import PostgresRuntimeStore, RuntimeJob, runtime_status
+from .organism_runtime import (
+    PostgresRuntimeStore,
+    RuntimeJob,
+    RuntimeLeaseLost,
+    runtime_status,
+)
 
 Handler = Callable[[RuntimeJob], dict[str, Any]]
 
@@ -61,6 +68,7 @@ def _health_probe(job: RuntimeJob) -> dict[str, Any]:
             )
     oap_core_cycle = oap_core_autonomy.run_cycle()
     smi_cycle = smi_runtime_autonomy.run_cycle()
+    octopus_cycle = assess_octopus_runtime_cycle(smi_cycle)
     organism_cycle = organism_autonomy.run_cycle()
     # Read-only GitHub observation piggybacks on the existing scheduled
     # health probe; no new job type, scheduler or elevated authority.
@@ -96,6 +104,19 @@ def _health_probe(job: RuntimeJob) -> dict[str, Any]:
         "human_authority_present": human_authority_present,
         "oap_core_autonomy": oap_core_cycle,
         "smi_autonomy": smi_cycle,
+        "octopus_coordination": {
+            "status": octopus_cycle.status,
+            "selected_arms": octopus_cycle.selected_arms,
+            "missing_evidence": octopus_cycle.missing_evidence,
+            "next_evidence_action": octopus_cycle.action_required,
+            "self_observation_status": octopus_cycle.self_observation_status,
+            "coherence_review_status": octopus_cycle.coherence_review_status,
+            "independent_self_awareness_claim": octopus_cycle.independent_self_awareness_claim,
+            "arm_execution_verified": octopus_cycle.eight_arm_execution_verified,
+            "execution_granted": octopus_cycle.execution_granted,
+            "runtime_activation_proven": octopus_cycle.runtime_activation_proven,
+            "founder_final": octopus_cycle.founder_final,
+        },
         "organism_autonomy": organism_cycle,
         "github_failure_evidence": github_evidence,
         "human_authority_final": True,
@@ -222,53 +243,60 @@ def run() -> int:
                 stop_event.wait(poll_seconds)
                 continue
             last_job_id = job.job_id
-            handler = HANDLERS.get(job.job_type)
-            if handler is None:
-                state = store.fail(job, worker_id, error_code="handler_not_allowlisted")
-                _log(
-                    "runtime_job_failed",
-                    job_id=job.job_id,
-                    job_type=job.job_type,
-                    state=state,
-                )
-                continue
-
-            autonomy_decision = autonomy_levels.evaluate_runtime_job(job.job_type)
-            if not autonomy_decision["allowed"]:
-                state = store.fail(job, worker_id, error_code="autonomy_policy_blocked")
-                _log(
-                    "runtime_job_failed",
-                    job_id=job.job_id,
-                    job_type=job.job_type,
-                    state=state,
-                    error_code="autonomy_policy_blocked",
-                    autonomy_level=autonomy_decision["configured_level"],
-                    autonomy_reason=autonomy_decision["reason"],
-                )
-                continue
-
             try:
-                result = handler(job)
-                if result.get("consequential_action") is not False:
-                    raise PermissionError("runtime handler crossed authority boundary")
-                store.complete(job, worker_id, result)
-                _log(
-                    "runtime_job_succeeded",
-                    job_id=job.job_id,
-                    job_type=job.job_type,
-                    autonomy_level=autonomy_decision["configured_level"],
-                    a4_supervision_required=autonomy_decision["supervision_required"],
-                )
-            except Exception as exc:  # noqa: BLE001 - failure becomes retry/DLQ receipt.
-                error_code = f"{type(exc).__name__.casefold()}"[:120]
-                state = store.fail(job, worker_id, error_code=error_code)
-                _log(
-                    "runtime_job_failed",
-                    job_id=job.job_id,
-                    job_type=job.job_type,
-                    state=state,
-                    error_code=error_code,
-                )
+                handler = HANDLERS.get(job.job_type)
+                if handler is None:
+                    state = store.fail(job, worker_id, error_code="handler_not_allowlisted")
+                    _log(
+                        "runtime_job_failed",
+                        job_id=job.job_id,
+                        job_type=job.job_type,
+                        state=state,
+                    )
+                    continue
+    
+                autonomy_decision = autonomy_levels.evaluate_runtime_job(job.job_type)
+                if not autonomy_decision["allowed"]:
+                    state = store.fail(job, worker_id, error_code="autonomy_policy_blocked")
+                    _log(
+                        "runtime_job_failed",
+                        job_id=job.job_id,
+                        job_type=job.job_type,
+                        state=state,
+                        error_code="autonomy_policy_blocked",
+                        autonomy_level=autonomy_decision["configured_level"],
+                        autonomy_reason=autonomy_decision["reason"],
+                    )
+                    continue
+    
+                try:
+                    result = handler(job)
+                    if result.get("consequential_action") is not False:
+                        raise PermissionError("runtime handler crossed authority boundary")
+                    store.complete(job, worker_id, result)
+                    _log(
+                        "runtime_job_succeeded",
+                        job_id=job.job_id,
+                        job_type=job.job_type,
+                        autonomy_level=autonomy_decision["configured_level"],
+                        a4_supervision_required=autonomy_decision["supervision_required"],
+                    )
+                except RuntimeLeaseLost:
+                    raise
+                except Exception as exc:  # noqa: BLE001 - failure becomes retry/DLQ receipt.
+                    error_code = f"{type(exc).__name__.casefold()}"[:120]
+                    state = store.fail(job, worker_id, error_code=error_code)
+                    _log(
+                        "runtime_job_failed",
+                        job_id=job.job_id,
+                        job_type=job.job_type,
+                        state=state,
+                        error_code=error_code,
+                    )
+            except RuntimeLeaseLost:
+                _log("runtime_job_lease_lost", job_id=job.job_id,
+                     job_type=job.job_type, attempts=job.attempts)
+                continue
     finally:
         try:
             store.heartbeat(
