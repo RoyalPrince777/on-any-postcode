@@ -41,6 +41,15 @@ def _roundtrip_probe(*, force: bool = False) -> bool:
     ready = False
     try:
         with postgres_db.connect() as connection:
+            # Startup may precede the explicitly authorised schema migration.
+            # Check on the same connection before issuing any probe writes.
+            schema = connection.execute(
+                "SELECT to_regclass('users'), to_regclass('posts')"
+            ).fetchone()
+            if not schema or not all(schema):
+                # Do not cache pre-migration failure: retry after initialization.
+                _probe_cache = None
+                return False
             connection.execute(
                 """INSERT INTO users(id,username,status)
                    VALUES (%s,%s,'active')""",
