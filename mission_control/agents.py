@@ -1,6 +1,6 @@
 """Canonical OAP agent alignment facade.
 
-This module preserves the approved 78-agent registry while enforcing the locked
+This module preserves the approved 77-agent registry while enforcing the locked
 organism boundary:
 
 - OASIS, OAP CORE, NEXUS, Guardian, Living Kernel and HRM are systems/organs,
@@ -90,7 +90,7 @@ INTELLIGENCE_WORLDS: tuple[dict[str, Any], ...] = (
 )
 
 # Non-executing Matrix advisory alliances. These profiles do not inflate the
-# locked 78-agent passport roster or acquire tool/approval permissions.
+# locked 77-agent passport roster or acquire tool/approval permissions.
 # Film-grounded home groups inside the existing SMI Matrix family.
 # These are organisational labels, not additional agents or new passports.
 MATRIX_HOME_GROUPS: tuple[dict[str, Any], ...] = (

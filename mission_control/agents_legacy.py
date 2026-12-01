@@ -88,7 +88,7 @@ INTELLIGENCE_FAMILY_NAMES = tuple(family["name"] for family in INTELLIGENCE_FAMI
 
 # The approved registry target is preserved independently of implementation
 # progress. Missing passports are never fabricated or treated as approved.
-LOCKED_AGENT_COUNT = 78
+LOCKED_AGENT_COUNT = 77
 
 INTELLIGENCE_PROVIDERS: tuple[dict[str, str], ...] = (
     {"id": "gpt", "name": "GPT", "type": "Cloud provider"},
@@ -339,7 +339,6 @@ AGENT_SPECS: tuple[dict[str, Any], ...] = (
     _spec("ANIMAL-CHEETAH-001", "Cheetah", "animal", "Speed Readiness Analyst", "Assess whether a recommendation can move quickly without losing safety.", ("Readiness analysis", "Speed assessment", "Constraint checking")),
     _spec("ANIMAL-SPIDER-001", "Spider", "animal", "Network Pattern Mapper", "Map relationships and dependencies across complex networks.", ("Network mapping", "Dependency analysis", "Relationship review")),
     _spec("ANIMAL-DOLPHIN-001", "Dolphin", "animal", "Communication Interpreter", "Interpret communication patterns and improve human-facing clarity.", ("Communication analysis", "Tone review", "Message translation")),
-    _spec("ANIMAL-SNAKE-001", "Snake", "animal", "Change Signal Analyst", "Detect subtle change signals and surface them for Guardian review.", ("Change detection", "Signal analysis", "Risk escalation")),
     _spec("ANIMAL-TIGER-001", "Tiger", "animal", "Focus Analyst", "Narrow complex work to the safest highest-value next action.", ("Prioritisation", "Focus analysis", "Action framing")),
     _spec("ANIMAL-HORSE-001", "Horse", "animal", "Movement Planner", "Plan coordinated movement and operational momentum.", ("Movement planning", "Logistics analysis", "Momentum review")),
     _spec("ANIMAL-STAG-001", "Stag", "animal", "Balance Steward", "Assess balance, harmony and long-term alignment.", ("Balance analysis", "Alignment review", "Long-term reasoning")),
@@ -589,7 +588,7 @@ def validate_agent_registry(
     banned_names = [
         name
         for name in canonical_names
-        if _normalise(name) == "kaa" or "council" in name.casefold()
+        if _normalise(name) in {"snake", "cypher", "kaa"} or "council" in name.casefold()
     ]
     if banned_names:
         errors.append("Prohibited or legacy names found: " + ", ".join(banned_names))

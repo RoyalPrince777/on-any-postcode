@@ -72,13 +72,13 @@ def test_agent_registry_is_unique_safe_and_contains_confirmed_agents():
     assert validation["passed"] is True
     assert validation["ready_for_activation"] is False
     assert validation["errors"] == []
-    assert validation["checks"]["registered_agents"] == 78
-    assert validation["checks"]["locked_agent_count"] == 78
+    assert validation["checks"]["registered_agents"] == 77
+    assert validation["checks"]["locked_agent_count"] == 77
     assert validation["checks"]["missing_passports"] == 0
     assert validation["checks"]["roster_complete"] is True
     assert validation["registry_complete"] is True
     assert validation["checks"]["proposed_passports"] == 0
-    assert validation["checks"]["human_approved_passports"] == 78
+    assert validation["checks"]["human_approved_passports"] == 77
     assert validation["checks"]["duplicate_agent_ids"] == 0
     assert validation["checks"]["duplicate_agent_names"] == 0
     assert validation["checks"]["duplicate_approved_roles"] == 0
@@ -151,8 +151,8 @@ def test_approved_roles_are_complete_without_provider_assignments():
     )
 
 
-def test_all_78_approved_passports_remain_runtime_disabled():
-    assert len(agents.AGENT_REGISTRY) == 78
+def test_all_77_approved_passports_remain_runtime_disabled():
+    assert len(agents.AGENT_REGISTRY) == 77
     assert all(agent["role_status"] == "Approved" for agent in agents.AGENT_REGISTRY)
     assert all(agent["provider_ids"] == () for agent in agents.AGENT_REGISTRY)
     assert all(

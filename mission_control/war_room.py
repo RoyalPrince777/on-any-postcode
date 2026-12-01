@@ -541,21 +541,21 @@ def _core_ratings(snapshot: Mapping[str, Mapping[str, Any]]) -> list[dict[str, A
         ),
         _rating(
             item_id="agent_registry",
-            name="78 Agent Passports",
+            name="77 Agent Passports",
             category="Command and governance",
             summary="Unique family, role and Soul–Mind–Body passport for every agent.",
             stages=_stages(
                 int(agent_status.get("checks", {}).get("locked_agent_count") or 0)
-                == 78,
+                == 77,
                 int(agent_status.get("checks", {}).get("registered_agents") or 0)
-                == 78,
+                == 77,
                 bool(agent_status.get("passed"))
                 and bool(agent_status.get("registry_complete")),
                 bool(agent_status.get("ready_for_activation")),
                 False,
                 (
-                    "Registry target remains 78 agents",
-                    "All 78 passports are implemented",
+                    "Registry target remains 77 agents",
+                    "All 77 passports are implemented",
                     "Duplicate-role and passport validation passes",
                     "Human activation and provider assignments are ready",
                     "Bounded production advisory outcomes are certified",
@@ -1259,7 +1259,7 @@ def _conflict_audit(snapshot: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]
     }
     kaa_registered = "kaa" in registered_names
     if kaa_registered:
-        errors.append("Kaa must remain absent unless Human Authority explicitly approves it")
+        errors.append("Founder-excluded identity must remain absent")
 
     return {
         "passed": not errors,
