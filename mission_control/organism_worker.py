@@ -22,7 +22,7 @@ from . import (
     smi_github_failure_evidence,
     smi_auto,
 )
-from .organism_runtime import PostgresRuntimeStore, RuntimeJob, runtime_status
+from .organism_runtime import PostgresRuntimeStore, RuntimeJob, RuntimeLeaseLost, runtime_status
 
 Handler = Callable[[RuntimeJob], dict[str, Any]]
 
@@ -276,9 +276,9 @@ def run() -> int:
                         autonomy_level=autonomy_decision["configured_level"],
                         a4_supervision_required=autonomy_decision["supervision_required"],
                     )
+                except RuntimeLeaseLost:
+                    raise
                 except Exception as exc:  # noqa: BLE001 - failure becomes retry/DLQ receipt.
-                    if isinstance(exc, RuntimeError) and str(exc) == "job lease lost before completion":
-                        raise
                     error_code = f"{type(exc).__name__.casefold()}"[:120]
                     state = store.fail(job, worker_id, error_code=error_code)
                     _log(
@@ -288,12 +288,7 @@ def run() -> int:
                         state=state,
                         error_code=error_code,
                     )
-            except RuntimeError as exc:
-                if str(exc) not in {
-                    "job lease lost before completion",
-                    "job lease lost before failure recording",
-                }:
-                    raise
+            except RuntimeLeaseLost:
                 _log("runtime_job_lease_lost", job_id=job.job_id,
                      job_type=job.job_type, attempts=job.attempts)
                 continue
