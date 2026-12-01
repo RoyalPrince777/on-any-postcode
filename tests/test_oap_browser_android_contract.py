@@ -35,10 +35,9 @@ def test_oap_browser_has_approved_minimal_navigation_controls():
         "webView.goBack()",
     ):
         assert marker in source
-    for removed in ('navButton("›")', 'navButton("↻")', 'navButton("Go")'):
-        assert removed not in source
-    for removed in ('navButton("›")', 'navButton("↻")', 'navButton("Go")'):
-        assert removed not in source
+    assert 'navButton("›")' in source
+    assert 'navButton("↻")' in source
+    assert 'navButton("Go")' not in source
 
 
 
