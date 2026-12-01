@@ -106,6 +106,19 @@ def send_message():
         return _failure(exc)
 
 
+@bp.get("/linkup/messages/recovery/<client_message_id>")
+@web_security.login_required(api=True)
+def recover_message(client_message_id: str):
+    identity, _user = _identity_user()
+    try:
+        receipt = product_store.recover_sent_message(identity, client_message_id)
+        if receipt is None:
+            return _error("message_not_found", 404)
+        return _no_store(make_response(jsonify(receipt=receipt)))
+    except MESSAGE_ERRORS as exc:
+        return _failure(exc)
+
+
 @bp.get("/linkup/messages/incoming")
 @web_security.login_required(api=True)
 def incoming_messages():
