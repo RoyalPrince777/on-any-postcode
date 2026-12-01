@@ -1,4 +1,5 @@
 from pathlib import Path
+
 from jinja2 import Environment
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -16,3 +17,4 @@ def test_royal_public_navigation_recovered():
     assert "data-linkup-thread" in private
     assert "oap_csrf_token" in private
     assert "my_card_page" in public
+
