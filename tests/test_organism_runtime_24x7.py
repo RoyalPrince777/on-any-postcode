@@ -156,6 +156,11 @@ def test_latest_health_receipt_is_read_only_and_not_independent(monkeypatch):
     assert result["observed"] is True
     assert result["independently_verified"] is False
     assert result["current_worker_revision"] == "worker-revision"
+    assert result["receipt_revision_matches_worker"] is None
+    conn.row[3]["runtime_revision"] = "old-revision"
+    assert organism_runtime.latest_health_receipt()["receipt_revision_matches_worker"] is False
+    conn.row[3]["runtime_revision"] = "worker-revision"
+    assert organism_runtime.latest_health_receipt()["receipt_revision_matches_worker"] is True
     assert result["system_observations"]["guardian"][1] is None
     conn.row[3]["consequential_action"] = True
     assert organism_runtime.latest_health_receipt()["observed"] is None
