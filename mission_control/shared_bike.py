@@ -169,6 +169,10 @@ def _normalize_vehicle(
     radius_km: float,
     source: str = "operator_public_gbfs",
 ) -> dict[str, Any] | None:
+    # Availability must be explicit; missing or malformed flags fail closed.
+    if any(type(vehicle.get(key)) not in (bool, int) or vehicle.get(key) != 0
+           for key in ("is_reserved", "is_disabled")):
+        return None
     try:
         lat = float(vehicle.get("lat"))
         lon = float(vehicle.get("lon"))
