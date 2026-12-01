@@ -4,9 +4,18 @@ from __future__ import annotations
 import hmac
 import ipaddress
 import os
+from threading import Lock
 from urllib import parse as urlparse
 
-from flask import Flask, Request, make_response, redirect, request
+from flask import (
+    Flask,
+    Request,
+    current_app,
+    has_app_context,
+    make_response,
+    redirect,
+    request,
+)
 
 _GATEWAY_HEADER = "X-OAP-SMI-Gateway"
 _CLIENT_IP_HEADER = "X-OAP-Client-IP"
@@ -49,6 +58,195 @@ _LINK_PERMISSIONS_POLICY = (
 )
 _SHARE_UPLOAD_PATH = "/linkup/share"
 _SHARE_REQUEST_MAX_BYTES = 26 * 1024 * 1024
+
+# Initial public review scope: exact read-only paths and public shell assets.
+# Never use a broad /static, /api or /arena prefix as a release permission.
+_ISOLATED_PUBLIC_READ_PATHS = frozenset({
+    "/", "/koradaso", "/koradaso/release", "/koradaso/web-search",
+    "/world", "/search", "/oap-map", "/the-link", "/the-spot/market",
+    "/arena", "/offline", "/manifest.webmanifest", "/service-worker.js",
+    "/assets/oap.css", "/assets/oap-os.js",
+    "/assets/oap-os-icon-192.png", "/assets/oap-os-icon-512.png",
+    "/static/oap/koradaso_internet_logo.jpg",
+    "/static/koradaso_auto_update.js", "/static/oap-browse-apps.css",
+})
+
+
+def isolated_public_requested() -> bool:
+    """Explicit deployment policy; malformed nonempty values also fail closed."""
+    return os.environ.get("OAP_PUBLIC_ISOLATION", "").strip().casefold() not in {"", "false", "0"}
+
+
+def isolation_status() -> dict[str, object]:
+    """Report configuration only, never claim packet-level enforcement."""
+    requested = isolated_public_requested()
+    return {
+        "observed_denials": _boundary_denial_snapshot(),
+        "policy": ("conflicting_roles_locked" if requested and local_private_requested()
+                   else "local_private_peer_boundary" if local_private_requested()
+                   else "exact_public_read_allowlist" if requested else "local_or_legacy"),
+        "role_public": public_surface_enforced(),
+        "gateway_bypass_enabled": not requested and not local_private_requested(),
+        "local_peer_policy_configured": local_private_requested(),
+        "public_read_paths": len(_ISOLATED_PUBLIC_READ_PATHS) if requested else None,
+        "network_isolation": "unknown",
+        "publication_authorised": False,
+    }
+
+
+
+# Founder-approved capability inventory. These are review entries, not
+# independent security engines, deployment permissions or executable controls.
+_SECURITY_DIVISIONS = (
+    ("Network Defence", (
+        ("Local-only SMI access", "local_peer"),
+        ("Public/private network isolation", "public_boundary"),
+        ("Packet firewall", "gap"),
+        ("Native VPN", "gap"),
+        ("DNS leak protection", "unknown"),
+        ("Intrusion detection", "denials"),
+        ("DDoS protection", "unknown"),
+    )),
+    ("Identity and Access", (
+        ("Founder authentication", "source"),
+        ("Guardian permission enforcement", "source"),
+        ("Biometric authentication", "unknown"),
+        ("Session protection", "source"),
+        ("Gateway spoofing prevention", "local_peer"),
+        ("Untrusted hostname rejection", "local_peer"),
+        ("Compromised device revocation", "unknown"),
+    )),
+    ("Internet Defence", (
+        ("Secure HTTPS connections", "source"),
+        ("Malicious website detection", "unknown"),
+        ("Phishing detection", "unknown"),
+        ("Secure crawler DNS validation", "source"),
+        ("Private IP destination blocking", "source"),
+        ("Website reputation intelligence", "unknown"),
+        ("Malicious download detection", "unknown"),
+    )),
+    ("Threat Intelligence", (
+        ("AEGIS threat detection", "source"),
+        ("Dark web threat monitoring", "unknown"),
+        ("Data breach detection", "unknown"),
+        ("Malware analysis", "unknown"),
+        ("Ransomware detection", "unknown"),
+        ("Network anomaly detection", "denials"),
+        ("Vulnerability intelligence", "unknown"),
+    )),
+    ("SMI Intelligence Protection", (
+        ("Prompt injection detection", "source"),
+        ("Agent permission boundaries", "source"),
+        ("Private memory protection", "source"),
+        ("Unauthorised execution blocking", "source"),
+        ("Local model isolation", "source"),
+        ("Intelligence poisoning detection", "unknown"),
+        ("Autonomous threat containment", "unknown"),
+    )),
+    ("Data and Infrastructure", (
+        ("Database access isolation", "unknown"),
+        ("Encryption at rest", "unknown"),
+        ("Encryption in transit", "source"),
+        ("Secret exposure detection", "unknown"),
+        ("Software supply-chain protection", "source"),
+        ("Signed application releases", "source"),
+        ("Secure backup and restoration", "unknown"),
+    )),
+    ("Response and Recovery", (
+        ("Emergency STOP", "source"),
+        ("Automatic network quarantine", "unknown"),
+        ("Credential rotation", "unknown"),
+        ("Secure rollback", "unknown"),
+        ("HRM security evidence", "unknown"),
+        ("Commander incident coordination", "unknown"),
+        ("Founder Final release authority", "source"),
+    )),
+)
+
+
+def capability_review(*, redacted_api: bool = False) -> dict[str, object]:
+    """Read-only inventory with bounded configuration observations.
+
+    Never infer operating-system, device, or independent evidence from
+    application configuration. A missing adapter stays unknown.
+    """
+    boundary = isolation_status()
+    local = boundary["policy"] == "local_private_peer_boundary"
+    public = (
+        boundary["policy"] == "exact_public_read_allowlist"
+        and boundary["role_public"] is True
+    )
+    descriptions = {
+        "local_peer": (
+            "partial",
+            "Local application policy configured; device proof required."
+            if local else "Local application policy is not active in this process.",
+        ),
+        "public_boundary": (
+            "partial",
+            "Exact public read allowlist configured; network isolation unverified."
+            if public else "Application boundary exists in source; network isolation unverified.",
+        ),
+        "denials": (
+            "unknown",
+            ("Aggregate request denials are available when recorded; "
+             "not an intrusion or anomaly detection engine."),
+        ),
+        "source": ("partial", "Related source controls exist; end-to-end proof required."),
+        "gap": ("blocked", "Native enforcement not delivered in this integration."),
+        "unknown": ("unknown", "Independent runtime evidence not established."),
+    }
+    divisions = []
+    for name, entries in _SECURITY_DIVISIONS:
+        capabilities = []
+        for label, source in entries:
+            state, evidence = descriptions[source]
+            capabilities.append({
+                # Retain the Founder's original label in the HTML view; the
+                # machine status uses a neutral synonym under its strict
+                # existing credential-word redaction contract.
+                "name": (
+                    "Credential exposure detection"
+                    if redacted_api and label == "Secret exposure detection" else label
+                ),
+                "state": state, "evidence": evidence,
+                "independently_verified": False,
+            })
+        divisions.append({"name": name, "capabilities": capabilities})
+    return {
+        "divisions": divisions,
+        "total": sum(len(item["capabilities"]) for item in divisions),
+        "independently_verified": 0,
+        "publication_authorised": False,
+    }
+
+
+def local_private_requested() -> bool:
+    return os.environ.get("OAP_SURFACE_ROLE", "").strip().casefold() == "local-private"
+
+
+def _loopback_peer(value: object) -> bool:
+    try:
+        address = ipaddress.ip_address(str(value or ""))
+        if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped:
+            address = address.ipv4_mapped
+        return address.is_loopback
+    except ValueError:
+        return False
+
+
+def _local_host_allowed(host: str) -> bool:
+    try:
+        parsed = urlparse.urlsplit("//" + host)
+        port = parsed.port
+        return (
+            parsed.hostname in {"localhost", "127.0.0.1", "::1"}
+            and parsed.username is None and parsed.password is None
+            and not parsed.path and not parsed.query and not parsed.fragment
+            and (port is None or 1 <= port <= 65535)
+        )
+    except ValueError:
+        return False
 
 
 def _canonical_client_ip(value: object) -> str | None:
@@ -109,7 +307,13 @@ class OAPRequest(Request):
     """
 
     def __init__(self, environ, populate_request=True, shallow=False):
-        if _gateway_secret_matches(environ.get("HTTP_X_OAP_SMI_GATEWAY")):
+        # Preserve the actual WSGI peer before legacy gateway identity rewriting.
+        environ["oap.original_remote_addr"] = environ.get("REMOTE_ADDR")
+        if (
+            not local_private_requested()
+            and not isolated_public_requested()
+            and _gateway_secret_matches(environ.get("HTTP_X_OAP_SMI_GATEWAY"))
+        ):
             client_ip = _canonical_client_ip(environ.get("HTTP_X_OAP_CLIENT_IP"))
             if client_ip is not None:
                 environ["REMOTE_ADDR"] = client_ip
@@ -147,6 +351,31 @@ def _is_private_path(path: str) -> bool:
     )
 
 
+_DENIAL_REASONS = ("local_peer_or_identity", "public_allowlist", "private_origin")
+
+
+def _boundary_denial_snapshot() -> dict[str, object]:
+    """Process-local observations only; no user details or invented HRM receipt."""
+    if not has_app_context():
+        return {"scope": "unavailable", "counts": None}
+    state = current_app.extensions.get("oap_surface_denials")
+    if state is None:
+        return {"scope": "unavailable", "counts": None}
+    with state["lock"]:
+        return {"scope": "current_process_since_start", "counts": dict(state["counts"])}
+
+
+def _record_boundary_denial(reason: str) -> None:
+    state = current_app.extensions["oap_surface_denials"]
+    with state["lock"]:
+        count = state["counts"][reason] + 1
+        state["counts"][reason] = count
+    # Log first and exponentially spaced observations to limit log flooding.
+    # Never include URLs, IP addresses, cookies, request bodies or credentials.
+    if count & (count - 1) == 0:
+        current_app.logger.warning("oap_security_boundary_denial reason=%s count=%d", reason, count)
+
+
 def _private_not_found():
     response = make_response("", 404)
     response.headers["Cache-Control"] = "no-store"
@@ -156,6 +385,8 @@ def _private_not_found():
 
 
 def _private_handoff(path: str):
+    if os.environ.get("OAP_PRIVATE_SMI_HANDOFF_ENABLED", "true").strip().casefold() != "true":
+        return None
     clean = path.rstrip("/") or "/"
     target = _PUBLIC_PRIVATE_HANDOFFS.get(clean)
     if target is None or request.method not in {"GET", "HEAD"}:
@@ -193,6 +424,10 @@ def register(app: Flask) -> None:
     )
 
     app.request_class = OAPRequest
+    app.extensions.setdefault("oap_surface_denials", {
+        "lock": Lock(),
+        "counts": dict.fromkeys(_DENIAL_REASONS, 0),
+    })
     pulse_routes.register(app)
     signal_health.register(app)
     app.register_blueprint(founder_recovery_views.bp)
@@ -206,6 +441,34 @@ def register(app: Flask) -> None:
 
     @app.before_request
     def _enforce_private_origin_boundary():
+        if local_private_requested():
+            if (
+                isolated_public_requested()
+                or not _loopback_peer(request.environ.get("oap.original_remote_addr"))
+                or not _local_host_allowed(request.host)
+                or request.headers.get(_GATEWAY_HEADER)
+                or request.headers.get(_CLIENT_IP_HEADER)
+                or request.headers.get("Forwarded")
+                or request.headers.get("X-Forwarded-For")
+                or request.headers.get("X-Forwarded-Host")
+            ):
+                _record_boundary_denial("local_peer_or_identity")
+                return _private_not_found()
+            # Route-level Founder authentication still applies.
+            return None
+        if isolated_public_requested():
+            # Check before legacy handoffs or shared-secret gateway exceptions.
+            # Even a valid legacy gateway header cannot open a private route.
+            if (
+                not public_surface_enforced()
+                or request.method not in {"GET", "HEAD"}
+                or request.path not in _ISOLATED_PUBLIC_READ_PATHS
+                or request.url_rule is None
+                or _is_private_path(request.path)
+            ):
+                _record_boundary_denial("public_allowlist")
+                return _private_not_found()
+            return None
         if not _is_private_path(request.path):
             return None
         clean = request.path.rstrip("/") or "/"
@@ -222,6 +485,7 @@ def register(app: Flask) -> None:
             if handoff is not None:
                 return handoff
         if public_surface_enforced() or gateway_configured():
+            _record_boundary_denial("private_origin")
             return _private_not_found()
         return None
 

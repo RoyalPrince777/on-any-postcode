@@ -80,3 +80,16 @@ def test_home_node_inference_worker_is_required_for_green_documented_status():
     assert "worker_recently_seen=true" in DOC
     assert "first_party_inference_ready=true" in DOC
     assert "scripts/oap_home_node_inference_worker.py" in DOC
+
+
+def test_local_power_and_status_share_the_same_database_boundary():
+    assert '--local-private|--local-status)' in RUNNER
+    assert "OAP_INFERENCE_OFFLINE_ONLY=1 OAP_INFERENCE_COMPATIBILITY_FALLBACK=0" in RUNNER
+    assert "OAP_HOME_NODE_BRIDGE_ENABLED=0" in RUNNER
+    assert "unset RENDER_GIT_COMMIT" in RUNNER
+    assert 'conninfo_to_dict(postgres_db._database_url())' in RUNNER
+    assert 'database host must be an explicit loopback address' in RUNNER
+    assert 'latest_health_receipt()' in RUNNER
+    assert '"independent_certification": False' in RUNNER
+    assert 'termux_home_node_run.sh" --local-status' in STATUS
+    assert '--bridge)' in STATUS

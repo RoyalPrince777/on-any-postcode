@@ -13,16 +13,17 @@ from typing import Any
 
 from oap.smi.autonomy import SMIAutonomyEngine
 
-from . import oap_core_autonomy, product_cores, routing
+from . import intelligence_alliances, oap_core_autonomy, product_cores, routing
 from .movement_operations import movement_schema_status
 from .organism import (
     BLOCKED_CONSEQUENTIAL_ACTIONS,
     BODY_ORGANS,
     ORGANISM_SIGNAL_PATH,
+    ORGANISM_SYSTEMS,
     SAFE_AUTONOMY_ACTIONS,
     validate_architecture,
 )
-from .organism_runtime import runtime_status
+from .organism_runtime import latest_health_receipt, runtime_status
 
 AUTONOMY_MODE = "BOUNDED_AUTONOMOUS"
 
@@ -62,6 +63,11 @@ def observe() -> dict[str, Any]:
     """Read the organism's current architecture and operational readiness."""
     architecture = validate_architecture()
     runtime = _safe_snapshot(runtime_status, error_code="runtime_status_unavailable")
+    receipt = (
+        _safe_snapshot(latest_health_receipt, error_code="health_receipt_unavailable")
+        if runtime.get("schema_ready") and runtime.get("worker_fresh")
+        else {}
+    )
     products = _safe_snapshot(
         product_cores.product_core_schema_status,
         error_code="product_core_status_unavailable",
@@ -88,6 +94,32 @@ def observe() -> dict[str, Any]:
         }
         for organ in BODY_ORGANS
     )
+    # Read the canonical registry on every cycle. Evidence from one organ
+    # never certifies the others. Unknown is explicit, not a simulated result.
+    checks = architecture.get("checks") or {}
+    observations = {
+        "oasis": ("worker_heartbeat", runtime.get("worker_fresh")),
+        "sp_signals": ("sensor_delivery_receipt", None),
+        "oap_core": ("autonomy_configuration", oap_core.get("configured")),
+        "nexus": ("signal_delivery_receipt", None),
+        "identity": (
+            "passport_registry_validation",
+            bool(architecture.get("passed") and checks.get("roster_complete")),
+        ),
+        "smi": ("autonomy_configuration", smi.get("configured")),
+        "aegis": ("independent_containment_receipt", None),
+        "guardian": ("independent_enforcement_receipt", None),
+        "war_room": ("recorded_review_receipt", None),
+        "human_authority": ("current_founder_decision_receipt", None),
+        "living_kernel": ("runtime_schema", runtime.get("schema_ready")),
+        "body_systems": ("product_schema", products.get("schema_ready")),
+        "memory": ("durable_receipt_readback", receipt.get("observed")),
+    }
+    system_observations = {
+        system["id"]: list(observations.get(system["id"], ("unmapped", None)))
+        for system in ORGANISM_SYSTEMS
+    }
+
     return {
         "kind": "organism_observation",
         "architecture_ready": bool(architecture.get("passed")),
@@ -99,6 +131,8 @@ def observe() -> dict[str, Any]:
         "oap_core_autonomy_ready": bool(oap_core.get("configured")),
         "smi_autonomy_ready": bool(smi.get("configured")),
         "body_organs": organs,
+        "system_observations": system_observations,
+        "independent_system_certification": False,
         "read_only": True,
         "consequential_action": False,
     }
@@ -133,11 +167,22 @@ def coherence_review(observation: dict[str, Any] | None = None) -> dict[str, Any
     if escaped:
         issues.append("organ_authority_boundary_failed")
 
+    missing = []
+    observations = evidence.get("system_observations") or {}
+    for system in ORGANISM_SYSTEMS:
+        entry = observations.get(system["id"])
+        if not isinstance(entry, (tuple, list)) or len(entry) != 2 or entry[1] is not True:
+            missing.append(system["id"])
+    if missing:
+        issues.append("canonical_system_evidence_incomplete")
+
     return {
         "kind": "organism_coherence_review",
         "coherent": not issues,
         "issues": tuple(issues[:20]),
         "body_organs_checked": len(evidence.get("body_organs", ())),
+        "systems_requiring_evidence": tuple(missing),
+        "independent_system_certification": False,
         "review_only": True,
         "consequential_action": False,
     }
@@ -165,7 +210,11 @@ def growth_proposal(review: dict[str, Any] | None = None) -> dict[str, Any]:
     """Turn observed drift into governed organism-growth proposals."""
     coherence = review or coherence_review()
     issues = tuple(str(issue) for issue in coherence.get("issues", ()))[:20]
-    proposed = tuple(f"review:{issue}" for issue in issues)
+    missing = set(coherence.get("systems_requiring_evidence", ()))
+    proposed = (
+        *(f"review:{issue}" for issue in issues),
+        *(f"collect_evidence:{system['id']}" for system in ORGANISM_SYSTEMS if system["id"] in missing),
+    )
     if not proposed:
         proposed = ("maintain_current_organism_configuration",)
     return {
@@ -186,6 +235,8 @@ def run_cycle() -> dict[str, Any]:
     coherence = coherence_review(observation)
     recovery = recovery_review(coherence)
     growth = growth_proposal(coherence)
+    alliances = intelligence_alliances.get_smi_command_alliances()
+    keeper = alliances["leadership"]["commander"]
     return {
         "kind": "digital_organism_autonomy_cycle",
         "mode": AUTONOMY_MODE,
@@ -193,6 +244,17 @@ def run_cycle() -> dict[str, Any]:
         "coherence": coherence,
         "recovery": recovery,
         "growth": growth,
+        "mission_keeper": {
+            "name": keeper["name"],
+            "role": keeper["role"],
+            "passport_id": keeper["passport_id"],
+            "reports_to": keeper["reports_to"],
+            "registry_validated": observation["system_observations"]["identity"][1],
+            "guardian_hrm_required": alliances["guardian_hrm_required"],
+            "founder_final_required": alliances["founder_final_required"],
+            "runtime_verified": False,
+            "execution_granted": False,
+        },
         "human_authority_final": True,
         "independent_approval": False,
         "independent_execution": False,

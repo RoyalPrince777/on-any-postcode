@@ -112,6 +112,24 @@ def test_public_surface_still_fails_closed_if_gateway_secret_is_missing(monkeypa
     assert forged.headers["Cache-Control"] == "no-store"
 
 
+def test_selfhost_public_edge_keeps_founder_and_all_in_private(monkeypatch):
+    compose = Path("deploy/selfhost/compose.yaml").read_text()
+    assert 'OAP_SURFACE_ROLE: "public"' in compose
+    assert 'OAP_PRIVATE_SMI_HANDOFF_ENABLED: "false"' in compose
+    monkeypatch.setenv("OAP_SURFACE_ROLE", "public")
+    monkeypatch.setenv("OAP_PRIVATE_SMI_HANDOFF_ENABLED", "false")
+    monkeypatch.delenv("OAP_SMI_GATEWAY_SECRET", raising=False)
+    app = Flask(__name__)
+    surface_security.register(app)
+    client = app.test_client()
+
+    for path in ("/auth", "/mission", "/mission/ollama", "/mission/all-in-ai/app"):
+        response = client.get(path)
+        assert response.status_code == 404
+        assert response.headers["Cache-Control"] == "no-store"
+        assert "Location" not in response.headers
+
+
 def test_trusted_gateway_repairs_stale_private_aliases(monkeypatch):
     monkeypatch.setenv("OAP_SURFACE_ROLE", "public")
     monkeypatch.setenv("OAP_SMI_GATEWAY_SECRET", "s" * 48)
@@ -282,3 +300,47 @@ def test_render_blueprint_keeps_public_and_smi_image_services_free():
     assert "plan: starter" not in content
     assert "type: worker" not in content
     assert "name: oap-routing" not in content
+
+
+def test_isolated_public_denies_private_even_with_legacy_secret(monkeypatch):
+    monkeypatch.setenv("OAP_SURFACE_ROLE", "public")
+    monkeypatch.setenv("OAP_PUBLIC_ISOLATION", "true")
+    monkeypatch.setenv("OAP_SMI_GATEWAY_SECRET", "s" * 48)
+    monkeypatch.setenv("OAP_PRIVATE_SMI_HANDOFF_ENABLED", "true")
+    app = Flask(__name__, static_folder=None)
+    surface_security.register(app)
+
+    def must_not_dispatch():
+        pytest.fail("Unapproved handler reached")
+
+    for index, path in enumerate((
+        "/mission/smi", "/auth", "/my-world", "/internal/eiot/persistence/init",
+        "/api/smi", "/static/private.json", "/new-private-route",
+    )):
+        app.add_url_rule(path, f"blocked_{index}", must_not_dispatch, methods=["GET", "POST"])
+    app.add_url_rule("/koradaso", "browser", lambda: "public", methods=["GET", "POST"])
+    client = app.test_client()
+    headers = {"X-OAP-SMI-Gateway": "s" * 48, "X-OAP-Client-IP": "192.0.2.10"}
+    assert client.get("/koradaso", headers=headers).status_code == 200
+    assert client.head("/koradaso").status_code == 200
+    assert client.post("/koradaso", headers=headers).status_code == 404
+    for path in ("/mission/smi", "/auth", "/my-world", "/internal/eiot/persistence/init",
+                 "/api/smi", "/static/private.json", "/new-private-route"):
+        for method in ("GET", "POST"):
+            response = client.open(path, method=method, headers=headers)
+            assert response.status_code == 404
+            assert response.headers["Cache-Control"] == "no-store"
+            assert "Location" not in response.headers
+
+
+def test_isolation_policy_wrong_role_fails_closed(monkeypatch):
+    monkeypatch.setenv("OAP_PUBLIC_ISOLATION", "true")
+    monkeypatch.delenv("OAP_SURFACE_ROLE", raising=False)
+    app = Flask(__name__)
+    surface_security.register(app)
+    app.add_url_rule("/koradaso", "browser", lambda: "public")
+    assert app.test_client().get("/koradaso").status_code == 404
+    evidence = surface_security.isolation_status()
+    assert evidence["network_isolation"] == "unknown"
+    assert evidence["publication_authorised"] is False
+    assert evidence["gateway_bypass_enabled"] is False

@@ -1,0 +1,160 @@
+"""Bounded first-party KORADASO public HTTPS crawler.
+
+Manual, owner-initiated seed crawl. No automated discovery, onion access,
+private subnets, external search provider, credentials, or background worker.
+Network requests use pinned, publicly routable IPs after DNS validation.
+"""
+from __future__ import annotations
+
+import http.client
+import ssl
+import time
+from collections import deque
+from pathlib import Path
+from urllib.parse import urljoin, urlsplit, urlunsplit
+from urllib.robotparser import RobotFileParser
+
+from . import koradaso_crawler as seed_crawler
+from .koradaso_web_index import _safe_public_url, ingest_public_page
+
+# Preserve the existing DNS test/inspection seam on the shared socket module.
+socket = seed_crawler.socket
+
+USER_AGENT = "KORADASO-PublicBot/0.1 (+https://onanypostcode.global/koradaso)"
+MAX_BYTES = 256 * 1024
+MAX_PAGES = 5
+MAX_DEPTH = 1
+TIMEOUT = 5
+MAX_ROBOTS_BYTES = 128 * 1024
+
+
+class CrawlDenied(ValueError):
+    """The target or its robots policy forbids this crawl."""
+
+
+def _target(url: str) -> tuple[str, str]:
+    if not _safe_public_url(url):
+        raise CrawlDenied("unsafe_public_url")
+    parts = urlsplit(url)
+    if parts.port not in (None, 443):
+        raise CrawlDenied("unsafe_port")
+    if parts.fragment:
+        url = urlunsplit((parts.scheme, parts.netloc, parts.path, parts.query, ""))
+    return url, parts.hostname or ""
+
+
+def _public_ips(host: str) -> tuple[str, ...]:
+    """Reuse seed crawler DNS policy while preserving the public API."""
+    try:
+        return tuple(sorted(seed_crawler._public_addresses(host)))
+    except seed_crawler.CrawlerRejected as exc:
+        raise CrawlDenied(str(exc)) from exc
+
+
+def _fetch(url: str, *, max_bytes: int = MAX_BYTES) -> tuple[str, bytes]:
+    """Resolve and pin public IP per request; never follow HTTP redirects."""
+    clean, host = _target(url)
+    ips = _public_ips(host)
+    parts = urlsplit(clean)
+    path = parts.path or "/"
+    if parts.query:
+        path += "?" + parts.query
+    connection = seed_crawler._PinnedHTTPS(host, ips[0])
+    try:
+        connection.request(
+            "GET", path,
+            headers={"Host": host, "User-Agent": USER_AGENT,
+                     "Accept": "text/html,text/plain;q=0.4",
+                     "Connection": "close"},
+        )
+        response = connection.getresponse()
+        if response.status != 200:
+            raise CrawlDenied("http_status_not_200")
+        mime = response.getheader("Content-Type", "").split(";", 1)[0].lower().strip()
+        if mime not in {"text/html", "text/plain"}:
+            raise CrawlDenied("unsupported_content_type")
+        length = response.getheader("Content-Length")
+        if length is not None and (not length.isdecimal() or int(length) > max_bytes):
+            raise CrawlDenied("oversized_response")
+        body = response.read(max_bytes + 1)
+        if len(body) > max_bytes:
+            raise CrawlDenied("oversized_response")
+        return mime, body
+    except (OSError, ssl.SSLError, http.client.HTTPException) as exc:
+        raise CrawlDenied("network_fetch_failed") from exc
+    finally:
+        connection.close()
+
+
+class _Page(seed_crawler._PublicText):
+    """Reuse canonical text, link and robots metadata extraction."""
+
+
+def _robots(host: str) -> RobotFileParser:
+    parser = RobotFileParser()
+    url = "https://" + host + "/robots.txt"
+    try:
+        mime, body = _fetch(url, max_bytes=MAX_ROBOTS_BYTES)
+        if mime not in {"text/plain", "text/html"}:
+            raise CrawlDenied("robots_invalid")
+        parser.parse(body.decode("utf-8", "replace").splitlines())
+    except CrawlDenied:
+        # Fail closed on unavailable or ambiguous robots responses.
+        raise CrawlDenied("robots_unavailable_or_denied") from None
+    return parser
+
+
+def crawl_public_seed(
+    seed: str, database: Path, *, max_pages: int = MAX_PAGES,
+    sleep_seconds: float = 1.0,
+) -> dict[str, object]:
+    """Crawl only one pre-approved HTTPS host, max one link-depth, no redirects.
+
+    Requires an existing, accessible robots.txt with explicit policy.
+    Does not follow cross-origin links, download binaries, or run automatically.
+    """
+    seed, host = _target(seed)
+    max_pages = max(1, min(MAX_PAGES, int(max_pages)))
+    robots = _robots(host)
+    pending = deque([(seed, 0)])
+    visited: set[str] = set()
+    imported = 0
+    denied = 0
+    errors: list[str] = []
+    while pending and len(visited) < max_pages:
+        url, depth = pending.popleft()
+        if url in visited:
+            continue
+        visited.add(url)
+        if not robots.can_fetch(USER_AGENT, url):
+            denied += 1
+            continue
+        try:
+            mime, content = _fetch(url)
+            if mime != "text/html":
+                denied += 1
+                continue
+            parsed = _Page()
+            parsed.feed(content.decode("utf-8", "replace"))
+            title = " ".join("".join(parsed.title).split())[:200]
+            if parsed.noindex or not title:
+                denied += 1
+                continue
+            ingest_public_page(database, url=url, title=title,
+                               description=parsed.page_description())
+            imported += 1
+            if depth < MAX_DEPTH:
+                for href in parsed.links[:40]:
+                    candidate = urljoin(url, href)
+                    try:
+                        candidate, next_host = _target(candidate)
+                    except (CrawlDenied, ValueError):
+                        continue
+                    if next_host == host and candidate not in visited:
+                        pending.append((candidate, depth + 1))
+        except (CrawlDenied, ValueError, UnicodeError, OSError) as exc:
+            errors.append(str(exc)[:80])
+        if pending and sleep_seconds > 0:
+            time.sleep(max(1.0, float(sleep_seconds)))
+    return {"visited": len(visited), "indexed": imported, "skipped": denied,
+            "errors": errors, "scope": "one_public_https_host", "auto_run": False}
