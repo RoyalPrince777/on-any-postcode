@@ -113,3 +113,38 @@ def test_free_mode_does_not_provision_a_paid_background_worker():
     assert "plan: free" in content
     assert "runtime: image" in content
     assert 'value: "smi_gateway:app"' in content
+
+
+@pytest.mark.parametrize("operation", ["complete", "fail"])
+def test_stale_attempt_cannot_record_outcome(monkeypatch, operation):
+    from unittest.mock import MagicMock
+    connection = MagicMock()
+    connection.execute.return_value.fetchone.return_value = None
+    context = MagicMock()
+    context.__enter__.return_value = connection
+    monkeypatch.setattr(organism_runtime.postgres_db, "connect", lambda: context)
+    job = RuntimeJob("00000000-0000-0000-0000-000000000001",
+                     "RUNTIME_HEARTBEAT", {}, 1, 5, "stable-key")
+    store = organism_runtime.PostgresRuntimeStore()
+    with pytest.raises(RuntimeError, match="lease lost"):
+        if operation == "complete":
+            store.complete(job, "worker", {})
+        else:
+            store.fail(job, "worker", error_code="timeout")
+    sql, params = connection.execute.call_args.args
+    assert "attempts=%s" in sql
+    assert "lease_expires_at > clock_timestamp()" in sql
+    assert params == (job.job_id, "worker", 1)
+    connection.commit.assert_not_called()
+
+
+def test_conflicting_idempotency_key_is_rejected():
+    from unittest.mock import MagicMock
+    connection = MagicMock()
+    connection.execute.return_value.fetchone.return_value = None
+    with pytest.raises(ValueError, match="conflicts"):
+        organism_runtime.PostgresRuntimeStore._enqueue_in_connection(
+            connection, "RUNTIME_HEARTBEAT", {}, "stable-key", 100, 5)
+    sql = connection.execute.call_args.args[0]
+    assert "oap_runtime_jobs.job_type=EXCLUDED.job_type" in sql
+    assert "oap_runtime_jobs.payload=EXCLUDED.payload" in sql
