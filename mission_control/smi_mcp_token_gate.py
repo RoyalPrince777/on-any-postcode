@@ -23,8 +23,11 @@ class TrustedTokenPolicy:
     audience: str
     founder_subject: str
     public_key_pem: str
+    algorithm: str = "RS256"
 
     def __post_init__(self):
+        if self.algorithm not in ("RS256", "PS256"):
+            raise ValueError("unsupported_trusted_algorithm")
         if not all(
             isinstance(value, str) and value.strip()
             for value in (self.issuer, self.audience, self.founder_subject, self.public_key_pem)
@@ -33,7 +36,7 @@ class TrustedTokenPolicy:
 
 
 def verify_readonly_token(token: object, *, policy: TrustedTokenPolicy) -> str:
-    """Verify RS256 signature and minimum required claims; return verified subject.
+    """Verify server-pinned RSA signature and minimum required claims; return verified subject.
 
     This deliberately supports one pinned public key and no token-supplied JWK URL,
     key id lookup, algorithm negotiation or unverified claim-based authorisation.
@@ -44,7 +47,7 @@ def verify_readonly_token(token: object, *, policy: TrustedTokenPolicy) -> str:
         claims = jwt.decode(
             token,
             policy.public_key_pem,
-            algorithms=["RS256"],
+            algorithms=[policy.algorithm],
             issuer=policy.issuer,
             audience=policy.audience,
             options={"require": ["exp", "iat", "iss", "aud", "sub"]},
