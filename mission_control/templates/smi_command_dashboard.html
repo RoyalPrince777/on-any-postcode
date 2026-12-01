@@ -24,6 +24,7 @@
     .shell{min-height:100dvh;display:grid;grid-template-columns:88px minmax(0,1fr)}
     .rail{position:sticky;top:0;height:100dvh;border-right:1px solid var(--line);background:rgba(2,8,18,.86);backdrop-filter:blur(18px);padding:16px 10px;display:flex;flex-direction:column;align-items:center;gap:12px;z-index:10}
     .crest{width:52px;height:52px;border-radius:18px;display:grid;place-items:center;border:1px solid rgba(226,189,105,.48);background:linear-gradient(145deg,#12263a,#08101d);box-shadow:0 0 24px rgba(76,173,255,.16);font-size:1.3rem}
+    @media(min-width:1051px){.shell{grid-template-columns:184px minmax(0,1fr)}.rail a{display:flex;align-items:center;justify-content:flex-start;gap:10px;text-align:left;font-size:.78rem;padding:10px}.rail .final{width:100%}}
     .rail nav{display:grid;gap:9px;width:100%;margin-top:8px}
     .rail a{display:grid;place-items:center;gap:4px;min-height:56px;border:1px solid transparent;border-radius:16px;color:#9db1c4;font-size:.64rem;text-align:center;padding:7px 3px}
     .rail a:hover,.rail a:focus-visible,.rail a.active{background:rgba(52,134,210,.12);border-color:var(--line);color:#fff;outline:none}
@@ -38,7 +39,7 @@
     .chip{padding:7px 10px;border-radius:999px;border:1px solid var(--line);background:rgba(8,21,38,.72);color:#bdd3e7;font-size:.72rem}
     .chip.green{border-color:rgba(82,231,147,.38);color:#9ff2bf}
     .chip.gold{border-color:rgba(226,189,105,.42);color:#f3d68d}
-    .hero{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(310px,.75fr);gap:14px}
+    .hero{margin-bottom:14px;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(310px,.75fr);gap:14px}
     .important-signals{margin-bottom:14px;padding:16px 18px}
     .signal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
     .signal-card{min-width:0;padding:12px;border:1px solid var(--line);border-radius:15px;background:rgba(5,16,29,.72);display:grid;gap:8px}
@@ -95,7 +96,7 @@
     .control-copy{display:grid;gap:5px}.control-function{color:#aebfd0;font-size:.67rem;line-height:1.35}.control-meta{display:flex;justify-content:space-between;gap:8px;color:#71899f;font-size:.6rem}
     .intel-list{display:grid;gap:8px}
     .intel{padding:13px 14px;border:1px solid var(--line);border-radius:15px;background:rgba(5,16,29,.68)}
-    .intel-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.intel-head strong{font-size:.8rem}.signal{font-size:.66rem;color:#9ff2bf}
+    .intel-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.intel-head strong{font-size:.8rem}.signal{font-size:.66rem;color:var(--violet)}
     .intel p{margin:6px 0 0;font-size:.68rem;color:var(--muted);line-height:1.4}
     .truth{margin-top:14px;padding:14px 16px;border-left:3px solid var(--gold);background:rgba(35,29,13,.42);border-radius:0 14px 14px 0;color:#d6c9a5;font-size:.72rem;line-height:1.5}
 
@@ -139,37 +140,11 @@
         <p>One brain. One sovereign command surface. Evidence before Green.</p>
       </div>
       <div class="scope" aria-label="Scope and truth state">
-        <span class="chip green">Software scope</span>
+        <span class="chip">Software scope</span>
         <span class="chip">Live excluded</span>
         <span class="chip gold">Human Authority final</span>
       </div>
     </header>
-
-    <section class="panel important-signals" aria-labelledby="important-signals-title">
-      <div class="section-title"><strong id="important-signals-title">🚨 Important Signals</strong><span>what matters first · live evidence only</span></div>
-      <div class="signal-grid">
-        {% for signal in command.important_signals %}
-        <a class="signal-card {{ signal.state|lower }}" href="{{ signal.href }}" aria-label="{{ signal.label }} — {{ signal.state }}">
-          <div class="signal-top"><strong>{{ signal.label }}</strong><span class="signal-state">{{ signal.state }}</span></div>
-          <div class="signal-summary">{{ signal.summary }}</div>
-        </a>
-        {% endfor %}
-      </div>
-    </section>
-
-    <section class="panel smi21-panel" aria-labelledby="smi21-title">
-      <div class="section-title"><strong id="smi21-title">🧠 SMI 21</strong><span>3 families · 7 dimensions each · canonical evidence state</span></div>
-      <div class="smi21-grid">
-        {% for dimension in command.smi_21_dimensions %}
-        <a class="smi21-card {{ dimension.state|lower }}" href="/mission/intelligence" aria-label="{{ dimension.name }} — {{ dimension.state }}">
-          <span class="smi21-family">{{ dimension.family }}</span>
-          <span class="smi21-name">{{ dimension.name }}</span>
-          <span class="smi21-state">{{ dimension.state|upper }}</span>
-          <span class="smi21-checks">{{ dimension.checks|join(' · ') }}</span>
-        </a>
-        {% endfor %}
-      </div>
-    </section>
 
     <section class="hero">
       <article class="presence panel">
@@ -205,6 +180,32 @@
         </div>
         <div class="truth"><strong>Truth Mode:</strong> this page describes the approved software model, not verified mission completion. Live/external runtime is intentionally excluded from this surface and cannot silently affect the software score.</div>
       </aside>
+    </section>
+
+    <section class="panel important-signals" aria-labelledby="important-signals-title">
+      <div class="section-title"><strong id="important-signals-title">🚨 Important Signals</strong><span>what matters first · live evidence only</span></div>
+      <div class="signal-grid">
+        {% for signal in command.important_signals %}
+        <a class="signal-card {{ signal.state|lower }}" href="{{ signal.href }}" aria-label="{{ signal.label }} — {{ signal.state }}">
+          <div class="signal-top"><strong>{{ signal.label }}</strong><span class="signal-state">{{ signal.state }}</span></div>
+          <div class="signal-summary">{{ signal.summary }}</div>
+        </a>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section class="panel smi21-panel" aria-labelledby="smi21-title">
+      <div class="section-title"><strong id="smi21-title">🧠 SMI 21</strong><span>3 families · 7 dimensions each · canonical evidence state</span></div>
+      <div class="smi21-grid">
+        {% for dimension in command.smi_21_dimensions %}
+        <a class="smi21-card {{ dimension.state|lower }}" href="/mission/intelligence" aria-label="{{ dimension.name }} — {{ dimension.state }}">
+          <span class="smi21-family">{{ dimension.family }}</span>
+          <span class="smi21-name">{{ dimension.name }}</span>
+          <span class="smi21-state">{{ dimension.state|upper }}</span>
+          <span class="smi21-checks">{{ dimension.checks|join(' · ') }}</span>
+        </a>
+        {% endfor %}
+      </div>
     </section>
 
     <section class="panel card" aria-labelledby="captain-all-in-title">
@@ -247,10 +248,10 @@
       <aside class="panel card side">
         <div class="section-title"><strong>Intelligence alignment</strong><span>upgrade-only</span></div>
         <div class="intel-list">
-          <a class="intel" href="{{ command.character.href }}"><div class="intel-head"><strong>SMI Character</strong><span class="signal">🟢 software</span></div><p>{{ command.character.states|length }} governed states · movement bound to state · animation never counts as learning.</p></a>
-          <a class="intel" href="{{ command.movement.href }}"><div class="intel-head"><strong>Movement Intelligence</strong><span class="signal">{{ '🟢' if command.movement.architecture_ready else '🟣' }}</span></div><p>{{ command.movement.component_count }} components · {{ command.movement.mode_count }} movement modes · owned route intelligence.</p></a>
-          <a class="intel" href="{{ command.learning.href }}"><div class="intel-head"><strong>Learning Intelligence</strong><span class="signal">{{ '🟢' if command.learning.receipt_learning_defined else '🟣' }}</span></div><p>HRM + receipts + bounded behaviour learning. No self-authorised change.</p></a>
-          <a class="intel" href="/mission/war-room"><div class="intel-head"><strong>War Room</strong><span class="signal">{{ '🟢' if command.war_room.validation_passed else '🟣' }}</span></div><p>Challenge, evidence, recovery and Founder review without pretending simulation is proof.</p></a>
+          <a class="intel" href="{{ command.character.href }}"><div class="intel-head"><strong>SMI Character</strong><span class="signal">🟣 software model</span></div><p>{{ command.character.states|length }} governed states · movement bound to state · animation never counts as learning.</p></a>
+          <a class="intel" href="{{ command.movement.href }}"><div class="intel-head"><strong>Movement Intelligence</strong><span class="signal">{{ '🟣 model ready' if command.movement.architecture_ready else '⚪ unverified' }}</span></div><p>{{ command.movement.component_count }} components · {{ command.movement.mode_count }} movement modes · owned route intelligence.</p></a>
+          <a class="intel" href="{{ command.learning.href }}"><div class="intel-head"><strong>Learning Intelligence</strong><span class="signal">{{ '🟣 model defined' if command.learning.receipt_learning_defined else '⚪ unverified' }}</span></div><p>HRM + receipts + bounded behaviour learning. No self-authorised change.</p></a>
+          <a class="intel" href="/mission/war-room"><div class="intel-head"><strong>War Room</strong><span class="signal">{{ '🟣 software validation' if command.war_room.validation_passed else '⚪ unverified' }}</span></div><p>Challenge, evidence, recovery and Founder review without pretending simulation is proof.</p></a>
         </div>
       </aside>
     </section>
