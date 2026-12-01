@@ -466,6 +466,40 @@ LOCATION_LEVELS = (
 _mc_init(app)
 
 
+@app.get("/mission/tda")
+def tda_entry():
+    return redirect("/mission/tda/")
+
+
+@app.get("/mission/tda/")
+@app.get("/mission/tda/<path:asset>")
+def tda_private_game(asset="index.html"):
+    """Serve the existing local TDA bundle only to private authority."""
+    try:
+        user = web_security.current_authenticated_user()
+    except neon_auth.AuthUnavailable:
+        user = None
+    if user is None or not web_security.private_authority_allowed(user):
+        response = make_response("", 404)
+    else:
+        from werkzeug.exceptions import NotFound
+        allowed = {"index.html", "game.js", "styles.css", "mitcham-map.js",
+                   "manifest.webmanifest", "vendor/babylon.js"}
+        if asset not in allowed:
+            response = make_response("", 404)
+        else:
+            root = os.environ.get("OAP_TDA_ASSET_DIR")
+            if not root or not os.path.isabs(root):
+                response = make_response("", 503)
+            else:
+                try:
+                    response = send_from_directory(root, asset, max_age=0)
+                except NotFound:
+                    response = make_response("", 404)
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
+
+
 @app.get("/assets/oap.css")
 def public_stylesheet():
     """Serve shared presentation styles from a product-neutral public URL."""
