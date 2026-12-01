@@ -56,7 +56,11 @@ class NexusRouter:
             raise SignalValidationError("Signal content exceeds the safe limit")
         if len(request.oapcore) > self.MAX_OAPCORE_FIELDS:
             raise SignalValidationError("Signal OAP CORE exceeds the safe limit")
-        if not _oapcore_keys_are_text(request.oapcore):
+        try:
+            keys_are_text = _oapcore_keys_are_text(request.oapcore)
+        except RecursionError as exc:
+            raise SignalValidationError("Signal OAP CORE nesting exceeds the safe limit") from exc
+        if not keys_are_text:
             raise SignalValidationError("Signal OAP CORE keys must be text")
         try:
             oapcore_json = json.dumps(
