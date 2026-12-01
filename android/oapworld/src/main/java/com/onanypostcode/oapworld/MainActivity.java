@@ -45,6 +45,7 @@ public final class MainActivity extends ComponentActivity {
     private String engineSourcePath;
     private EditText omnibox;
     private Button backButton;
+    private Button forwardButton;
     private final List<String> engineHistory = new ArrayList<>();
     private int engineHistoryIndex = -1;
 
@@ -64,6 +65,11 @@ public final class MainActivity extends ComponentActivity {
 
         backButton = navButton("‹");
         Button homeButton = navButton("OAP");
+        forwardButton = navButton("›");
+        forwardButton.setContentDescription("Forward");
+        backButton.setContentDescription("Back");
+        Button reloadButton = navButton("↻");
+        reloadButton.setContentDescription("Reload");
 
         omnibox = new EditText(this);
         omnibox.setSingleLine(true);
@@ -79,6 +85,8 @@ public final class MainActivity extends ComponentActivity {
         );
 
         toolbar.addView(backButton);
+        toolbar.addView(forwardButton);
+        toolbar.addView(reloadButton);
         toolbar.addView(homeButton);
         toolbar.addView(
                 omnibox,
@@ -224,6 +232,21 @@ public final class MainActivity extends ComponentActivity {
                 openFirstPartyPath(engineHistory.get(engineHistoryIndex), false);
             } else if (!engineActive && webView.canGoBack()) {
                 webView.goBack();
+            }
+        });
+        forwardButton.setOnClickListener(v -> {
+            if (engineActive && engineHistoryIndex + 1 < engineHistory.size()) {
+                engineHistoryIndex++;
+                openFirstPartyPath(engineHistory.get(engineHistoryIndex), false);
+            } else if (!engineActive && webView.canGoForward()) {
+                webView.goForward();
+            }
+        });
+        reloadButton.setOnClickListener(v -> {
+            if (engineActive && engineSourcePath != null) {
+                openFirstPartyPath(engineSourcePath, false);
+            } else if (!engineActive) {
+                webView.reload();
             }
         });
         homeButton.setOnClickListener(v -> openFirstPartyPath("/world"));
@@ -459,9 +482,11 @@ public final class MainActivity extends ComponentActivity {
     private void refreshNavigationState() {
         if (engineActive) {
             backButton.setEnabled(engineHistoryIndex > 0);
+            forwardButton.setEnabled(engineHistoryIndex + 1 < engineHistory.size());
             return;
         }
         backButton.setEnabled(webView != null && webView.canGoBack());
+        forwardButton.setEnabled(webView != null && webView.canGoForward());
     }
 
     @Override
