@@ -18,4 +18,16 @@ with sqlite3.connect(source.as_uri() + "?mode=ro", uri=True) as src:
             raise RuntimeError("Backup integrity check failed")
 PY
 (cd "$dest" && sha256sum revision app.py oap.db > SHA256SUMS && sha256sum -c SHA256SUMS)
-printf 'Verified file backup: %s (restore not tested; not a full deployment backup)\n' "$dest"
+python - "$dest" <<'PY'
+import pathlib, sqlite3, sys, tempfile
+folder = pathlib.Path(sys.argv[1])
+with tempfile.TemporaryDirectory(prefix="restore-check-", dir=folder) as scratch:
+    with sqlite3.connect((folder / "oap.db").as_uri() + "?mode=ro", uri=True) as src:
+        with sqlite3.connect(str(pathlib.Path(scratch) / "restored.db")) as restored:
+            src.backup(restored)
+            if restored.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
+                raise RuntimeError("Isolated restore integrity failed")
+            if list(src.iterdump()) != list(restored.iterdump()):
+                raise RuntimeError("Isolated restore content mismatch")
+PY
+printf 'Verified file backup: %s (isolated SQLite restore checked; not a full deployment backup)\n' "$dest"
