@@ -230,3 +230,29 @@ def test_smi_command_dashboard_puts_important_signals_first():
     assert signals[0]["id"] == "inference"
     assert signals[0]["label"] == "SMI Inference"
     assert signals[-1]["id"] == "human_authority"
+
+
+def test_dashboard_consolidates_repeated_actions_without_losing_controls(client):
+    from html.parser import HTMLParser
+
+    class Links(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.hrefs = []
+
+        def handle_starttag(self, tag, attrs):
+            if tag == "a":
+                self.hrefs.append(dict(attrs).get("href"))
+
+    response = client.get("/mission/smi")
+    assert response.status_code == 200
+    page = response.get_data(as_text=True)
+    links = Links()
+    links.feed(page)
+    assert "Talk to SMI about Captain ALL IN coordination" not in page
+    assert "Open intelligence and specialist roles" not in page
+    assert "Review evidence and Founder Final decisions" not in page
+    assert 'id="inference-refresh"' in page
+    for control in smi_command_dashboard.status()["sovereign_ui"]["essential_controls"]:
+        assert control["href"] in links.hrefs
+    assert response.headers["Cache-Control"] == "no-store"
