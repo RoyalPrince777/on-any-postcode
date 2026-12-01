@@ -118,6 +118,12 @@ def test_full_cycle_detects_missing_runtime_and_product_readiness(monkeypatch):
     assert "guardian" in cycle["coherence"]["systems_requiring_evidence"]
     assert "canonical_system_evidence_incomplete" in cycle["coherence"]["issues"]
     assert "collect_evidence:guardian" in cycle["growth"]["proposed_actions"]
+    assert cycle["mission_keeper"]["name"] == "Commander ALL IN"
+    assert cycle["mission_keeper"]["passport_id"] is None
+    assert cycle["mission_keeper"]["runtime_verified"] is False
+    assert cycle["mission_keeper"]["guardian_hrm_required"] is True
+    assert cycle["mission_keeper"]["founder_final_required"] is True
+    assert cycle["mission_keeper"]["execution_granted"] is False
     assert cycle["coherence"]["independent_system_certification"] is False
     assert cycle["recovery"]["destructive_recovery_allowed"] is False
     assert cycle["growth"]["requires_human_approval"] is True
