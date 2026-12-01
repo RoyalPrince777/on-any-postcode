@@ -16,6 +16,8 @@
     pollTimer: null,
     polling: false,
     sending: new Set(),
+    sendControllers: new Set(),
+    sessionInvalid: false,
     cursors: new Map(),
     pendingRetries: new Map(),
     renderedMessageIds: new Set(
@@ -298,6 +300,12 @@
     if (!payload.recipient_id || !payload.body) {
       return;
     }
+    if (!state.syncReady || !payload.client_message_id) {
+      localStatusFor(form).textContent = "Safe messaging unavailable. Your draft has been kept.";
+      return;
+    }
+    const controller = new AbortController();
+    state.sendControllers.add(controller);
     state.sending.add(form);
     const submit = form.querySelector('button[type="submit"]');
     const localStatus = localStatusFor(form);
@@ -309,7 +317,9 @@
       const result = await apiJson("/linkup/messages", {
         method: "POST",
         body: JSON.stringify(payload),
+        signal: controller.signal,
       });
+      if (state.sessionInvalid) return;
       if (result.state !== "landed" || !result.message_id) {
         const error = new Error("missing_landed_receipt");
         error.code = "missing_landed_receipt";
@@ -323,6 +333,7 @@
       ensureLocalReceipt(form, payload, result.message_id);
       startPolling(form);
     } catch (error) {
+      if (state.sessionInvalid) return;
       const code = error.code || "link_not_landed";
       const message =
         code === "link_blocked"
@@ -336,8 +347,10 @@
           state.pendingRetries.delete(payload.client_message_id);
         }
         if (error.status === 401 || error.status === 403) {
+          state.sessionInvalid = true;
           state.pendingRetries.clear();
           state.ready = false;
+          for (const active of state.sendControllers) active.abort();
           forms.forEach((composer) => {
             localStatusFor(composer).textContent = "Session or permission changed. Reload and sign in before sending.";
           });
@@ -355,6 +368,7 @@
         showRetry(form, payload, message);
       }
     } finally {
+      state.sendControllers.delete(controller);
       state.sending.delete(form);
       if (submit) {
         submit.disabled = false;
@@ -421,7 +435,7 @@
   });
   apiJson("/linkup/messages/status")
     .then((status) => {
-      state.ready = status.ready === true && status.first_party === true;
+      state.ready = !state.sessionInvalid && status.ready === true && status.first_party === true;
       state.activityReady = status.activity_ready === true;
       state.syncReady =
         status.idempotent_send === true && status.stable_cursor === true;
