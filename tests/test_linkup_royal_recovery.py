@@ -18,3 +18,14 @@ def test_royal_public_navigation_recovered():
     assert "oap_csrf_token" in private
     assert "my_card_page" in public
 
+
+
+def test_public_navigation_security_contract():
+    source = (ROOT / "mission_control/templates/linkup.html").read_text()
+    public = source.split('<main class="linkup-shell"', 1)[0]
+    auth = "url_for('auth_page', next=url_for('linkup_front_door'))"
+    assert public.count(auth) == 4
+    assert public.count("capability_slug='discovery'") == 2
+    assert "capability_slug='signal'" in public
+    assert "Nearby location discovery is unavailable here." in public
+    assert "data-oap-live-spot-control" not in public
