@@ -364,6 +364,24 @@ def message_acceptance_receipt(identity_id: object, message_id: object) -> dict[
     }
 
 
+def recover_sent_message(identity_id: object, client_message_id: object) -> dict[str, object] | None:
+    """Recover a persisted send by its original client ID, scoped to its sender."""
+    identity = _identity(identity_id)
+    client_id = _identity(client_message_id, "invalid_client_message_id")
+    try:
+        with postgres_db.connect(readonly=True) as connection:
+            row = connection.execute(
+                """SELECT id,read_at FROM messages
+                   WHERE sender_id=%s AND client_message_id=%s LIMIT 1""",
+                (identity, client_id),
+            ).fetchone()
+    except Exception as exc:
+        raise ProductStoreUnavailable("linkup_recovery_failed") from exc
+    if row is None:
+        return None
+    return {"message_id": str(row[0]), "state": "landed", "seen": row[1] is not None}
+
+
 def peer_messages_since(
     identity_id: object,
     peer_id: object,
