@@ -49,3 +49,31 @@ def test_civilization_route_is_private_and_truth_labelled(client):
     payload = response.get_json()
     assert payload["operational_green"] is False
     assert payload["validation"]["passed"] is True
+
+
+def test_community_capabilities_preserve_authority_and_unique_owners():
+    from mission_control import civilization
+    status = civilization.community_intelligence_status()
+    capabilities = status["capabilities"]
+    assert len(capabilities) == len({item["id"] for item in capabilities}) == 49
+    owners = {item["id"]: item["owner"] for item in civilization.CIVILIZATION_DOMAINS}
+    assert all(item["owner"] == owners[item["domain"]] for item in capabilities)
+    assert all(item["runtime_verified"] is False for item in capabilities)
+    assert status["execution_granted"] is False
+    assert status["operational_green"] is False
+    assert status["commander_required"] is True
+    assert status["guardian_required"] is True
+    assert status["hrm_evidence_required"] is True
+
+
+def test_community_domain_context_never_proves_capability_execution():
+    from mission_control import civilization_ecosystem_bridge, ecosystem_intelligence
+    result = civilization_ecosystem_bridge.project([{
+        "domain": "people", "truth_state": next(iter(ecosystem_intelligence.TRUTH_STATES)),
+        "source": "test-source", "evidence": "test-reference",
+    }])
+    capabilities = result["community_intelligence"]["capabilities"]
+    assert any(item["domain_context_count"] > 0 for item in capabilities)
+    assert all(item["context_is_capability_proof"] is False for item in capabilities)
+    assert all(item["runtime_verified"] is False for item in capabilities)
+    assert result["execution_granted"] is False
