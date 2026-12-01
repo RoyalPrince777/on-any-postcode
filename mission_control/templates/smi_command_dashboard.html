@@ -7,8 +7,8 @@
   <style>
     :root{
       color-scheme:dark;
-      --bg:#020711;--panel:rgba(7,17,31,.78);--panel2:rgba(9,24,43,.9);
-      --line:rgba(82,170,255,.22);--line2:rgba(184,132,255,.28);
+      --bg:#05040b;--panel:rgba(15,10,26,.88);--panel2:rgba(9,24,43,.9);
+      --line:rgba(226,189,105,.34);--line2:rgba(184,132,255,.28);
       --text:#f6fbff;--muted:#8fa7bd;--blue:#58c7ff;--violet:#a97cff;
       --green:#52e793;--gold:#e2bd69;--amber:#ffcf70;--danger:#ff7676;
     }
@@ -32,7 +32,7 @@
     .main{width:min(1460px,100%);margin:auto;padding:18px clamp(14px,2.8vw,36px) 42px}
     .topbar{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:16px}
     .brand .eyebrow{font-size:.68rem;text-transform:uppercase;letter-spacing:.16em;color:var(--blue);font-weight:800}
-    .brand h1{margin:4px 0 2px;font-size:clamp(1.25rem,2.3vw,2rem);letter-spacing:-.02em}
+    .brand h1{color:var(--gold);margin:4px 0 2px;font-size:clamp(1.25rem,2.3vw,2rem);letter-spacing:-.02em}
     .brand p{margin:0;color:var(--muted);font-size:.82rem}
     .scope{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
     .chip{padding:7px 10px;border-radius:999px;border:1px solid var(--line);background:rgba(8,21,38,.72);color:#bdd3e7;font-size:.72rem}
@@ -64,7 +64,7 @@
     .rings,.rings::before,.rings::after{position:absolute;border:1px solid rgba(88,199,255,.18);border-radius:50%;content:""}
     .rings{width:290px;height:290px}.rings::before{inset:24px;border-color:rgba(169,124,255,.24)}.rings::after{inset:53px;border-color:rgba(226,189,105,.28)}
     .portrait{width:min(100%,310px);height:390px;border-radius:38px;background:#071421;display:grid;place-items:center;overflow:hidden;border:1px solid rgba(84,180,255,.28);box-shadow:0 0 50px rgba(45,174,255,.14);position:relative;z-index:2}
-    .portrait img{width:100%;height:100%;object-fit:contain;object-position:center;display:block}\n    .state-orb{position:absolute;bottom:28px;z-index:4;padding:8px 12px;border-radius:999px;border:1px solid rgba(82,231,147,.4);background:rgba(4,18,25,.92);color:#9ff2bf;font-size:.72rem;font-weight:800}
+    .portrait img{width:100%;height:100%;object-fit:contain;object-position:center;display:block}\n    .state-orb{position:absolute;bottom:28px;z-index:4;padding:8px 12px;border-radius:999px;border:1px solid rgba(226,189,105,.4);background:rgba(12,9,22,.92);color:#e2bd69;font-size:.72rem;font-weight:800}
     .mission-copy{position:relative;z-index:2;padding:14px}
     .mission-copy .kicker{font-size:.69rem;color:var(--gold);letter-spacing:.14em;text-transform:uppercase;font-weight:800}
     .mission-copy h2{font-size:clamp(2rem,4.7vw,4.6rem);line-height:.96;margin:10px 0 14px;letter-spacing:-.05em;max-width:800px}
@@ -77,7 +77,7 @@
     .section-title{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
     .section-title strong{font-size:.92rem}.section-title span{font-size:.7rem;color:var(--muted)}
     .score{display:grid;grid-template-columns:96px 1fr;gap:14px;align-items:center;padding:14px;border:1px solid var(--line);border-radius:18px;background:rgba(4,13,25,.68)}
-    .dial{width:92px;height:92px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--green) 0 360deg,rgba(255,255,255,.06) 0);position:relative}
+    .dial{width:92px;height:92px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.08);position:relative}
     .dial::after{content:"";position:absolute;inset:8px;border-radius:50%;background:#07111d}
     .dial b{z-index:1;font-size:1.05rem}.score small{display:block;color:var(--muted);line-height:1.45}
     .stars{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:12px}
