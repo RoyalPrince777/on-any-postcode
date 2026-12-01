@@ -484,7 +484,9 @@ def tda_private_game(asset="index.html"):
     else:
         from werkzeug.exceptions import NotFound
         allowed = {"index.html", "game.js", "styles.css", "mitcham-map.js",
-                   "manifest.webmanifest", "vendor/babylon.js"}
+                   "manifest.webmanifest", "vendor/babylon.js",
+                   "movement.js", "map_data.js", "mitcham.js",
+                   "physics.js", "ai_city.js"}
         if asset not in allowed:
             response = make_response("", 404)
         else:
