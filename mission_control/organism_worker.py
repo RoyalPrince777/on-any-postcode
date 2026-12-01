@@ -238,53 +238,65 @@ def run() -> int:
                 stop_event.wait(poll_seconds)
                 continue
             last_job_id = job.job_id
-            handler = HANDLERS.get(job.job_type)
-            if handler is None:
-                state = store.fail(job, worker_id, error_code="handler_not_allowlisted")
-                _log(
-                    "runtime_job_failed",
-                    job_id=job.job_id,
-                    job_type=job.job_type,
-                    state=state,
-                )
-                continue
-
-            autonomy_decision = autonomy_levels.evaluate_runtime_job(job.job_type)
-            if not autonomy_decision["allowed"]:
-                state = store.fail(job, worker_id, error_code="autonomy_policy_blocked")
-                _log(
-                    "runtime_job_failed",
-                    job_id=job.job_id,
-                    job_type=job.job_type,
-                    state=state,
-                    error_code="autonomy_policy_blocked",
-                    autonomy_level=autonomy_decision["configured_level"],
-                    autonomy_reason=autonomy_decision["reason"],
-                )
-                continue
-
             try:
-                result = handler(job)
-                if result.get("consequential_action") is not False:
-                    raise PermissionError("runtime handler crossed authority boundary")
-                store.complete(job, worker_id, result)
-                _log(
-                    "runtime_job_succeeded",
-                    job_id=job.job_id,
-                    job_type=job.job_type,
-                    autonomy_level=autonomy_decision["configured_level"],
-                    a4_supervision_required=autonomy_decision["supervision_required"],
-                )
-            except Exception as exc:  # noqa: BLE001 - failure becomes retry/DLQ receipt.
-                error_code = f"{type(exc).__name__.casefold()}"[:120]
-                state = store.fail(job, worker_id, error_code=error_code)
-                _log(
-                    "runtime_job_failed",
-                    job_id=job.job_id,
-                    job_type=job.job_type,
-                    state=state,
-                    error_code=error_code,
-                )
+                handler = HANDLERS.get(job.job_type)
+                if handler is None:
+                    state = store.fail(job, worker_id, error_code="handler_not_allowlisted")
+                    _log(
+                        "runtime_job_failed",
+                        job_id=job.job_id,
+                        job_type=job.job_type,
+                        state=state,
+                    )
+                    continue
+    
+                autonomy_decision = autonomy_levels.evaluate_runtime_job(job.job_type)
+                if not autonomy_decision["allowed"]:
+                    state = store.fail(job, worker_id, error_code="autonomy_policy_blocked")
+                    _log(
+                        "runtime_job_failed",
+                        job_id=job.job_id,
+                        job_type=job.job_type,
+                        state=state,
+                        error_code="autonomy_policy_blocked",
+                        autonomy_level=autonomy_decision["configured_level"],
+                        autonomy_reason=autonomy_decision["reason"],
+                    )
+                    continue
+    
+                try:
+                    result = handler(job)
+                    if result.get("consequential_action") is not False:
+                        raise PermissionError("runtime handler crossed authority boundary")
+                    store.complete(job, worker_id, result)
+                    _log(
+                        "runtime_job_succeeded",
+                        job_id=job.job_id,
+                        job_type=job.job_type,
+                        autonomy_level=autonomy_decision["configured_level"],
+                        a4_supervision_required=autonomy_decision["supervision_required"],
+                    )
+                except Exception as exc:  # noqa: BLE001 - failure becomes retry/DLQ receipt.
+                    if isinstance(exc, RuntimeError) and str(exc) == "job lease lost before completion":
+                        raise
+                    error_code = f"{type(exc).__name__.casefold()}"[:120]
+                    state = store.fail(job, worker_id, error_code=error_code)
+                    _log(
+                        "runtime_job_failed",
+                        job_id=job.job_id,
+                        job_type=job.job_type,
+                        state=state,
+                        error_code=error_code,
+                    )
+            except RuntimeError as exc:
+                if str(exc) not in {
+                    "job lease lost before completion",
+                    "job lease lost before failure recording",
+                }:
+                    raise
+                _log("runtime_job_lease_lost", job_id=job.job_id,
+                     job_type=job.job_type, attempts=job.attempts)
+                continue
     finally:
         try:
             store.heartbeat(
