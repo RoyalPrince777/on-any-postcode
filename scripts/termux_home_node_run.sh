@@ -21,7 +21,7 @@ fi
 
 cd "$REPO_DIR"
 export OAP_WORKER_ID="${OAP_WORKER_ID:-termux-$(hostname 2>/dev/null || echo android)}"
-export OAP_ENV_REVISION="$(git rev-parse --short=12 HEAD 2>/dev/null || echo termux-unknown)"
+export OAP_ENV_REVISION="$(git rev-parse HEAD 2>/dev/null || echo termux-unknown)"
 
 # Local-only operation uses the original bounded organism worker, not the
 # outbound inference bridge. Keep the existing legacy supervisor available
@@ -30,7 +30,10 @@ case "${1:---local-private}" in
   --local-private|--local-status)
     [[ $# -le 1 ]] || exit 2
     export OAP_SURFACE_ROLE=local-private OAP_PUBLIC_ISOLATION=false
+    export OAP_INFERENCE_OFFLINE_ONLY=1 OAP_INFERENCE_COMPATIBILITY_FALLBACK=0
+    export OAP_HOME_NODE_BRIDGE_ENABLED=0
     unset OAP_SMI_GITHUB_READ_TOKEN OAP_HOME_NODE_BRIDGE_SECRET OAP_HOME_NODE_BRIDGE_URL
+    unset RENDER_GIT_COMMIT
     umask 077
     state_dir="${OAP_HOME_STATE:-$HOME/.local/state/oap-home-node}"
     if [[ "$MODE" == "--local-private" ]]; then
