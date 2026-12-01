@@ -60,3 +60,18 @@ def test_mobile_menu_preserves_scrollable_navigation_targets():
     assert ".rail nav{display:flex;gap:6px;margin:0;width:max-content;flex:0 0 auto}" in html
     assert ".rail a{min-width:68px;min-height:56px;flex-shrink:0}" in html
     assert 'aria-label="Open Founder Final gate"' in html
+
+
+def test_royal_reference_does_not_show_unverified_full_green_dial():
+    html = TEMPLATE.read_text(encoding="utf-8")
+    assert "conic-gradient(var(--green) 0 360deg" not in html
+    assert "Mission completion unverified" in html
+    assert ".brand h1{color:var(--gold)" in html
+
+
+def test_koradaso_reference_retains_address_confirmation_and_mail_route():
+    html = (ROOT / "templates" / "koradaso_internet.html").read_text(encoding="utf-8")
+    assert 'href="/mail"' in html
+    assert 'window.confirm("OPEN WEB' in html
+    assert 'url.protocol!=="https:"' in html
+    assert "No offline private-data access." in html
