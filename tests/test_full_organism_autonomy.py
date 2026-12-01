@@ -116,6 +116,8 @@ def test_full_cycle_detects_missing_runtime_and_product_readiness(monkeypatch):
     assert observations["living_kernel"] == ["runtime_schema", True]
     assert observations["guardian"] == ["independent_enforcement_receipt", None]
     assert "guardian" in cycle["coherence"]["systems_requiring_evidence"]
+    assert "canonical_system_evidence_incomplete" in cycle["coherence"]["issues"]
+    assert "collect_evidence:guardian" in cycle["growth"]["proposed_actions"]
     assert cycle["coherence"]["independent_system_certification"] is False
     assert cycle["recovery"]["destructive_recovery_allowed"] is False
     assert cycle["growth"]["requires_human_approval"] is True
