@@ -631,9 +631,13 @@ class PostgresRuntimeStore:
                VALUES (%s,%s::jsonb,%s,%s,%s)
                ON CONFLICT (idempotency_key) DO UPDATE SET
                  idempotency_key=EXCLUDED.idempotency_key
+               WHERE oap_runtime_jobs.job_type=EXCLUDED.job_type
+                 AND oap_runtime_jobs.payload=EXCLUDED.payload
                RETURNING job_id""",
             (job_type, json.dumps(payload), idempotency_key, priority, max_attempts),
         ).fetchone()
+        if row is None:
+            raise ValueError("idempotency_key conflicts with existing job type or payload")
         return str(row[0])
 
     @staticmethod
