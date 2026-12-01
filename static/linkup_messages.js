@@ -14,6 +14,8 @@
     syncReady: false,
     activeForm: null,
     pollTimer: null,
+    polling: false,
+    sending: new Set(),
     cursors: new Map(),
     pendingRetries: new Map(),
     renderedMessageIds: new Set(
@@ -166,13 +168,14 @@
 
   const pollPeer = async () => {
     const form = state.activeForm;
-    if (!form) {
+    if (!form || state.polling) {
       return;
     }
     const peerId = recipientFor(form);
     if (!peerId) {
       return;
     }
+    state.polling = true;
     try {
       const receipts = await apiJson(`/linkup/messages/state?peer_id=${encodeURIComponent(peerId)}`);
       const messages = receipts.messages || [];
@@ -205,6 +208,8 @@
       }
     } catch (_error) {
       // Conversation remains usable if live delta sync temporarily degrades.
+    } finally {
+      state.polling = false;
     }
   };
 
@@ -220,7 +225,7 @@
   const ensureLocalReceipt = (form, payload, messageId) => {
     const panel = form.closest("[data-linkup-panel]");
     const host = panel?.querySelector(".linkup-messages");
-    if (!host || !messageId) {
+    if (!host || !messageId || state.renderedMessageIds.has(messageId)) {
       return;
     }
 
@@ -279,6 +284,7 @@
       form.submit();
       return;
     }
+    if (state.sending.has(form)) return;
     const textarea = bodyFor(form);
     const payload = fixedPayload || {
       recipient_id: recipientFor(form),
@@ -292,6 +298,7 @@
     if (!payload.recipient_id || !payload.body) {
       return;
     }
+    state.sending.add(form);
     const submit = form.querySelector('button[type="submit"]');
     const localStatus = localStatusFor(form);
     if (submit) {
@@ -308,7 +315,7 @@
         error.code = "missing_landed_receipt";
         throw error;
       }
-      if (textarea && !fixedPayload) {
+      if (textarea && textarea.value.trim() === payload.body) {
         textarea.value = "";
       }
       localStatus.textContent = "Landed";
@@ -340,6 +347,7 @@
         showRetry(form, payload, message);
       }
     } finally {
+      state.sending.delete(form);
       if (submit) {
         submit.disabled = false;
       }
@@ -376,7 +384,7 @@
   window.addEventListener("online", () => {
     pollPeer();
     for (const [clientId, pending] of state.pendingRetries.entries()) {
-      state.pendingRetries.delete(clientId);
+      if (state.sending.has(pending.form)) continue;
       sendLink(pending.form, pending.payload);
     }
   });
