@@ -66,6 +66,90 @@ CIVILIZATION_DOMAINS: tuple[dict[str, str], ...] = (
     {"id": "safety", "name": "Safety & Resilience", "owner": "Guardian / Aegis / Recovery"},
 )
 
+# Analytical capability crosswalk, not a new service or execution authority.
+COMMUNITY_CAPABILITY_GROUPS = (
+    ("human_social", (
+        ("individual_needs", "people"),
+        ("skills_discovery", "people"),
+        ("shared_interest_matching", "communication"),
+        ("relationship_intelligence", "communication"),
+        ("intergenerational_knowledge", "people"),
+        ("community_belonging", "people"),
+        ("human_aspirations", "people"),
+    )),
+    ("territorial", (
+        ("postcode_intelligence", "place"),
+        ("neighbourhood_knowledge", "place"),
+        ("local_resource_mapping", "environment"),
+        ("population_needs", "people"),
+        ("infrastructure_accessibility", "environment"),
+        ("cross_territory_collaboration", "communication"),
+        ("local_global_opportunities", "economy"),
+    )),
+    ("collective", (
+        ("shared_knowledge", "people"),
+        ("collective_problem_solving", "people"),
+        ("participatory_decisions", "institutions"),
+        ("perspective_comparison", "people"),
+        ("community_innovation", "people"),
+        ("knowledge_preservation", "culture"),
+        ("collective_learning", "people"),
+    )),
+    ("cultural", (
+        ("heritage_preservation", "culture"),
+        ("language_intelligence", "culture"),
+        ("cultural_exchange", "culture"),
+        ("creative_talent", "culture"),
+        ("historical_knowledge", "culture"),
+        ("traditions", "culture"),
+        ("cultural_identity_protection", "culture"),
+    )),
+    ("economic", (
+        ("local_demand", "economy"),
+        ("resource_sharing", "environment"),
+        ("local_business_discovery", "economy"),
+        ("employment_enterprise", "economy"),
+        ("circular_economy", "economy"),
+        ("community_purchasing", "economy"),
+        ("wealth_circulation", "economy"),
+    )),
+    ("distribution", (
+        ("needs_resource_matching", "environment"),
+        ("knowledge_distribution", "communication"),
+        ("opportunity_distribution", "economy"),
+        ("cultural_distribution", "culture"),
+        ("supply_coordination", "movement"),
+        ("emergency_resources", "safety"),
+        ("distribution_impact", "economy"),
+    )),
+    ("sovereignty", (
+        ("individual_consent", "institutions"),
+        ("privacy_analytics", "safety"),
+        ("community_data_ownership", "institutions"),
+        ("decision_evidence", "institutions"),
+        ("fair_access", "institutions"),
+        ("community_resilience", "safety"),
+        ("human_accountability", "institutions"),
+    )),
+)
+
+
+def community_intelligence_status() -> dict[str, Any]:
+    owners = {domain['id']: domain['owner'] for domain in CIVILIZATION_DOMAINS}
+    capabilities = tuple(
+        {'id': capability, 'division': division, 'domain': domain,
+         'owner': owners[domain], 'runtime_verified': False}
+        for division, entries in COMMUNITY_CAPABILITY_GROUPS
+        for capability, domain in entries
+    )
+    return {'canonical_layer': 'civilization_intelligence',
+            'capabilities': capabilities, 'capability_count': len(capabilities),
+            'authority': 'analysis_only', 'execution_granted': False,
+            'commander_required': True, 'guardian_required': True,
+            'hrm_evidence_required': True, 'human_authority_final': True,
+            'operational_green': False}
+
+
 LIVING_LOOP: tuple[str, ...] = (
     "SENSE",
     "VERIFY",
@@ -129,6 +213,14 @@ def validate_civilization_system() -> dict[str, Any]:
     if LIVING_LOOP[-1] != "RECOVER":
         errors.append("Living loop must end with recovery.")
 
+    community_ids = [capability for _, entries in COMMUNITY_CAPABILITY_GROUPS for capability, _ in entries]
+    if len(COMMUNITY_CAPABILITY_GROUPS) != 7 or any(len(entries) != 7 for _, entries in COMMUNITY_CAPABILITY_GROUPS):
+        errors.append("Community Intelligence requires seven divisions of seven.")
+    if len(set(community_ids)) != 49:
+        errors.append("Community Intelligence capability IDs must be unique.")
+    if any(domain not in domain_ids for _, entries in COMMUNITY_CAPABILITY_GROUPS for _, domain in entries):
+        errors.append("Community Intelligence references an unknown domain.")
+
     return {
         "passed": not errors,
         "errors": errors,
@@ -153,6 +245,7 @@ def get_civilization_status() -> dict[str, Any]:
         "operational_green_reason": "Each capability remains evidence-gated independently; architecture definition is not live-runtime proof.",
         "layers": SYSTEM_LAYERS,
         "domains": CIVILIZATION_DOMAINS,
+        "community_intelligence": community_intelligence_status(),
         "living_loop": LIVING_LOOP,
         "first_party_authority": FIRST_PARTY_AUTHORITY,
         "replaceable_suppliers": REPLACEABLE_SUPPLIERS,
