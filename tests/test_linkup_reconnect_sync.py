@@ -128,3 +128,42 @@ def test_acceptance_receipt_does_not_fake_reconnect_proof():
     receipt = store.split("def message_acceptance_receipt(", 1)[1].split("def peer_messages_since(", 1)[0]
     assert '"reconnect_readback_capable": row[3] is not None' in receipt
     assert "reconnect_proven" not in receipt
+
+
+def test_recovery_receipt_is_scoped_to_authenticated_sender(monkeypatch):
+    from contextlib import contextmanager
+
+    from mission_control import product_store
+
+    owner = "00000000-0000-0000-0000-000000000001"
+    other = "00000000-0000-0000-0000-000000000002"
+    client_id = "00000000-0000-0000-0000-000000000003"
+    message_id = "00000000-0000-0000-0000-000000000004"
+
+    class Connection:
+        def execute(self, sql, params):
+            assert "WHERE sender_id=%s AND client_message_id=%s" in sql
+            assert "body" not in sql
+            self.row = (message_id, None) if params == (owner, client_id) else None
+            return self
+
+        def fetchone(self):
+            return self.row
+
+    @contextmanager
+    def connect(*, readonly):
+        assert readonly is True
+        yield Connection()
+
+    monkeypatch.setattr(product_store.postgres_db, "connect", connect)
+    assert product_store.recover_sent_message(owner, client_id) == {
+        "message_id": message_id, "state": "landed", "seen": False,
+    }
+    assert product_store.recover_sent_message(other, client_id) is None
+
+
+def test_recovery_endpoint_requires_authentication(anonymous_client):
+    response = anonymous_client.get(
+        "/linkup/messages/recovery/00000000-0000-0000-0000-000000000003"
+    )
+    assert response.status_code in (401, 403)
