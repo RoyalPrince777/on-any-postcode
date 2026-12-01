@@ -194,6 +194,7 @@ def latest_health_receipt() -> dict[str, object]:
     result: dict[str, object] = {
         "observed": None, "receipt_id": None, "created_at": None,
         "current_worker_revision": None, "independently_verified": False,
+        "receipt_revision_matches_worker": None,
         "system_observations": {},
     }
     try:
@@ -240,6 +241,10 @@ def latest_health_receipt() -> dict[str, object]:
         return {
             **result, "observed": True, "receipt_id": str(row[0]),
             "created_at": row[1].isoformat(), "current_worker_revision": str(row[2]),
+            "receipt_revision_matches_worker": (
+                detail["runtime_revision"] == str(row[2])
+                if isinstance(detail.get("runtime_revision"), str) else None
+            ),
             "system_observations": safe,
         }
     except Exception:  # noqa: BLE001 - unavailable evidence stays unknown.
