@@ -37,7 +37,7 @@ def test_worker_loop(monkeypatch, mode):
     monkeypatch.setattr(worker, "_log", log)
     for module in (worker.autonomy_levels, worker.oap_core_autonomy,
                    worker.smi_runtime_autonomy, worker.organism_autonomy):
-        monkeypatch.setattr(module, "status", lambda: {})
+        monkeypatch.setattr(module, "status", dict)
     monkeypatch.setattr(worker.autonomy_levels, "evaluate_runtime_job",
                         lambda _: {"allowed": True, "configured_level": "A3",
                                    "supervision_required": False})
