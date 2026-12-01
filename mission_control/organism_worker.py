@@ -251,7 +251,7 @@ def run() -> int:
                 result = handler(job)
                 if result.get("consequential_action") is not False:
                     raise PermissionError("runtime handler crossed authority boundary")
-                store.complete(job, worker_id, result)
+                store.complete(job, worker_id, {**result, "runtime_revision": revision})
                 _log(
                     "runtime_job_succeeded",
                     job_id=job.job_id,
