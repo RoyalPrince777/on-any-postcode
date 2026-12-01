@@ -60,7 +60,9 @@ def test_interrupted_retry_never_falls_back_to_changed_composer():
     readiness = guard.split("const textarea = bodyFor(form);", 1)[0]
     assert "if (fixedPayload) {" in readiness
     assert "showRetry(form, fixedPayload," in readiness
-    assert readiness.index("if (fixedPayload) {") < readiness.index("form.submit();")
+    assert "form.submit();" not in readiness
+    assert "return;" in readiness
+    assert "Messaging unavailable." in readiness
     assert "pending.payload" in script
     assert "localStorage" not in script
 
@@ -86,12 +88,16 @@ def test_explicit_sync_activation_commands_exist():
 
 def test_permission_denials_cannot_be_retried_or_queued_after_reconnect():
     script = Path("static/linkup_messages.js").read_text(encoding="utf-8")
-    denied = script.split('if (code === "link_blocked" || code === "accepted_link_required") {', 1)[1]
+    denied = script.split('if (error.status === 401 || error.status === 403 || code === "link_blocked" || code === "accepted_link_required") {', 1)[1]
     terminal = denied.split("} else if (", 1)[0]
     retry = denied.split("} else if (", 1)[1]
     assert "state.pendingRetries.delete(payload.client_message_id)" in terminal
     assert "localStatus.textContent = message;" in terminal
     assert "showRetry(" not in terminal
+    assert "state.pendingRetries.clear()" in terminal
+    assert "state.sessionInvalid = true" in terminal
+    assert "active.abort()" in terminal
+    assert "state.ready = false" in terminal
     assert "state.pendingRetries.set(payload.client_message_id" in retry
     assert "showRetry(form, payload, message)" in retry
     assert 'code === "link_blocked"' in script
