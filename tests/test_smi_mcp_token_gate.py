@@ -74,3 +74,26 @@ def test_missing_required_expiry_rejected(signing):
     claims.pop("exp")
     with pytest.raises(TokenRejected):
         verify_readonly_token(jwt.encode(claims, private, algorithm="RS256"), policy=policy)
+
+
+def test_policy_pins_ps256_without_fallback(signing):
+    from dataclasses import replace
+
+    private, policy, claims = signing
+    migrated = replace(policy, algorithm="PS256")
+    pss = jwt.encode(claims, private, algorithm="PS256")
+    legacy = jwt.encode(claims, private, algorithm="RS256")
+    assert verify_readonly_token(pss, policy=migrated) == "founder-test-id"
+    with pytest.raises(TokenRejected):
+        verify_readonly_token(legacy, policy=migrated)
+    with pytest.raises(TokenRejected):
+        verify_readonly_token(pss, policy=policy)
+
+
+@pytest.mark.parametrize("algorithm", ["none", "HS256", "ML-DSA", ""])
+def test_policy_rejects_unsupported_algorithms(signing, algorithm):
+    from dataclasses import replace
+
+    _, policy, _ = signing
+    with pytest.raises(ValueError, match="unsupported_trusted_algorithm"):
+        replace(policy, algorithm=algorithm)
