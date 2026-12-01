@@ -193,10 +193,15 @@ class DistributionRuntimeStore:
                     destination_reference,order_id)
                    VALUES (%s,%s,%s,%s,%s,%s,%s)
                    ON CONFLICT (owner_identity_id,lane,subject_type,subject_id)
-                   DO UPDATE SET destination_reference=EXCLUDED.destination_reference
+                   DO UPDATE SET destination_reference=oap_distribution_runtime.destination_reference
+                   WHERE oap_distribution_runtime.destination_reference=EXCLUDED.destination_reference
+                     AND oap_distribution_runtime.source_reference=EXCLUDED.source_reference
+                     AND oap_distribution_runtime.order_id IS NOT DISTINCT FROM EXCLUDED.order_id
                    RETURNING distribution_id,state,created_at,updated_at""",
                 (owner, safe_lane, safe_subject_type, safe_subject_id, source, destination, order),
             ).fetchone()
+            if row is None:
+                raise DistributionRuntimeError("distribution_conflicting_retry")
             distribution_id = str(row[0])
             existing = connection.execute(
                 """SELECT event_hash FROM oap_distribution_runtime_events
