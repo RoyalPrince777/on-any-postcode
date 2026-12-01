@@ -1,7 +1,8 @@
 """Render real application routes with isolated test authentication, not production proof."""
-from pathlib import Path
 import threading
+from pathlib import Path
 
+from playwright.sync_api import sync_playwright
 from smi_chromium_recovery_proof import (
     AUTH_COOKIE,
     AUTH_VALUE,
@@ -9,7 +10,6 @@ from smi_chromium_recovery_proof import (
     _session_cookies,
     app_module,
 )
-from playwright.sync_api import sync_playwright
 from werkzeug.serving import make_server
 
 
