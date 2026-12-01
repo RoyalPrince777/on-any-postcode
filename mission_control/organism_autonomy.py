@@ -164,15 +164,21 @@ def coherence_review(observation: dict[str, Any] | None = None) -> dict[str, Any
     if escaped:
         issues.append("organ_authority_boundary_failed")
 
+    missing = []
+    observations = evidence.get("system_observations") or {}
+    for system in ORGANISM_SYSTEMS:
+        entry = observations.get(system["id"])
+        if not isinstance(entry, (tuple, list)) or len(entry) != 2 or entry[1] is not True:
+            missing.append(system["id"])
+    if missing:
+        issues.append("canonical_system_evidence_incomplete")
+
     return {
         "kind": "organism_coherence_review",
         "coherent": not issues,
         "issues": tuple(issues[:20]),
         "body_organs_checked": len(evidence.get("body_organs", ())),
-        "systems_requiring_evidence": tuple(
-            system["id"] for system in ORGANISM_SYSTEMS
-            if (evidence.get("system_observations") or {}).get(system["id"], (None, None))[1] is not True
-        ),
+        "systems_requiring_evidence": tuple(missing),
         "independent_system_certification": False,
         "review_only": True,
         "consequential_action": False,
@@ -201,7 +207,11 @@ def growth_proposal(review: dict[str, Any] | None = None) -> dict[str, Any]:
     """Turn observed drift into governed organism-growth proposals."""
     coherence = review or coherence_review()
     issues = tuple(str(issue) for issue in coherence.get("issues", ()))[:20]
-    proposed = tuple(f"review:{issue}" for issue in issues)
+    missing = set(coherence.get("systems_requiring_evidence", ()))
+    proposed = (
+        *(f"review:{issue}" for issue in issues),
+        *(f"collect_evidence:{system['id']}" for system in ORGANISM_SYSTEMS if system["id"] in missing),
+    )
     if not proposed:
         proposed = ("maintain_current_organism_configuration",)
     return {
