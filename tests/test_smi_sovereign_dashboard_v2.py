@@ -75,3 +75,14 @@ def test_koradaso_reference_retains_address_confirmation_and_mail_route():
     assert 'window.confirm("OPEN WEB' in html
     assert 'url.protocol!=="https:"' in html
     assert "No offline private-data access." in html
+
+
+def test_koradaso_seven_tiles_do_not_link_to_private_smi_or_fake_downloads():
+    html = (ROOT / "templates" / "koradaso_internet.html").read_text(encoding="utf-8")
+    grid = html.split('<div class="grid">', 1)[1].split('<nav class="nav"', 1)[0]
+    assert grid.count('class="tile"') == 7
+    assert grid.count('aria-disabled="true"') == 2
+    assert 'href="/settings"' in grid
+    assert 'href="/mission' not in grid
+    assert 'href="/downloads"' not in grid
+    assert 'href="/studio"' in html and 'href="/library"' in html
