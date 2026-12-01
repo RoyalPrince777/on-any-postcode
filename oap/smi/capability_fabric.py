@@ -281,7 +281,10 @@ def select_capabilities(
     selected = [item[2].capability_id for item in ranked[:safe_limit]]
     if "adaptive_reasoning" not in selected:
         selected.insert(0, "adaptive_reasoning")
-    if high_impact and "evidence_first" not in selected:
+    if high_impact:
+        # Reserve a slot before truncation, even when the caller requests one.
+        selected = [item for item in selected if item != "evidence_first"]
+        selected = selected[:safe_limit - 1]
         selected.append("evidence_first")
     return tuple(dict.fromkeys(selected))[:safe_limit]
 
