@@ -110,7 +110,9 @@ def test_public_link_ui_shows_app_shell_without_private_data(anonymous_client, t
     for restored in ("Discovery", "Spotlight", "Opportunities", "Nearby People", "Community Signals"):
         assert restored in page
     assert "Nearby location discovery is unavailable here." in page
-    assert page.count("next=/linkup") == 4
+    assert page.count("next=/linkup") == 5
+    assert "Open Messages" in page
+    assert "intent%3Dmessage" in page
     assert anonymous_client.get("/linkup/messages/status").status_code in (401, 403)
     assert "Enter My World" not in page
     assert 'href="/my-card/create"' in page
