@@ -87,3 +87,14 @@ def test_koradaso_seven_tiles_do_not_link_to_private_smi_or_fake_downloads():
     assert 'href="/downloads"' not in grid
     assert 'href="/studio"' in grid and 'href="/library"' in html
     assert 'Public Studio Intelligence' in grid
+
+
+def test_reference_prioritises_character_and_preserves_truth_boundary():
+    html = TEMPLATE.read_text(encoding="utf-8")
+    assert html.index('<section class="hero">') < html.index('aria-labelledby="important-signals-title"')
+    assert 'grid-template-columns:184px minmax(0,1fr)' in html
+    assert 'CHARACTER DISPLAY · LIVE MOTION UNVERIFIED' in html
+    assert 'Mission completion unverified' in html
+    assert '🟢 software' not in html
+    assert '🟣 software model' in html
+    assert 'aria-label="Open Founder Final gate"' in html
