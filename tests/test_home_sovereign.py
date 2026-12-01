@@ -233,9 +233,12 @@ def test_koradaso_world_tile_opens_canonical_public_world(client):
 
         def handle_starttag(self, tag, attrs):
             attributes = dict(attrs)
-            if tag == "a" and "tile" in attributes.get("class", "").split():
-                if attributes.get("href") == "/world":
-                    self.world_tiles.append(attributes["href"])
+            if (
+                tag == "a"
+                and "tile" in attributes.get("class", "").split()
+                and attributes.get("href") == "/world"
+            ):
+                self.world_tiles.append(attributes["href"])
 
     browser = client.get("/koradaso")
     assert browser.status_code == 200
@@ -244,4 +247,9 @@ def test_koradaso_world_tile_opens_canonical_public_world(client):
     assert links.world_tiles == ["/world"]
     world = client.get(links.world_tiles[0])
     assert world.status_code == 200
-    assert world.get_data() == client.get("/world").get_data() or world.mimetype == "text/html"
+    assert world.mimetype == "text/html"
+    page = world.get_data(as_text=True)
+    assert "YOUR LOCAL" in page
+    assert "MARKETPLACE." in page
+    assert 'href="/mission"' not in page
+    assert 'href="/auth"' not in page
