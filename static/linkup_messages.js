@@ -281,7 +281,7 @@
         showRetry(form, fixedPayload, "Link not ready. Retry when messaging is ready.");
         return;
       }
-      form.submit();
+      localStatusFor(form).textContent = "Messaging unavailable. Reload to check your secure session.";
       return;
     }
     if (state.sending.has(form)) return;
@@ -330,12 +330,20 @@
           : code === "accepted_link_required"
             ? "Accepted Link required. Nothing landed."
             : "Link did not land.";
-      if (code === "link_blocked" || code === "accepted_link_required") {
+      if (error.status === 401 || error.status === 403 || code === "link_blocked" || code === "accepted_link_required") {
         // Permission denials are terminal, never queued or offered for replay.
         if (payload.client_message_id) {
           state.pendingRetries.delete(payload.client_message_id);
         }
-        localStatus.textContent = message;
+        if (error.status === 401 || error.status === 403) {
+          state.pendingRetries.clear();
+          state.ready = false;
+          forms.forEach((composer) => {
+            localStatusFor(composer).textContent = "Session or permission changed. Reload and sign in before sending.";
+          });
+        } else {
+          localStatus.textContent = message;
+        }
       } else if (
         state.syncReady &&
         payload.client_message_id &&
@@ -359,6 +367,8 @@
     localStatusFor(form);
     form.addEventListener("submit", (event) => {
       if (!state.ready) {
+        event.preventDefault();
+        localStatusFor(form).textContent = "Messaging unavailable. Reload to check your secure session.";
         return;
       }
       event.preventDefault();
@@ -384,7 +394,7 @@
   window.addEventListener("online", () => {
     pollPeer();
     for (const [clientId, pending] of state.pendingRetries.entries()) {
-      if (state.sending.has(pending.form)) continue;
+      if (!state.ready || state.sending.has(pending.form)) continue;
       sendLink(pending.form, pending.payload);
     }
   });
