@@ -51,3 +51,12 @@ def test_sovereign_dashboard_preserves_one_front_door_and_deeper_systems():
     ):
         assert route in html
     assert "ONE WORLD · ONE FRONT DOOR · MANY SYSTEMS INSIDE" in html
+
+
+def test_mobile_menu_preserves_scrollable_navigation_targets():
+    html = TEMPLATE.read_text(encoding="utf-8")
+    assert '<nav aria-label="SMI main menu">' in html
+    assert "overflow-x:auto" in html
+    assert ".rail nav{display:flex;gap:6px;margin:0;width:max-content;flex:0 0 auto}" in html
+    assert ".rail a{min-width:68px;min-height:56px;flex-shrink:0}" in html
+    assert 'aria-label="Open Founder Final gate"' in html
