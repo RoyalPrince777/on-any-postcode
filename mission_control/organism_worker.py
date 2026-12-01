@@ -15,12 +15,13 @@ from oap.smi.oap_mind import assess_octopus_runtime_cycle
 
 from . import (
     autonomy_levels,
+    founder_kernel_execution,
     oap_core_autonomy,
     organism_autonomy,
     postgres_db,
-    smi_runtime_autonomy,
-    smi_github_failure_evidence,
     smi_auto,
+    smi_github_failure_evidence,
+    smi_runtime_autonomy,
 )
 from .organism_runtime import (
     PostgresRuntimeStore,
@@ -70,6 +71,7 @@ def _health_probe(job: RuntimeJob) -> dict[str, Any]:
     smi_cycle = smi_runtime_autonomy.run_cycle()
     octopus_cycle = assess_octopus_runtime_cycle(smi_cycle)
     organism_cycle = organism_autonomy.run_cycle()
+    kernel_status = founder_kernel_execution.status()
     # Read-only GitHub observation piggybacks on the existing scheduled
     # health probe; no new job type, scheduler or elevated authority.
     # A dedicated least-privilege read token is required to activate it.
@@ -119,6 +121,15 @@ def _health_probe(job: RuntimeJob) -> dict[str, Any]:
         },
         "organism_autonomy": organism_cycle,
         "github_failure_evidence": github_evidence,
+        "governed_execution_bridge": {
+            "ready": kernel_status.get("ready") is True,
+            "allowed_actions": kernel_status.get("actions", []),
+            "requires_signed_receipt": True,
+            "requires_exact_action_digest": True,
+            "mission_protocol_keeper": "Commander",
+            "execution_performed": False,
+            "human_authority_final": True,
+        },
         "human_authority_final": True,
         "independent_execution": False,
         "consequential_action": False,
