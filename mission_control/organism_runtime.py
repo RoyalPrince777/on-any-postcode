@@ -412,8 +412,9 @@ class PostgresRuntimeStore:
                      state='SUCCEEDED',lease_owner=NULL,lease_expires_at=NULL,
                      completed_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP
                    WHERE job_id=%s AND state='RUNNING' AND lease_owner=%s
+                     AND attempts=%s AND lease_expires_at > clock_timestamp()
                    RETURNING job_id""",
-                (job.job_id, worker),
+                (job.job_id, worker, job.attempts),
             ).fetchone()
             if row is None:
                 raise RuntimeError("job lease lost before completion")
@@ -435,8 +436,9 @@ class PostgresRuntimeStore:
                 """SELECT attempts,max_attempts,payload,job_type
                    FROM oap_runtime_jobs
                    WHERE job_id=%s AND state='RUNNING' AND lease_owner=%s
+                     AND attempts=%s AND lease_expires_at > clock_timestamp()
                    FOR UPDATE""",
-                (job.job_id, worker),
+                (job.job_id, worker, job.attempts),
             ).fetchone()
             if row is None:
                 raise RuntimeError("job lease lost before failure recording")
