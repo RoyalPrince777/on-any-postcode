@@ -23,12 +23,12 @@ a{color:inherit;text-decoration:none}button,input{font:inherit}
 .search button:focus-visible,.tile:focus-visible,a:focus-visible{outline:3px solid #c5a6ff;outline-offset:3px}
 .note{font-size:.8rem;color:#d1c5b1;margin:8px 3px 22px;min-height:19px}
 h2{font-size:.9rem;letter-spacing:.12em;color:#edcb83;margin:22px 0 12px}
-.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:11px}
-.tile{min-height:130px;border:1px solid #9a7644;border-radius:18px;background:radial-gradient(ellipse at 50% 20%,#30204b,#0c0d19 78%);padding:19px 10px 12px;text-align:center;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;box-shadow:inset 0 1px #fff2}
-.tile[aria-disabled="true"]{border-style:dashed;box-shadow:none}.tile .ico{font-size:2rem;filter:drop-shadow(0 0 7px #9162f8)}.tile strong{color:var(--gold);font:700 1.05rem Georgia,serif}.tile span:last-child{font-size:.73rem;color:#c7bbaf}
+.grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:11px}
+.tile{grid-column:span 3;min-height:130px;border:1px solid #9a7644;border-radius:18px;background:radial-gradient(ellipse at 50% 20%,#30204b,#0c0d19 78%);padding:19px 10px 12px;text-align:center;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;box-shadow:inset 0 1px #fff2}
+.tile:nth-child(-n+3){grid-column:span 4}.tile[aria-disabled="true"]{border-style:dashed;box-shadow:none}.tile .ico{font-size:2rem;filter:drop-shadow(0 0 7px #9162f8)}.tile strong{color:var(--gold);font:700 1.05rem Georgia,serif}.tile span:last-child{font-size:.73rem;color:#c7bbaf}
 .nav{display:flex;gap:9px;flex-wrap:wrap;margin:18px 0}.nav a{flex:1;text-align:center;min-width:135px;border:1px solid #776044;border-radius:12px;padding:11px;font-weight:600;color:#f1cf91}
 footer{font-size:.78rem;color:#bba9a0;border-top:1px solid #4f4058;padding:18px 0;margin-top:16px}
-@media(max-width:490px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.tile{min-height:118px}.hero{padding-top:24px}.hero h1{font-size:2.35rem}.crest{width:119px;height:119px}.crest span{font-size:5.5rem}}
+@media(max-width:490px){.grid{gap:5px}.tile{min-height:100px;padding:8px 2px}.tile strong{font-size:.72rem}.tile span:last-child{font-size:.62rem;overflow-wrap:anywhere}.tile .ico{font-size:1.5rem}.hero{padding-top:24px}.hero h1{font-size:2.35rem}.crest{width:119px;height:119px}.crest span{font-size:5.5rem}}
 @media(prefers-reduced-motion:reduce){*,*:before{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
 </style>
 </head>
