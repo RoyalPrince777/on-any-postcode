@@ -12,7 +12,7 @@ from mission_control.agents import (
 EXPECTED_FAMILY_COUNTS = {
     "civic": 19,
     "jungle_book": 10,
-    "animal": 21,
+    "animal": 20,
     "matrix": 7,
     "civilisation": 7,
     "akan_core": 1,
@@ -20,8 +20,8 @@ EXPECTED_FAMILY_COUNTS = {
 }
 
 
-def test_registry_contains_exactly_78_complete_oap_agents():
-    assert LOCKED_AGENT_COUNT == 78
+def test_registry_contains_exactly_77_complete_oap_agents():
+    assert LOCKED_AGENT_COUNT == 77
     assert len(AGENT_REGISTRY) == LOCKED_AGENT_COUNT
     assert Counter(agent["family_id"] for agent in AGENT_REGISTRY) == EXPECTED_FAMILY_COUNTS
     assert tuple(world["id"] for world in INTELLIGENCE_WORLDS) == (
@@ -99,9 +99,9 @@ def test_registry_has_no_duplicate_identity_role_or_responsibility():
     assert result["checks"]["missing_approved_roles"] == 0
     assert result["checks"]["duplicate_responsibilities"] == 0
     assert result["checks"]["unsafe_authority"] == 0
-    assert result["checks"]["bounded_autonomous_agents"] == 78
+    assert result["checks"]["bounded_autonomous_agents"] == 77
     assert result["checks"]["proposed_passports"] == 0
-    assert result["checks"]["human_approved_passports"] == 78
+    assert result["checks"]["human_approved_passports"] == 77
     assert result["checks"]["canonical_world_alignment"] is True
     assert result["checks"]["matrix_home_system_aligned"] is True
     assert result["checks"]["nirmata_creation_architect_aligned"] is True
@@ -131,5 +131,15 @@ def test_kaa_is_excluded_and_external_providers_are_not_agents():
     provider_names = {provider["name"] for provider in INTELLIGENCE_PROVIDERS}
     agent_names = {agent["name"] for agent in AGENT_REGISTRY}
 
-    assert "kaa" not in names_and_aliases
+    assert {"kaa", "cypher", "snake"}.isdisjoint(names_and_aliases)
     assert provider_names.isdisjoint(agent_names)
+
+
+def test_permanent_exclusions_reject_names_and_aliases():
+    original = AGENT_REGISTRY[1]
+    for name in ("Kaa", "Cypher", "Snake"):
+        for change in ({"name": name}, {"aliases": (name,)}):
+            registry = tuple({**a, **change} if a is original else a for a in AGENT_REGISTRY)
+            result = validate_agent_registry(agents=registry)
+            assert not result["passed"]
+            assert any("Prohibited or legacy names" in error for error in result["errors"])
