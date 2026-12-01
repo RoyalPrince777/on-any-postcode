@@ -207,6 +207,7 @@ def status() -> dict[str, Any]:
         "name": NAME,
         "scope": SCOPE,
         "commercial_lanes": tuple(COMMERCIAL_LANES),
+        "business_catalogue": business_catalogue(),
         "hormozi_lens_count": len(HORMOZI_INTELLIGENCE),
         "review_area_count": len(REVIEW_AREAS),
         "intelligence_lens_count": len(INTELLIGENCE_LENSES),
@@ -229,3 +230,46 @@ def status() -> dict[str, Any]:
         "human_authority_final": True,
         "full_green": False,
     }
+
+# Canonical OAP Business offer catalogue; amounts are integer GBP pence.
+BUSINESS_PACKAGES = {
+    "starter": (7700, 14700, ("Digital business card", "QR contact code", "Promotional poster", "Social media branding")),
+    "pro": (24700, 49700, ("Mobile one-page website", "Digital menu or service catalogue", "Short promotional video", "Customer enquiry integration")),
+    "empire": (77700, 149700, ("Up to five website pages", "Booking integration", "Marketing assets", "Tested automation and analytics")),
+}
+
+
+def business_quote(package: str, tier: str, variable_cost_pence: int | None = None) -> dict[str, Any]:
+    """Calculate a planning quote, never a settlement or verified profit."""
+    if package not in BUSINESS_PACKAGES or tier not in ("launch", "standard"):
+        raise ValueError("Unknown package or price tier")
+    if variable_cost_pence is not None and (
+        type(variable_cost_pence) is not int or variable_cost_pence < 0
+    ):
+        raise ValueError("Cost must be nonnegative integer pence")
+    launch, standard, _ = BUSINESS_PACKAGES[package]
+    price = launch if tier == "launch" else standard
+    scope = []
+    for name, (_, _, items) in BUSINESS_PACKAGES.items():
+        scope.extend(items)
+        if name == package:
+            break
+    if package == "empire":
+        scope.remove("Mobile one-page website")
+    ceiling = price * 40 // 100
+    return {
+        "package": package, "tier": tier, "currency": "GBP",
+        "price_pence": price, "scope": scope,
+        "target_contribution_percent": 60, "cost_ceiling_pence": ceiling,
+        "variable_cost_pence": variable_cost_pence,
+        "contribution_pence": None if variable_cost_pence is None else price - variable_cost_pence,
+        "target_met": None if variable_cost_pence is None else variable_cost_pence <= ceiling,
+        "subscription_required": False, "commander_review_required": True,
+        "founder_final_required": True, "settlement_verified": False,
+        "profitability_verified": False, "full_green": False,
+    }
+
+
+def business_catalogue() -> tuple[dict[str, Any], ...]:
+    return tuple(business_quote(package, tier) for package in BUSINESS_PACKAGES
+                 for tier in ("launch", "standard"))

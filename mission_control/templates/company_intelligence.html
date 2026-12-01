@@ -52,6 +52,20 @@
     </div>
   </section>
 
+  <section class="section">
+    <p class="ey">OAP Business · Commander review required</p>
+    <p class="muted">Planning prices only. No verified settlement or profit. No compulsory subscription.</p>
+    <div class="grid">
+      {% for quote in core.business_catalogue %}
+      <article class="card">
+        <h3>{{ quote.package|title }} · {{ quote.tier|title }}</h3>
+        <p>£{{ '%.2f'|format(quote.price_pence / 100) }}</p>
+        <p>Variable cost ceiling: £{{ '%.2f'|format(quote.cost_ceiling_pence / 100) }}</p>
+        <ul>{% for item in quote.scope %}<li>{{ item }}</li>{% endfor %}</ul>
+      </article>
+      {% endfor %}
+    </div>
+  </section>
   <div class="actions">
     <a class="btn" href="/mission/organs/distribution-market-media">📦 Distribution · Market · Media</a>
     <a class="btn" href="/mission/war-room">⚔️ War Room</a>

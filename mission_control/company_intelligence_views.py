@@ -1,7 +1,7 @@
 """Founder-only Company Intelligence dashboard."""
 from __future__ import annotations
 
-from flask import Blueprint, jsonify, make_response, render_template
+from flask import Blueprint, jsonify, make_response, render_template, request
 
 from . import company_intelligence, company_intelligence_runtime, web_security
 
@@ -44,3 +44,18 @@ def status():
             )
         )
     )
+
+
+@bp.get("/company-intelligence/business-quote")
+@web_security.login_required(api=True, founder_only=True)
+def business_quote():
+    """Private, read-only planning quote; never creates an order."""
+    try:
+        raw_cost = request.args.get("cost_pence")
+        cost = None if raw_cost is None else int(raw_cost)
+        quote = company_intelligence.business_quote(
+            request.args.get("package", ""), request.args.get("tier", ""), cost
+        )
+    except ValueError:
+        return _no_store(make_response(jsonify({"error": "Invalid package, tier or cost"}), 400))
+    return _no_store(make_response(jsonify(quote)))
