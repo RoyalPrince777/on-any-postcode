@@ -490,7 +490,7 @@ def tda_private_game(asset="index.html"):
         allowed = {"index.html", "game.js", "styles.css", "mitcham-map.js",
                    "manifest.webmanifest", "vendor/babylon.js",
                    "movement.js", "map_data.js", "mitcham.js",
-                   "physics.js", "ai_city.js", "retail-overlay.js"}
+                   "physics.js", "ai_city.js", "retail-overlay.js", "mobile-controls.css"}
         if asset not in allowed:
             response = make_response("", 404)
         else:
@@ -505,11 +505,16 @@ def tda_private_game(asset="index.html"):
                     application_root = Path(app.root_path).resolve()
                     if not private_root.is_dir() or private_root.is_relative_to(application_root):
                         response = make_response("", 503)
-                    elif asset == "retail-overlay.js":
-                        # Access controlled exactly like all other private TDA assets.
+                    elif asset in {"retail-overlay.js", "mobile-controls.css"}:
+                        # The canonical authenticated route serves only bounded first-party overlays.
+                        overlay_name = {
+                            "retail-overlay.js": "tda_mitcham_retail.js",
+                            "mobile-controls.css": "tda_mobile_controls.css",
+                        }[asset]
                         response = send_from_directory(
                             os.path.join(app.root_path, "static"),
-                            "tda_mitcham_retail.js", max_age=0,
+                            overlay_name,
+                            max_age=0,
                         )
                     else:
                         target = private_root / asset
@@ -527,10 +532,19 @@ def tda_private_game(asset="index.html"):
                                 marker = '<script src="game.js"></script>'
                                 if page.count(marker) == 1 and page.count("</body>") == 1:
                                     script = '<script src="/mission/tda/retail-overlay.js"></script>'
+                                    styles = '<link rel="stylesheet" href="/mission/tda/mobile-controls.css">'
                                     if script not in page:
-                                        response.set_data(page.replace("</body>", script + "</body>", 1))
-                                        response.headers.pop("ETag", None)
-                                        response.headers.pop("Last-Modified", None)
+                                        page = page.replace("</body>", script + "</body>", 1)
+                                    if styles not in page and page.count("</head>") == 1:
+                                        page = page.replace("</head>", styles + "</head>", 1)
+                                    # Drop a misleading non-functional graphics setting on
+                                    # the known original bundle; retain all working buttons.
+                                    page = page.replace(
+                                        '<label for="quality">Graphics resolution</label>', "", 1
+                                    )
+                                    response.set_data(page)
+                                    response.headers.pop("ETag", None)
+                                    response.headers.pop("Last-Modified", None)
                 except (NotFound, OSError, RuntimeError):
                     response = make_response("", 404)
     response.headers["Cache-Control"] = "private, no-store"
