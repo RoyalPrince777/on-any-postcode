@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import pytest
+
 from mission_control import shared_bike
 
 
