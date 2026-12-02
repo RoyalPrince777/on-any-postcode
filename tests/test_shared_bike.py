@@ -360,3 +360,35 @@ def test_parking_zone_credentials_never_cross_origin(monkeypatch):
     monkeypatch.setattr(shared_bike, "_fetch_json", forbidden_fetch)
     result = shared_bike._parking_zones("https://feeds.example/gbfs.json", discovery, "Bearer test")
     assert result == {"state": "unknown", "parking_permission_verified": False}
+
+
+@pytest.mark.parametrize("lon,lat,vehicle_type,start,end,expected", [
+    (0.5, 0.5, "electric", 900, 1100, "restricted"),
+    (2, 2, "electric", 900, 1100, "unknown"),
+    (0.5, 0.5, "pedal", 900, 1100, "unknown"),
+    (0.5, 0.5, "electric", 1100, 1200, "unknown"),
+    (0.5, 0.5, "electric", 800, 1000, "unknown"),
+    (0, 0.5, "electric", 900, 1100, "unknown"),
+])
+def test_parking_restriction_location_type_and_time(lon, lat, vehicle_type, start, end, expected):
+    geometry = {"type": "MultiPolygon", "coordinates": [
+        [[[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]],
+    ]}
+    evidence = {"state": "observed", "last_updated": 1000, "zones": [
+        {"geometry": geometry, "rules": [{"ride_end_allowed": True}]},
+        {"geometry": geometry, "start": start, "end": end,
+         "rules": [{"vehicle_type_ids": ["electric"], "ride_end_allowed": False}]},
+    ]}
+    assert shared_bike._parking_restriction(evidence, lon, lat, vehicle_type, 1000) == expected
+
+
+def test_parking_restriction_polygon_hole_and_invalid_ring():
+    geometry = {"type": "MultiPolygon", "coordinates": [[
+        [[0, 0], [4, 0], [4, 4], [0, 4], [0, 0]],
+        [[1, 1], [3, 1], [3, 3], [1, 3], [1, 1]],
+    ]]}
+    assert shared_bike._zone_contains(geometry, 0.5, 0.5)
+    assert not shared_bike._zone_contains(geometry, 2, 2)
+    geometry["coordinates"][0][0].pop()
+    with pytest.raises(ValueError, match="unclosed_ring"):
+        shared_bike._zone_contains(geometry, 0.5, 0.5)
