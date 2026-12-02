@@ -46,7 +46,12 @@ def main():
                                 "el => el.complete && el.naturalWidth > 0"
                             ), "character artwork failed to load"
                             assert page.locator(".primary-actions a").is_visible()
-                            assert page.locator(".rail nav").is_visible()
+                            assert page.locator(".rail nav").first.is_visible()
+                            assert page.locator(".portrait").get_attribute("href") == "/mission/ollama"
+                            page.locator(".world-menu summary").click()
+                            assert page.locator(".world-menu nav a").count() == 10
+                            assert page.locator(".world-menu a[href='/the-spot/market']").is_visible()
+                            page.locator(".world-menu summary").click()
                             if label == "desktop":
                                 assert page.locator(".rail nav a").first.evaluate(
                                     "el => getComputedStyle(el).display === 'flex'"
