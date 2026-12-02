@@ -33,7 +33,7 @@ import java.util.List;
 public class MainActivity extends Activity {
     private static final int GOLD = Color.rgb(236, 188, 75);
     private static final String OAP_API_ORIGIN = "https://onanypostcode.global";
-    private static final String OAP_LOCAL_ORIGIN = "http://127.0.0.1:5050";
+    private static final String OAP_LOCAL_ORIGIN = "http://127.0.0.1:5000";
     private static final String PTT_CONTACTS_PATH = "/ptt/contacts";
     private static final int PTT_MIC_PERMISSION_REQUEST = 777;
     private boolean pttTransportReady = false;
@@ -397,7 +397,7 @@ public class MainActivity extends Activity {
     boolean safeWebAddress(Uri uri) {
         if (uri == null || uri.getUserInfo() != null || uri.getHost() == null) return false;
         if ("http".equalsIgnoreCase(uri.getScheme())) {
-            return "127.0.0.1".equals(uri.getHost()) && uri.getPort() == 5050;
+            return "127.0.0.1".equals(uri.getHost()) && uri.getPort() == 5000;
         }
         return "https".equalsIgnoreCase(uri.getScheme())
                 && !uri.getHost().isEmpty() && uri.getPort() == -1;
@@ -466,7 +466,7 @@ public class MainActivity extends Activity {
                     android.webkit.WebResourceError error) {
                 if (request.isForMainFrame()) loadStatus.setText("Page unavailable: " + error.getDescription()
                         + (request.getUrl().toString().startsWith(OAP_LOCAL_ORIGIN)
-                        ? " · Start OAP Flask on this phone at 127.0.0.1:5050; no public fallback." : ""));
+                        ? " · Start OAP Flask on this phone at 127.0.0.1:5000; no public fallback." : ""));
             }
         });
         addButton("OPEN IN SYSTEM BROWSER (INTERACTIVE SITES)", v -> {
@@ -486,7 +486,7 @@ public class MainActivity extends Activity {
         addButton("OPEN SAFE ADDRESS", v -> {
             Uri uri = Uri.parse(address.getText().toString().trim());
             if (!safeWebAddress(uri)) {
-                android.widget.Toast.makeText(this, "Use HTTPS or OAP LOCAL at 127.0.0.1:5050", android.widget.Toast.LENGTH_SHORT).show();
+                android.widget.Toast.makeText(this, "Use HTTPS or OAP LOCAL at 127.0.0.1:5000", android.widget.Toast.LENGTH_SHORT).show();
                 return;
             }
             viewer.loadUrl(uri.toString());
