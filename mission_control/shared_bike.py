@@ -49,11 +49,16 @@ def _validated_url(value: object) -> str:
     raw = str(value or "").strip()
     if not raw:
         return ""
-    parsed = urlparse.urlparse(raw)
-    host = str(parsed.hostname or "").casefold()
+    try:
+        parsed = urlparse.urlparse(raw)
+        host = str(parsed.hostname or "").casefold()
+        _ = parsed.port
+    except ValueError:
+        return ""
     if (
         parsed.scheme != "https"
         or not host
+        or any(ord(char) <= 32 or ord(char) == 127 for char in raw)
         or parsed.username
         or parsed.password
         or parsed.fragment
@@ -189,6 +194,7 @@ def _distance_km(lat: float, lon: float, target_lat: float, target_lon: float) -
     dp = math.radians(target_lat - lat)
     dl = math.radians(target_lon - lon)
     h = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    h = min(1.0, max(0.0, h))
     return radius * 2 * math.atan2(math.sqrt(h), math.sqrt(1 - h))
 
 
@@ -231,7 +237,7 @@ def _normalize_vehicle(
         return None
     raw_id = vehicle.get("vehicle_id") or vehicle.get("bike_id") or vehicle.get("id")
     rental_uris = vehicle.get("rental_uris") if isinstance(vehicle.get("rental_uris"), dict) else {}
-    if not raw_id:
+    if not isinstance(raw_id, str) or not raw_id.strip() or len(raw_id) > 512:
         return None
     return {
         "oap_vehicle_id": _public_vehicle_id(operator, raw_id),
@@ -299,6 +305,9 @@ def nearby_mitcham(*, radius_km: object = DEFAULT_RADIUS_KM) -> dict[str, Any]:
             if not _fresh(payload.get("last_updated"), now):
                 raise SharedBikeUnavailable("shared_bike_feed_stale")
             before = len(results)
+            seen: set[str] = set()
+            duplicates: set[str] = set()
+            operator_results: list[dict[str, Any]] = []
             for vehicle in _vehicles(payload):
                 normalized = _normalize_vehicle(
                     operator,
@@ -311,7 +320,13 @@ def nearby_mitcham(*, radius_km: object = DEFAULT_RADIUS_KM) -> dict[str, Any]:
                     now=now,
                 )
                 if normalized is not None:
-                    results.append(normalized)
+                    vehicle_id = normalized["oap_vehicle_id"]
+                    if vehicle_id in seen:
+                        duplicates.add(vehicle_id)
+                    seen.add(vehicle_id)
+                    operator_results.append(normalized)
+            results.extend(item for item in operator_results
+                           if item["oap_vehicle_id"] not in duplicates)
             operator_state[operator] = {
                 "connected": True,
                 "nearby_count": len(results) - before,
