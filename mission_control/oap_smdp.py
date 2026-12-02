@@ -8,6 +8,8 @@ from __future__ import annotations
 import dataclasses
 import typing
 
+from .oap_profile_receipts import OapProfileReceiptVerifier
+
 
 class SecureProfileBackend(typing.Protocol):
     def prepare_profile(self, *, profile_ref: str, subject_id: str) -> dict: ...
@@ -25,25 +27,28 @@ class ProfileMetadata:
 
 
 class OapSmdpDevelopmentBoundary:
-    def __init__(self, backend: SecureProfileBackend | None = None) -> None:
+    def __init__(self, backend: SecureProfileBackend | None = None, *, verifier: OapProfileReceiptVerifier | None = None) -> None:
         self.backend = backend
+        self.verifier = verifier
 
-    @staticmethod
-    def _validate_result(result: dict, *, confirmation: str) -> str:
+    def _validate_result(self, result: dict, *, confirmation: str, operation: str, profile_ref: str) -> str:
         forbidden = {
             "ki", "opc", "op", "k", "private_key", "profile_secret",
             "authentication_key", "secret", "activation_code",
         }
         if forbidden.intersection(str(key).lower() for key in result):
             raise RuntimeError("secret_material_crossed_boundary")
-        attestation = str(result.get("backend_attestation") or "").strip()
-        if result.get(confirmation) is not True or not attestation:
+        if set(result) != {confirmation, "backend_receipt"} or result.get(confirmation) is not True:
             raise RuntimeError(f"{confirmation}_not_confirmed")
-        return attestation
+        if self.verifier is None:
+            raise RuntimeError("backend_receipt_verifier_not_configured")
+        return self.verifier.verify(receipt=result["backend_receipt"], operation=operation, profile_ref=profile_ref)
 
     def _require_backend(self) -> SecureProfileBackend:
         if self.backend is None:
             raise RuntimeError("secure_profile_backend_not_configured")
+        if self.verifier is None:
+            raise RuntimeError("backend_receipt_verifier_not_configured")
         return self.backend
 
     def prepare(self, *, profile_ref: str, subject_id: str) -> dict:
@@ -56,7 +61,7 @@ class OapSmdpDevelopmentBoundary:
         result = self._require_backend().prepare_profile(
             profile_ref=profile_ref, subject_id=subject_id
         )
-        attestation = self._validate_result(result, confirmation="profile_prepared")
+        attestation = self._validate_result(result, confirmation="profile_prepared", operation="prepare", profile_ref=profile_ref)
         return dataclasses.asdict(ProfileMetadata(
             profile_ref=profile_ref,
             subject_id=subject_id,
@@ -67,19 +72,19 @@ class OapSmdpDevelopmentBoundary:
     def suspend(self, *, profile_ref: str) -> dict:
         result = self._require_backend().suspend_profile(profile_ref=profile_ref)
         return {"suspended": True, "backend_attestation": self._validate_result(
-            result, confirmation="profile_suspended"
+            result, confirmation="profile_suspended", operation="suspend", profile_ref=profile_ref
         )}
 
     def resume(self, *, profile_ref: str) -> dict:
         result = self._require_backend().resume_profile(profile_ref=profile_ref)
         return {"resumed": True, "backend_attestation": self._validate_result(
-            result, confirmation="profile_resumed"
+            result, confirmation="profile_resumed", operation="resume", profile_ref=profile_ref
         )}
 
     def revoke(self, *, profile_ref: str) -> dict:
         result = self._require_backend().revoke_profile(profile_ref=profile_ref)
         return {"revoked": True, "backend_attestation": self._validate_result(
-            result, confirmation="profile_revoked"
+            result, confirmation="profile_revoked", operation="revoke", profile_ref=profile_ref
         )}
 
 

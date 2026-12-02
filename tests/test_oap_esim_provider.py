@@ -1,3 +1,19 @@
+import hashlib
+import hmac
+import json
+
+from mission_control.oap_profile_receipts import OapProfileReceiptVerifier
+
+KEY = b"test-only-key-material-32-bytes!!"
+
+
+def signed_result(operation, profile_ref, confirmation):
+    receipt = {"operation": operation, "profile_ref": profile_ref, "receipt_id": operation + "-receipt"}
+    message = json.dumps(receipt, sort_keys=True, separators=(",", ":")).encode()
+    receipt["signature"] = hmac.new(KEY, message, hashlib.sha256).hexdigest()
+    return {confirmation: True, "backend_receipt": receipt}
+
+
 from mission_control.esim_provisioning import EsimProvisioningCore
 from mission_control.oap_esim_provider import OapFirstPartyEsimProvider
 from mission_control.oap_smdp import OapSmdpDevelopmentBoundary
@@ -5,17 +21,17 @@ from mission_control.oap_smdp import OapSmdpDevelopmentBoundary
 
 class SafeBackend:
     def prepare_profile(self, *, profile_ref: str, subject_id: str) -> dict:
-        return {"profile_prepared": True, "backend_attestation": "prepared"}
+        return signed_result("prepare", profile_ref, "profile_prepared")
     def suspend_profile(self, *, profile_ref: str) -> dict:
-        return {"profile_suspended": True, "backend_attestation": "suspended"}
+        return signed_result("suspend", profile_ref, "profile_suspended")
     def resume_profile(self, *, profile_ref: str) -> dict:
-        return {"profile_resumed": True, "backend_attestation": "resumed"}
+        return signed_result("resume", profile_ref, "profile_resumed")
     def revoke_profile(self, *, profile_ref: str) -> dict:
-        return {"profile_revoked": True, "backend_attestation": "revoked"}
+        return signed_result("revoke", profile_ref, "profile_revoked")
 
 
 def _available_core():
-    provider = OapFirstPartyEsimProvider(OapSmdpDevelopmentBoundary(SafeBackend()))
+    provider = OapFirstPartyEsimProvider(OapSmdpDevelopmentBoundary(SafeBackend(), verifier=OapProfileReceiptVerifier(verification_key=KEY)))
     core = EsimProvisioningCore(provider=provider, network_evidence_verifier=lambda request_id, profile_id, evidence_id: evidence_id == "network-proof-1" and bool(profile_id))
     item = core.request(subject_id="founder", purpose="for-me-first")
     core.approve(item["request_id"], founder_identity="founder")
