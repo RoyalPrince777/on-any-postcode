@@ -204,10 +204,14 @@ def test_commission_snapshot_migration_is_separate_and_explicit(monkeypatch):
 
 
 def test_commission_snapshot_postgres_behavior():
+    import os
+
     import pytest
+
     _, core, db = _supply_modules()
-    if not db.postgres_status().get("initialized"):
-        pytest.skip("PostgreSQL acceptance database unavailable")
+    if os.environ.get("OAP_REAL_POSTGRES_PROOF") != "1":
+        pytest.skip("real PostgreSQL proof is CI-gated")
+    assert db.init_postgres(assume_yes=True)["initialized"] is True
     with db.connect() as conn:
         try:
             conn.execute("CREATE TEMP TABLE oap_supply_suppliers (supplier_id UUID PRIMARY KEY, commission_basis_points INTEGER, terms_version TEXT, state TEXT, commercial_terms_state TEXT)")

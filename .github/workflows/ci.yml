@@ -151,6 +151,15 @@ jobs:
           OAP_PRIMARY_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/oap_ci
           OAP_REAL_POSTGRES_PROOF: "1"
         run: python -m pytest -q tests/test_distribution_market_postgres_integration.py tests/test_all_in_ai_postgres_executor_integration.py
+      - name: Run mandatory PostgreSQL commission snapshot acceptance
+        env:
+          OAP_PRIMARY_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/oap_ci
+          OAP_REAL_POSTGRES_PROOF: "1"
+        run: |
+          set -o pipefail
+          python -m pytest -v -rA tests/test_travel_agency.py -k commission_snapshot 2>&1 | tee /tmp/oap-commission-proof.log
+          grep -E 'test_commission_snapshot_postgres_behavior PASSED' /tmp/oap-commission-proof.log
+          grep -E 'test_commission_snapshot_migration_is_separate_and_explicit PASSED' /tmp/oap-commission-proof.log
       - name: Observe bounded external live routing Green Gate
         continue-on-error: true
         run: python scripts/routing_live_green_gate.py
@@ -162,6 +171,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: governed-regression-report
-          path: /tmp/oap-pytest.log
+          path: |
+            /tmp/oap-pytest.log
+            /tmp/oap-commission-proof.log
           if-no-files-found: error
           retention-days: 1
