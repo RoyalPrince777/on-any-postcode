@@ -161,3 +161,24 @@ def test_unrated_candidate_is_not_ranked():
     result = select_rotating_judges([candidate], task_domains=("engineering",))
     assert not result["ranked_candidates"]
     assert not result["selected"]
+
+
+def test_canonical_specialist_outside_old_shortlist():
+    result = select_rotating_judges([_candidate("Octopus", 95)],
+                                    task_domains=("operations",))
+    assert result["selected"][0]["name"] == "Octopus"
+    assert result["selected"][0]["agent_id"]
+
+
+def test_duplicate_names_and_forged_ids_are_rejected():
+    result = select_rotating_judges([
+        _candidate("Neo", 95), _candidate(" neo ", 99),
+        {**_candidate("Akela", 95), "agent_id": "NEO-001"},
+    ], task_domains=("engineering",))
+    assert not result["ranked_candidates"]
+
+
+def test_stable_review_core_cannot_be_selected_twice():
+    result = select_rotating_judges([_candidate("Bagheera", 95)],
+                                    task_domains=("security",))
+    assert not result["selected"]
