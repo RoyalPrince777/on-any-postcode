@@ -234,7 +234,10 @@ def test_native_anatomy_uses_actual_health_checks_without_inheriting_green():
     assert evidence["systems"]["nexus"]["observed"] is True
     assert evidence["systems"]["smi"]["observed"] is False
     assert evidence["systems"]["sp_signals"]["observed"] is False
-    physiology = cycle["physiology_evidence"]["systems"]
+    original = cycle["physiology_evidence"]["systems"]
+    physiology = evidence["physiology_systems"]
+    assert original["circulation"]["check_observed"] is False
+    assert original["genes"]["check_observed"] is False
     assert physiology["circulation"]["check_observed"] is True
     assert physiology["genes"]["check_observed"] is True
     assert physiology["immune"]["check_observed"] is False
