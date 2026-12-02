@@ -322,3 +322,41 @@ def test_duplicate_operator_vehicles_are_not_advertised(monkeypatch):
     assert result["operators"]["lime"]["nearby_count"] == 1
     assert result["vehicles"][0]["oap_vehicle_id"] == shared_bike._public_vehicle_id("lime", "unique")
     assert result["payment_enabled"] is False
+
+
+@pytest.mark.parametrize("age,expected", [(0, "observed"), (301, "unknown")])
+def test_parking_zone_freshness_never_grants_permission(monkeypatch, age, expected):
+    monkeypatch.setenv("OAP_SHARED_BIKE_ALLOWED_HOSTS", "feeds.example")
+    url = "https://feeds.example/gbfs.json"
+    discovery = {"data": {"feeds": [
+        {"name": "geofencing_zones", "url": "https://feeds.example/zones.json"},
+    ]}}
+    payload = {"last_updated": time.time() - age, "data": {"geofencing_zones": {
+        "type": "FeatureCollection", "features": [{
+            "type": "Feature",
+            "geometry": {"type": "MultiPolygon", "coordinates": [
+                [[[-0.17, 51.4], [-0.16, 51.4], [-0.16, 51.41], [-0.17, 51.4]]],
+            ]},
+            "properties": {"rules": [{"ride_end_allowed": False}]},
+        }],
+    }}}
+    monkeypatch.setattr(shared_bike, "_fetch_json", lambda *args, **kwargs: payload)
+    result = shared_bike._parking_zones(url, discovery, "")
+    assert result["state"] == expected
+    assert result["parking_permission_verified"] is False
+    if expected == "observed":
+        assert result["zones"][0]["rules"][0]["ride_end_allowed"] is False
+
+
+def test_parking_zone_credentials_never_cross_origin(monkeypatch):
+    monkeypatch.setenv("OAP_SHARED_BIKE_ALLOWED_HOSTS", "feeds.example,other.example")
+    discovery = {"data": {"feeds": [
+        {"name": "geofencing_zones", "url": "https://other.example/zones.json"},
+    ]}}
+
+    def forbidden_fetch(*args, **kwargs):
+        pytest.fail("cross-origin zone fetch must not occur")
+
+    monkeypatch.setattr(shared_bike, "_fetch_json", forbidden_fetch)
+    result = shared_bike._parking_zones("https://feeds.example/gbfs.json", discovery, "Bearer test")
+    assert result == {"state": "unknown", "parking_permission_verified": False}
