@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import pytest
 from mission_control import shared_bike
 
 
@@ -176,7 +177,14 @@ def test_authorization_header_is_added_only_when_configured(monkeypatch):
         captured["timeout"] = timeout
         return FakeResponse()
 
-    monkeypatch.setattr(shared_bike.urlrequest, "urlopen", fake_urlopen)
+    class FakeOpener:
+        open = staticmethod(fake_urlopen)
+
+    def fake_build_opener(handler):
+        assert isinstance(handler, shared_bike._RejectRedirect)
+        return FakeOpener()
+
+    monkeypatch.setattr(shared_bike.urlrequest, "build_opener", fake_build_opener)
 
     shared_bike._fetch_json(
         "https://feeds.example/feed.json",
@@ -184,3 +192,44 @@ def test_authorization_header_is_added_only_when_configured(monkeypatch):
     )
     assert captured["authorization"] == "Bearer abc"
     assert captured["timeout"] == shared_bike.TIMEOUT_SECONDS
+
+
+    shared_bike._fetch_json("https://feeds.example/feed.json")
+    assert captured["authorization"] is None
+
+
+@pytest.mark.parametrize("destination", [
+    "https://other.example/feed.json",
+    "https://feeds.example:8443/feed.json",
+    "http://feeds.example/feed.json",
+    "https://feeds.example/other.json",
+])
+def test_redirect_handler_rejects_before_following(destination):
+    req = shared_bike.urlrequest.Request(
+        "https://feeds.example/feed.json", headers={"Authorization": "Bearer test"}
+    )
+    with pytest.raises(shared_bike.SharedBikeUnavailable, match="shared_bike_redirect_rejected"):
+        shared_bike._RejectRedirect().redirect_request(req, None, 302, "Found", {}, destination)
+
+
+@pytest.mark.parametrize("destination", [
+    "https://other.example/vehicle_status.json",
+    "https://feeds.example:8443/vehicle_status.json",
+])
+def test_authorized_discovery_rejects_cross_origin_before_fetch(monkeypatch, destination):
+    monkeypatch.setenv("OAP_SHARED_BIKE_ALLOWED_HOSTS", "feeds.example,other.example")
+    monkeypatch.setenv("OAP_SHARED_BIKE_FOREST_GBFS_URL", "https://feeds.example/gbfs.json")
+    monkeypatch.setenv("OAP_SHARED_BIKE_FOREST_AUTHORIZATION", "Bearer test")
+    monkeypatch.delenv("OAP_SHARED_BIKE_LIME_GBFS_URL", raising=False)
+    observed = []
+
+    def fake_fetch(url, *, authorization=""):
+        observed.append((url, authorization))
+        return {"data": {"feeds": [{"name": "vehicle_status", "url": destination}]}}
+
+    monkeypatch.setattr(shared_bike, "_fetch_json", fake_fetch)
+    result = shared_bike.nearby_mitcham()
+    assert observed == [("https://feeds.example/gbfs.json", "Bearer test")]
+    assert result["operators"]["forest"]["connected"] is False
+    assert result["operators"]["forest"]["error"] == "shared_bike_credential_origin_rejected"
+    assert result["vehicle_count"] == 0
