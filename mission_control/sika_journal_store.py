@@ -128,6 +128,15 @@ def post_batch(
 
     if not batch.balanced:
         raise sika_double_entry.LedgerError("journal_not_balanced")
+    # Revalidate the actual lines at the persistence boundary.
+    batch = sika_double_entry.validate_batch(
+        journal_id=batch.journal_id,
+        reference=batch.reference,
+        lines=tuple(sika_double_entry.line(
+            account_id=item.account_id, side=item.side,
+            amount=item.amount, currency=item.currency,
+        ) for item in batch.lines),
+    )
     try:
         with postgres_db.connect() as connection:
             connection.execute(
