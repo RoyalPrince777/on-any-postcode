@@ -320,6 +320,12 @@ class KMeans:
     """Unsupervised k-means clustering with k-means++ initialisation."""
 
     def __init__(self, n_clusters: int = 3, max_iter: int = 200, tolerance: float = 1e-5, random_state: int = 0):
+        if not isinstance(n_clusters, (int, np.integer)) or n_clusters < 1:
+            raise ValueError("n_clusters must be a positive integer")
+        if not isinstance(max_iter, (int, np.integer)) or max_iter < 1:
+            raise ValueError("max_iter must be a positive integer")
+        if not np.isfinite(tolerance) or tolerance < 0:
+            raise ValueError("tolerance must be finite and nonnegative")
         self.n_clusters = n_clusters
         self.max_iter = max_iter
         self.tolerance = tolerance
@@ -331,14 +337,15 @@ class KMeans:
             raise ValueError("n_clusters must be between 1 and the number of rows")
         rng = np.random.default_rng(self.random_state)
         centres = [X[rng.integers(len(X))]]
+        distance = np.full(len(X), np.inf)
         while len(centres) < self.n_clusters:
-            distance = np.min(np.sum((X[:, None, :] - np.asarray(centres)[None, :, :]) ** 2, axis=2), axis=1)
+            distance = np.minimum(distance, np.sum((X - centres[-1]) ** 2, axis=1))
             total = float(distance.sum())
             probabilities = distance / total if total else np.full(len(X), 1 / len(X))
             centres.append(X[rng.choice(len(X), p=probabilities)])
         centres = np.asarray(centres, dtype=float)
         for iteration in range(1, self.max_iter + 1):
-            labels = np.argmin(np.sum((X[:, None, :] - centres[None, :, :]) ** 2, axis=2), axis=1)
+            labels = self._nearest(X, centres)
             updated = np.asarray([X[labels == index].mean(axis=0) if np.any(labels == index) else centres[index] for index in range(self.n_clusters)])
             if np.max(np.abs(updated - centres)) <= self.tolerance:
                 centres = updated
@@ -352,9 +359,225 @@ class KMeans:
 
     def predict(self, X: np.ndarray) -> np.ndarray:
         X = _features(X)
-        return np.argmin(np.sum((X[:, None, :] - self.cluster_centers_[None, :, :]) ** 2, axis=2), axis=1)
+        return self._nearest(X, self.cluster_centers_)
+
+    @staticmethod
+    def _nearest(X: np.ndarray, centres: np.ndarray) -> np.ndarray:
+        labels = np.zeros(len(X), dtype=np.intp)
+        for start in range(0, len(X), 256):
+            block = X[start:start + 256]
+            best = np.full(len(block), np.inf)
+            for index, centre in enumerate(centres):
+                distance = np.sum((block - centre) ** 2, axis=1)
+                better = distance < best
+                labels[start:start + len(block)][better] = index
+                best[better] = distance[better]
+        return labels
 
     def fit_predict(self, X: np.ndarray) -> np.ndarray:
+        return self.fit(X).labels_
+
+
+
+class MiniBatchKMeans(KMeans):
+    """Deterministic online centroid updates with bounded batches."""
+
+    def fit(self, X: np.ndarray) -> MiniBatchKMeans:
+        X = _features(X)
+        if self.n_clusters > len(X):
+            raise ValueError("n_clusters exceeds rows")
+        rng = np.random.default_rng(self.random_state)
+        centres = X[rng.choice(len(X), self.n_clusters, replace=False)].copy()
+        counts = np.zeros(self.n_clusters, dtype=np.int64)
+        for iteration in range(1, self.max_iter + 1):
+            previous = centres.copy()
+            for start in range(0, len(X), 256):
+                if start == 0:
+                    order = rng.permutation(len(X))
+                batch = X[order[start:start + 256]]
+                labels = self._nearest(batch, centres)
+                for index in np.unique(labels):
+                    members = batch[labels == index]
+                    count = len(members)
+                    total = counts[index] + count
+                    centres[index] += (members.mean(axis=0) - centres[index]) * (count / total)
+                    counts[index] = total
+            if np.max(np.abs(centres - previous)) <= self.tolerance:
+                break
+        self.cluster_centers_ = centres
+        self.labels_ = self.predict(X)
+        self.n_iter_ = iteration
+        self.inertia_ = float(np.sum((X - centres[self.labels_]) ** 2))
+        return self
+
+
+class DBSCAN:
+    """Density clustering with on-demand neighbourhoods, no pairwise matrix."""
+
+    def __init__(self, eps: float = 0.5, min_samples: int = 5):
+        if not np.isfinite(eps) or eps <= 0:
+            raise ValueError("eps must be finite and positive")
+        if not isinstance(min_samples, (int, np.integer)) or min_samples < 1:
+            raise ValueError("min_samples must be a positive integer")
+        self.eps = eps
+        self.min_samples = min_samples
+
+    def fit(self, X: np.ndarray) -> DBSCAN:
+        X = _features(X)
+        if len(X) > 2000 or X.shape[1] > 64:
+            raise ValueError("density workload exceeds resource limit")
+        labels = np.full(len(X), -1, dtype=np.intp)
+        visited = np.zeros(len(X), dtype=bool)
+
+        def neighbours(index):
+            return np.flatnonzero(np.linalg.norm(X - X[index], axis=1) <= self.eps)
+
+        cluster = 0
+        for index in range(len(X)):
+            if visited[index]:
+                continue
+            visited[index] = True
+            near = neighbours(index)
+            if len(near) < self.min_samples:
+                continue
+            labels[index] = cluster
+            queued = np.zeros(len(X), dtype=bool)
+            queued[near] = True
+            queue = near.tolist()
+            cursor = 0
+            while cursor < len(queue):
+                point = queue[cursor]
+                cursor += 1
+                if not visited[point]:
+                    visited[point] = True
+                    near = neighbours(point)
+                    if len(near) >= self.min_samples:
+                        fresh = near[~queued[near]]
+                        queued[fresh] = True
+                        queue.extend(fresh.tolist())
+                if labels[point] == -1:
+                    labels[point] = cluster
+            cluster += 1
+        self.labels_ = labels
+        return self
+
+    def fit_predict(self, X: np.ndarray) -> np.ndarray:
+        return self.fit(X).labels_
+
+
+
+class HDBSCAN:
+    """Euclidean mutual-reachability hierarchy with excess-of-mass selection."""
+
+    def __init__(self, min_cluster_size=5, min_samples=5):
+        if not isinstance(min_cluster_size, (int, np.integer)) or min_cluster_size < 2:
+            raise ValueError("invalid min_cluster_size")
+        if not isinstance(min_samples, (int, np.integer)) or min_samples < 1:
+            raise ValueError("invalid min_samples")
+        self.min_cluster_size = min_cluster_size
+        self.min_samples = min_samples
+
+    def fit(self, X):
+        X = _features(X)
+        n = len(X)
+        if n > 2000 or X.shape[1] > 64:
+            raise ValueError("density workload exceeds resource limit")
+        self.labels_ = np.full(n, -1, dtype=np.intp)
+        if n < self.min_cluster_size or n <= self.min_samples:
+            return self
+        def distances(i):
+            d = np.linalg.norm(X - X[i], axis=1)
+            if not np.isfinite(d).all():
+                raise ValueError("distance overflow")
+            return d
+        core = np.array([np.partition(distances(i), self.min_samples)[self.min_samples] for i in range(n)])
+        # Prim MST: retain only one candidate edge per point.
+        used = np.zeros(n, dtype=bool)
+        best = np.full(n, np.inf)
+        parent = np.full(n, -1, dtype=int)
+        best[0] = 0
+        edges = []
+        for _ in range(n):
+            i = int(np.argmin(np.where(used, np.inf, best)))
+            if parent[i] >= 0:
+                edges.append((float(best[i]), int(parent[i]), i))
+            used[i] = True
+            d = np.maximum(np.maximum(distances(i), core), core[i])
+            better = (~used) & (d < best)
+            best[better] = d[better]
+            parent[better] = i
+        # Single-linkage tree built from MST edges.
+        roots = list(range(n))
+        nodes = list(range(n))
+        children = {}
+        sizes = {i: 1 for i in range(n)}
+        def root(i):
+            while roots[i] != i:
+                roots[i] = roots[roots[i]]
+                i = roots[i]
+            return i
+        for weight, a, b in sorted(edges):
+            a, b = root(a), root(b)
+            left, right = nodes[a], nodes[b]
+            node = n + len(children)
+            children[node] = (left, right, weight)
+            sizes[node] = sizes[left] + sizes[right]
+            roots[b] = a
+            nodes[a] = node
+        top = nodes[root(0)]
+        # Finite lambda ceiling for coincident observations.
+        positive = [w for w, _, _ in edges if w > 0]
+        ceiling = min(1e300, 2 / max(min(positive, default=1.0), 1e-300))
+        def leaves(node):
+            stack = [node]
+            while stack:
+                v = stack.pop()
+                if v < n:
+                    yield v
+                else:
+                    stack.extend(children[v][:2])
+        # Condense small branches, accumulating point lifetimes.
+        records = [{"birth": 0., "stability": 0., "node": top, "children": []}]
+        stack = [(top, 0)]
+        while stack:
+            node, cid = stack.pop()
+            rec = records[cid]
+            if node < n:
+                rec["stability"] += ceiling - rec["birth"]
+                continue
+            a, b, weight = children[node]
+            lam = min(ceiling, 1 / max(weight, 1e-300))
+            large = [v for v in (a,b) if sizes[v] >= self.min_cluster_size]
+            if len(large) == 2:
+                rec["stability"] += sizes[node] * (lam - rec["birth"])
+                for v in large:
+                    idx = len(records)
+                    records.append({"birth": lam, "stability": 0., "node": v, "children": []})
+                    rec["children"].append(idx)
+                    stack.append((v, idx))
+            elif len(large) == 1:
+                v = large[0]
+                rec["stability"] += (sizes[node] - sizes[v]) * (lam - rec["birth"])
+                stack.append((v, cid))
+            else:
+                rec["stability"] += sizes[node] * (lam - rec["birth"])
+        scores = {}
+        chosen = {}
+        for cid in reversed(range(len(records))):
+            rec = records[cid]
+            subs = rec["children"]
+            score = sum(scores[k] for k in subs)
+            if cid != 0 and rec["stability"] >= score:
+                scores[cid] = rec["stability"]
+                chosen[cid] = [cid]
+            else:
+                scores[cid] = score
+                chosen[cid] = [v for k in subs for v in chosen[k]]
+        for label, cid in enumerate(chosen[0]):
+            self.labels_[list(leaves(records[cid]["node"]))] = label
+        return self
+
+    def fit_predict(self, X):
         return self.fit(X).labels_
 
 
