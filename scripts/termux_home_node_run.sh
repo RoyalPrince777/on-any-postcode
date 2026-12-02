@@ -18,18 +18,18 @@ cd "$REPO_DIR"
 export OAP_WORKER_ID="${OAP_WORKER_ID:-termux-$(hostname 2>/dev/null || echo android)}"
 export OAP_ENV_REVISION="$(git rev-parse --verify HEAD 2>/dev/null || echo termux-unknown)"
 
-termux-wake-lock >/dev/null 2>&1 || true
-cleanup() {
-  termux-wake-unlock >/dev/null 2>&1 || true
-}
-trap cleanup EXIT
-
 STATE_DIR="${OAP_HOME_STATE:-$HOME/.local/state/oap-home-node}"
 mkdir -p "$STATE_DIR"
 umask 077
 command -v flock >/dev/null || { echo "Home Node refused: flock is required" >&2; exit 2; }
 exec 9>"$STATE_DIR/supervisor.lock"
 flock -n 9 || { echo "Home Node already supervised" >&2; exit 0; }
+termux-wake-lock >/dev/null 2>&1 || true
+cleanup() {
+  termux-wake-unlock >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
 child=""
 stop() {
   if [[ -n "$child" ]]; then
