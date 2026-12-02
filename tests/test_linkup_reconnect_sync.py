@@ -206,7 +206,7 @@ async function scenario() {
     addEventListener(k, fn) { handlers[k] = fn; },
     closest() { return {querySelector: () => host, querySelectorAll: () => []}; }
   };
-  let outcome = 503, sequence = 0;
+  let outcome = 503, sequence = 0, deadline = null, cleared = 0;
   const flush = () => new Promise(resolve => setImmediate(resolve));
   const response = (status, data) => ({ok: status < 400, status, json: async () => data});
   vm.runInNewContext(source, {
@@ -215,7 +215,9 @@ async function scenario() {
       querySelectorAll: q => q.startsWith("form") ? [form] : [],
       createElement: node
     },
-    window: {addEventListener(k, fn) { events[k] = fn; }, setInterval: () => 1, clearInterval() {}, setTimeout, clearTimeout},
+    window: {addEventListener(k, fn) { events[k] = fn; }, setInterval: () => 1, clearInterval() {},
+      setTimeout(fn, ms) { assert.equal(ms, 15000); deadline = fn; return 1; },
+      clearTimeout() { deadline = null; cleared++; }},
     Headers, AbortController, URLSearchParams, CSS: {escape: x => x},
     navigator: {onLine: true}, crypto: {randomUUID: () => String(++sequence)},
     fetch: async (path, options) => {
@@ -224,6 +226,9 @@ async function scenario() {
       });
       if (options.method !== "POST") return response(200, {messages: []});
       requests.push(JSON.parse(options.body));
+      if (outcome === 0) return new Promise((resolve, reject) => {
+        options.signal.addEventListener('abort', () => reject(new Error('aborted')), {once: true});
+      });
       return response(outcome, outcome === 201 ? {state: "landed", message_id: "receipt"} : {});
     }
   });
@@ -241,9 +246,22 @@ async function scenario() {
   assert.notEqual(requests[3].client_message_id, requests[0].client_message_id);
   events.online(); await flush();
   assert.equal(requests.length, 4, "permanent failure not automatically retried");
-  outcome = 401; send(); await flush();
+  body.value = 'stalled message'; outcome = 0; send(); await flush();
+  assert.equal(requests.length, 5);
+  assert.equal(submit.disabled, true);
+  assert.equal(typeof deadline, 'function');
+  deadline(); await flush();
+  assert.equal(submit.disabled, false);
+  assert.equal(deadline, null);
+  assert.equal(body.value, 'stalled message');
+  outcome = 201; send(); await flush();
+  assert.equal(requests.length, 6);
+  assert.equal(requests[4].client_message_id, requests[5].client_message_id);
+  assert.equal(body.value, '');
+  assert.equal(cleared, 6);
+  body.value = 'expired'; outcome = 401; send(); await flush();
   events.online(); send(); await flush();
-  assert.equal(requests.length, 5, "expired session blocks further sends");
+  assert.equal(requests.length, 7, "expired session blocks further sends");
 }
 scenario().catch(error => { console.error(error); process.exitCode = 1; });
 """
