@@ -255,3 +255,18 @@ def test_koradaso_world_tile_opens_canonical_public_world(client):
     assert "MARKETPLACE." in page
     assert 'href="/mission"' not in page
     assert 'href="/auth"' not in page
+
+
+def test_world_front_door_is_consistent_and_explore_preserved(anonymous_client):
+    for path in ("/world", "/world?source=oap-os"):
+        response = anonymous_client.get(path)
+        assert response.status_code == 200
+        page = response.get_data(as_text=True)
+        assert "<title>OAP World</title>" in page
+        assert "YOUR LOCAL" in page
+        assert page.count('href="/the-spot"') == 1
+        for private in ('href="/mission"', 'href="/auth"', 'href="/my-world"'):
+            assert private not in page
+    explore = anonymous_client.get("/world/explore")
+    assert explore.status_code == 200
+    assert 'href="/arena"' in explore.get_data(as_text=True)
