@@ -402,3 +402,16 @@ def test_parking_restriction_polygon_hole_and_invalid_ring():
 def test_degenerate_geofence_ring_is_rejected(ring):
     with pytest.raises(ValueError, match="degenerate_ring"):
         shared_bike._ring_contains(ring, 0.2, 0.3)
+
+
+@pytest.mark.parametrize("coordinates", [
+    [[[[0, 0], [4, 0], [4, 4], [0, 4], [0, 0]],
+      [[5, 5], [6, 5], [6, 6], [5, 6], [5, 5]]]],
+    [[[[0, 0], [4, 0], [4, 4], [0, 4], [0, 0]]],
+     [[[2, 2], [6, 2], [6, 6], [2, 6], [2, 2]]]],
+])
+def test_invalid_multipolygon_topology(coordinates):
+    with pytest.raises(ValueError, match="invalid_topology"):
+        shared_bike._zone_contains(
+            {"type": "MultiPolygon", "coordinates": coordinates}, 0.5, 0.5,
+        )
