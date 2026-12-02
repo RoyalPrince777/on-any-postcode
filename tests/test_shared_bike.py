@@ -433,3 +433,20 @@ def test_rental_handoff_requires_operator_specific_approval(monkeypatch):
     monkeypatch.delenv("OAP_SHARED_BIKE_FOREST_RENTAL_HOSTS", raising=False)
     assert shared_bike._rental_uri("lime", url) == url
     assert shared_bike._rental_uri("forest", url) == ""
+
+
+@pytest.mark.parametrize("reachable", [True, False])
+def test_commercial_permission_fails_closed(monkeypatch, reachable):
+    monkeypatch.setattr(
+        shared_bike.transport_execution_evidence, "status",
+        lambda: {"store_reachable": reachable, "all_authorised": True},
+    )
+    monkeypatch.setenv("OAP_SHARED_BIKE_LIME_AUTHORIZATION", "test-secret")
+    result = shared_bike.commercial_permission_status()
+    assert result["evidence_store_reachable"] is reachable
+    assert result["operators"]["lime"]["credential_configured"] is True
+    for permission in result["operators"].values():
+        assert permission["commercial_access_verified"] is False
+        assert permission["commission_enabled"] is False
+        assert permission["booking_execution_enabled"] is False
+    assert "test-secret" not in str(result)
