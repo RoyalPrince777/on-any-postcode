@@ -494,9 +494,22 @@ def tda_private_game(asset="index.html"):
             if not root or not os.path.isabs(root):
                 response = make_response("", 503)
             else:
+                from pathlib import Path
+
                 try:
-                    response = send_from_directory(root, asset, max_age=0)
-                except NotFound:
+                    private_root = Path(root).resolve(strict=True)
+                    application_root = Path(app.root_path).resolve()
+                    target = private_root / asset
+                    if private_root.is_relative_to(application_root):
+                        response = make_response("", 503)
+                    elif (not target.resolve(strict=True).is_relative_to(private_root)
+                          or any(part.is_symlink() for part in
+                                 (target, *target.parents)
+                                 if part != private_root and part.is_relative_to(private_root))):
+                        response = make_response("", 404)
+                    else:
+                        response = send_from_directory(str(private_root), asset, max_age=0)
+                except (NotFound, OSError, RuntimeError):
                     response = make_response("", 404)
     response.headers["Cache-Control"] = "private, no-store"
     return response
