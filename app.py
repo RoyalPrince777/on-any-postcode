@@ -673,6 +673,12 @@ def public_world_explore():
 
 
 @app.get("/world")
+def world_front_door():
+    """Canonical public World entrance; Market remains accessible separately."""
+    return render_template("world.html")
+
+
+@app.get("/world/local-market")
 def home():
     public = _load_public_snapshot()
     market_products = []
