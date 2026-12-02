@@ -588,7 +588,7 @@ public class MainActivity extends Activity {
     }
 
     private String pttStatusFor(String title) {
-        if ("CONTACTS".equals(title)) return "Certified Contacts endpoint: " + OAP_API_ORIGIN + PTT_CONTACTS_PATH + " · authenticated native session not connected yet.";
+        if ("CONTACTS".equals(title)) return "Certified Contacts endpoint: " + OAP_LOCAL_ORIGIN + PTT_CONTACTS_PATH + " · authenticated native session not connected yet.";
         if ("ROOMS".equals(title)) return "PTT Rooms are not connected to this launcher yet.";
         if ("INCOMING".equals(title)) return "Incoming PTT signalling is not connected to this launcher yet.";
         if ("HISTORY".equals(title)) return "PTT history is not connected to this launcher yet.";
