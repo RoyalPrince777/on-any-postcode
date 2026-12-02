@@ -167,3 +167,14 @@ def test_recovery_endpoint_requires_authentication(anonymous_client):
         "/linkup/messages/recovery/00000000-0000-0000-0000-000000000003"
     )
     assert response.status_code in (401, 403)
+
+
+def test_automatic_retry_and_stale_poll_guards():
+    script = Path("static/linkup_messages.js").read_text(encoding="utf-8")
+    online = script.split('window.addEventListener("online"', 1)[1].split('window.addEventListener("pagehide"', 1)[0]
+    assert "!pending.autoRetry" in online
+    assert script.count("autoRetry: true") == 1
+    assert "!error.status || error.status >= 500 || error.status === 429" in script
+    assert "if (!form || state.polling || state.sessionInvalid)" in script
+    assert script.count("state.activeForm !== form || recipientFor(form) !== peerId") == 2
+    assert "window.clearInterval(state.pollTimer)" in script
