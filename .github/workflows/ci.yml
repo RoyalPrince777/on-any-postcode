@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - organism-canonical-78
+      - smi/ml-front-door-20261127
 
 permissions:
   contents: read
