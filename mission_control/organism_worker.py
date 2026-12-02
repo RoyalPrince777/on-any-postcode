@@ -120,9 +120,22 @@ def _health_probe(job: RuntimeJob) -> dict[str, Any]:
                 ).fetchone()
                 is not None
             )
-    oap_core_cycle = oap_core_autonomy.run_cycle()
-    smi_cycle = smi_runtime_autonomy.run_cycle()
-    organism_cycle = organism_autonomy.run_cycle()
+    stage_receipts = []
+
+    def execute_stage(name, action):
+        started = time.monotonic_ns()
+        outcome = action()
+        stage_receipts.append({
+            "stage": name,
+            "duration_ns": time.monotonic_ns() - started,
+            "returned": True,
+            "independently_verified": False,
+        })
+        return outcome
+
+    oap_core_cycle = execute_stage("oap_core", oap_core_autonomy.run_cycle)
+    smi_cycle = execute_stage("smi", smi_runtime_autonomy.run_cycle)
+    organism_cycle = execute_stage("organism", organism_autonomy.run_cycle)
     organism_cycle["native_anatomy_evidence"] = organism_autonomy.native_anatomy_evidence(
         organism_cycle, smi_cycle,
     )
@@ -170,6 +183,7 @@ def _health_probe(job: RuntimeJob) -> dict[str, Any]:
     local_model = oap_inference_gateway.probe_local(force=True)
     return {
         "kind": "runtime_health_probe",
+        "native_stage_receipts": stage_receipts,
         "mission_protocol_keeper": smi_auto.mission_protocol_keeper(),
         **smi_recursive_improvement.recovery_intelligence_snapshot(),
         "local_model_evidence": {
