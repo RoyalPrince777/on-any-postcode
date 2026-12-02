@@ -2,6 +2,7 @@
 import os
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
+from time import monotonic, sleep
 from uuid import uuid4
 
 import pytest
@@ -52,7 +53,24 @@ def test_period_closure_blocks_concurrent_journal():
             conn.execute(
                 """UPDATE oap_sika_accounting_periods SET status='CLOSED',
                 closed_by='ci',closed_at=CURRENT_TIMESTAMP WHERE period_id=%s""", (key,))
+            blocker = conn.execute("SELECT pg_backend_pid()").fetchone()[0]
+            started = monotonic()
             future = pool.submit(sika_journal_store.post_batch, batch)
+            with postgres_db.connect() as observer:
+                while True:
+                    waiting = observer.execute(
+                        """SELECT EXISTS (
+                            SELECT 1 FROM pg_locks
+                            WHERE NOT granted AND relation =
+                                'oap_sika_accounting_periods'::regclass
+                            AND %s = ANY(pg_blocking_pids(pid))
+                        )""", (blocker,)).fetchone()[0]
+                    if waiting:
+                        break
+                    assert monotonic() - started < 10, "journal never waited on period lock"
+                    sleep(0.02)
+            assert not future.done()
+            print(f"SIKA observed lock wait after {monotonic() - started:.6f}s")
             conn.commit()
         with pytest.raises(sika_double_entry.LedgerError, match="accounting_period_not_open"):
             future.result(timeout=15)
@@ -86,10 +104,12 @@ def test_concurrent_reservation_recovery(monkeypatch, targets):
         except sika_payment_reservations.ReservationError:
             return "REJECTED"
 
+    started = monotonic()
     with ThreadPoolExecutor(max_workers=2) as pool:
         futures = [pool.submit(attempt, target) for target in targets]
         results = [future.result(timeout=20) for future in futures]
     durable = original(key).status
+    print(f"SIKA concurrent recovery and readback: {monotonic() - started:.6f}s")
     if targets[0] == targets[1]:
         assert results == ["CONSUMED", "CONSUMED"]
     else:
@@ -99,6 +119,7 @@ def test_concurrent_reservation_recovery(monkeypatch, targets):
 
 def test_uncommitted_hold_rolls_back_on_disconnect():
     key = uuid4().hex
+    started = monotonic()
     with pytest.raises(RuntimeError, match="interrupt"):
         with postgres_db.connect() as conn:
             conn.execute(
@@ -107,3 +128,4 @@ def test_uncommitted_hold_rolls_back_on_disconnect():
                 VALUES (%s,%s,%s,1,'GBP','ACTIVE')""", (key,key,key))
             raise RuntimeError("interrupt")
     assert sika_payment_reservations.read_hold(key) is None
+    print(f"SIKA rollback and readback: {monotonic() - started:.6f}s")
