@@ -1,6 +1,7 @@
 """Recovery acceptance: measured retail frontages are not walkable portals yet."""
 from mission_control.tda_mitcham_retail_recovery import RETAIL_BUILDINGS
 
+
 def test_shop_facades_are_source_located_and_distinct():
     assert len({item["facade"] for item in RETAIL_BUILDINGS}) == len(RETAIL_BUILDINGS)
     assert all(len(item["facade"]) == 2 for item in RETAIL_BUILDINGS)
