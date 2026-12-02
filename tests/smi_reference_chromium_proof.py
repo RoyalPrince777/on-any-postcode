@@ -54,6 +54,23 @@ def main():
                         else:
                             assert page.locator(".grid .tile").count() == 7
                             assert page.locator("#address").is_visible()
+                            assert page.locator(".original-logo").evaluate(
+                                "el => el.complete && el.naturalWidth > 0"
+                            ), "original KORADASO logo failed to load"
+                            page.locator("#browser-settings summary").click()
+                            page.locator("#address").fill("/world")
+                            page.locator("#bookmark-add").click()
+                            assert page.locator(".bookmark-saved a").get_attribute("href") == "/world"
+                            page.reload(wait_until="load")
+                            page.locator("#browser-settings summary").click()
+                            assert page.locator(".bookmark-saved a").get_attribute("href") == "/world"
+                            page.locator(".bookmark-remove").click()
+                            assert page.locator(".bookmark-saved").count() == 0
+                            page.locator("#address").fill("/mission/smi")
+                            page.locator("#bookmark-add").click()
+                            assert page.locator(".bookmark-saved").count() == 0
+                            page.locator("#drawer-close").click()
+                            assert not page.locator("#browser-settings").evaluate("el => el.open")
                     except AssertionError as exc:
                         failures.append(f"{name}-{label}: {exc}")
                     finally:
