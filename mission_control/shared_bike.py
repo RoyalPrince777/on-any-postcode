@@ -305,6 +305,89 @@ def _parking_zones(discovery_url, discovery, authorization):
             "last_updated": payload["last_updated"], "zones": zones}
 
 
+def _ring_contains(ring, lon, lat):
+    if not isinstance(ring, list) or not 4 <= len(ring) <= 10000:
+        raise ValueError("invalid_ring")
+    points = []
+    for point in ring:
+        if not isinstance(point, list) or len(point) != 2:
+            raise ValueError("invalid_point")
+        x, y = point
+        if type(x) not in (int, float) or type(y) not in (int, float):
+            raise ValueError("invalid_coordinate")
+        if not (-180 <= x <= 180 and -90 <= y <= 90):
+            raise ValueError("invalid_coordinate")
+        points.append((x, y))
+    if points[0] != points[-1]:
+        raise ValueError("unclosed_ring")
+    inside = False
+    for (x1, y1), (x2, y2) in zip(points[:-1], points[1:], strict=True):
+        if abs(x2 - x1) > 180:
+            raise ValueError("unsupported_antimeridian")
+        cross = (lon - x1) * (y2 - y1) - (lat - y1) * (x2 - x1)
+        if abs(cross) <= 1e-12 and min(x1, x2) <= lon <= max(x1, x2) and min(y1, y2) <= lat <= max(y1, y2):
+            raise ValueError("boundary_uncertain")
+        if (y1 > lat) != (y2 > lat) and lon < (x2 - x1) * (lat - y1) / (y2 - y1) + x1:
+            inside = not inside
+    return inside
+
+
+def _zone_contains(geometry, lon, lat):
+    if geometry.get("type") != "MultiPolygon":
+        raise ValueError("unsupported_geometry")
+    polygons = geometry.get("coordinates")
+    if not isinstance(polygons, list) or not polygons:
+        raise ValueError("invalid_polygons")
+    matches = []
+    for polygon in polygons:
+        if not isinstance(polygon, list) or not polygon:
+            raise ValueError("invalid_polygon")
+        rings = [_ring_contains(ring, lon, lat) for ring in polygon]
+        matches.append(rings[0] and not any(rings[1:]))
+    return any(matches)
+
+
+def _zone_timestamp(value):
+    if type(value) in (int, float) and math.isfinite(value):
+        return float(value)
+    if isinstance(value, str):
+        parsed = datetime.fromisoformat(value)
+        if parsed.tzinfo is not None:
+            return parsed.timestamp()
+    raise ValueError("invalid_zone_timestamp")
+
+
+def _parking_restriction(evidence, lon, lat, vehicle_type, now):
+    """Report explicit restrictions only; absence never grants permission."""
+    if evidence.get("state") != "observed" or not _fresh(evidence.get("last_updated"), now):
+        return "unknown"
+    restricted = False
+    try:
+        for zone in evidence["zones"]:
+            if not _zone_contains(zone["geometry"], lon, lat):
+                continue
+            start = zone.get("start")
+            end = zone.get("end")
+            lower = _zone_timestamp(start) if start is not None else -math.inf
+            upper = _zone_timestamp(end) if end is not None else math.inf
+            if lower > upper:
+                return "unknown"
+            if not lower <= now < upper:
+                continue
+            for rule in zone["rules"]:
+                types = rule.get("vehicle_type_ids")
+                if types is not None:
+                    if not isinstance(types, list) or not all(isinstance(item, str) for item in types):
+                        return "unknown"
+                    if types and vehicle_type not in types:
+                        continue
+                if rule.get("ride_end_allowed") is False:
+                    restricted = True
+    except (ValueError, TypeError, KeyError, OverflowError, OSError):
+        return "unknown"
+    return "restricted" if restricted else "unknown"
+
+
 def nearby_mitcham(*, radius_km: object = DEFAULT_RADIUS_KM) -> dict[str, Any]:
     try:
         radius = float(radius_km)
@@ -349,6 +432,7 @@ def nearby_mitcham(*, radius_km: object = DEFAULT_RADIUS_KM) -> dict[str, Any]:
             now = time.time()
             if not _fresh(payload.get("last_updated"), now):
                 raise SharedBikeUnavailable("shared_bike_feed_stale")
+            parking_zones = _parking_zones(discovery_url, discovery, authorization)
             before = len(results)
             seen: set[str] = set()
             duplicates: set[str] = set()
@@ -365,6 +449,10 @@ def nearby_mitcham(*, radius_km: object = DEFAULT_RADIUS_KM) -> dict[str, Any]:
                     now=now,
                 )
                 if normalized is not None:
+                    normalized["parking_restriction"] = _parking_restriction(
+                        parking_zones, float(vehicle["lon"]), float(vehicle["lat"]),
+                        vehicle["vehicle_type_id"], time.time(),
+                    )
                     vehicle_id = normalized["oap_vehicle_id"]
                     if vehicle_id in seen:
                         duplicates.add(vehicle_id)
@@ -375,7 +463,7 @@ def nearby_mitcham(*, radius_km: object = DEFAULT_RADIUS_KM) -> dict[str, Any]:
             operator_state[operator] = {
                 "connected": True,
                 "nearby_count": len(results) - before,
-                "parking_zones": _parking_zones(discovery_url, discovery, authorization),
+                "parking_zones": parking_zones,
                 "feed_type": "GBFS",
                 "authorized_access": bool(authorization),
             }
