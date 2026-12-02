@@ -32,3 +32,43 @@
   .joystick { width: 78px; height: 78px; }
   .actions { width: 86px; }
 }
+
+/* Short landscape Redmi: preserve all interactive controls while reducing noise. */
+@media (max-height: 520px) and (max-width: 900px) {
+  .bottom-banner { display: none; }
+  .hud-top {
+    left: max(8px, env(safe-area-inset-left));
+    right: max(8px, env(safe-area-inset-right));
+  }
+  #missionPanel {
+    top: max(57px, calc(env(safe-area-inset-top) + 50px));
+    left: max(8px, env(safe-area-inset-left));
+    max-width: min(300px, calc(100vw - 76px));
+  }
+  .bottom-left {
+    left: max(8px, env(safe-area-inset-left));
+    bottom: max(8px, env(safe-area-inset-bottom));
+    gap: 8px;
+    align-items: flex-end;
+  }
+  .radar { width: 72px; flex: 0 0 72px; }
+  .radar-caption { display: none; }
+  .joystick { width: 92px; height: 92px; flex: 0 0 92px; }
+  .actions {
+    right: max(8px, env(safe-area-inset-right));
+    bottom: max(8px, env(safe-area-inset-bottom));
+    min-width: 94px;
+    gap: 6px;
+  }
+  .actions button { min-height: 44px; padding: 7px 9px; font-size: 12px; }
+  .actions .primary { min-height: 48px; }
+  .notice { top: 20%; }
+}
+@media (max-height: 520px) and (max-width: 390px) {
+  .radar { width: 56px; flex-basis: 56px; }
+  .joystick { width: 82px; height: 82px; flex-basis: 82px; }
+  .actions { min-width: 84px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .notice, .progress > div { transition: none; }
+}
