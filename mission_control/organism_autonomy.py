@@ -229,7 +229,10 @@ def native_anatomy_evidence(
     if not isinstance(checks, dict):
         checks = {}
     observation = cycle.get("observation", {})
-    physiology = cycle.get("physiology_evidence", {}).get("systems", {})
+    physiology = {
+        system_id: dict(evidence)
+        for system_id, evidence in cycle.get("physiology_evidence", {}).get("systems", {}).items()
+    }
     physiology_checks = {
         "genes": ("agent_registry",),
         "circulation": ("nexus", "thalamus_input"),
@@ -271,6 +274,7 @@ def native_anatomy_evidence(
     mapped_count = sum(bool(item["checks"]) for item in systems.values())
     return {
         "systems": systems,
+        "physiology_systems": physiology,
         "observation_coverage": {
             "canonical_systems": len(systems),
             "mapped_systems": mapped_count,
