@@ -1,5 +1,9 @@
 """Fail-closed contract for the recovered Mitcham retail inventory."""
-from mission_control.tda_mitcham_retail_recovery import RETAIL_BUILDINGS, validate_retail_catalogue
+from mission_control.tda_mitcham_retail_recovery import (
+    RETAIL_BUILDINGS,
+    validate_retail_catalogue,
+)
+
 
 def test_mitcham_recovered_shops_have_unique_source_ids():
     assert validate_retail_catalogue() == 3
