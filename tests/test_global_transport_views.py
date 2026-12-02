@@ -345,7 +345,7 @@ def test_transport_inside_doors_are_html_not_technical_json():
     client = _app().test_client()
     for path, title, expected_links in (
         ("/transport/guardian", "Guardian", ("/transport/ride/current", "/transport/ride/guardian/status")),
-        ("/transport/operators", "Operators", ("/transport/shared-bikes/mitcham", "/transport/shared-bikes/status")),
+        ("/transport/operators", "Operators", ("/transport/shared-bikes", "/transport/shared-bikes/status")),
         ("/transport/control-center", "Control Center", ("/transport/control-center/readiness", "/transport/control-center/capabilities")),
     ):
         response = client.get(path)
@@ -1214,3 +1214,33 @@ def test_operator_subscription_routes_require_session_and_csrf(client, csrf, mon
         headers={"X-OAP-CSRF": csrf["csrf_token"]},
     )
     assert response.status_code == 403
+
+
+def test_shared_bike_customer_page_preserves_handoff_boundary(monkeypatch):
+    monkeypatch.setattr(
+        global_transport_views.operator_gateway, "nearby_shared_bikes_mitcham",
+        lambda **kwargs: {"operators": {"lime": {"connected": True}}, "vehicles": [{
+            "operator": "lime", "distance_km": 1, "battery_percent": 80,
+            "parking_restriction": "restricted",
+            "rental_uri_web": "https://rent.example/bike",
+            "rental_uri_android": "", "rental_uri_ios": "",
+        }]},
+    )
+    response = _app().test_client().get("/transport/shared-bikes")
+    assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store, private"
+    assert b"https://rent.example/bike" in response.data
+    assert b"Restricted" in response.data
+    assert b"no-referrer" in response.data
+    assert b"not OAP" in response.data
+
+
+def test_shared_bike_customer_page_empty_feed(monkeypatch):
+    monkeypatch.setattr(
+        global_transport_views.operator_gateway, "nearby_shared_bikes_mitcham",
+        lambda **kwargs: {"operators": {}, "vehicles": []},
+    )
+    response = _app().test_client().get("/transport/shared-bikes")
+    assert response.status_code == 200
+    assert b"No verified available bikes returned" in response.data
+    assert b"Open operator" not in response.data
