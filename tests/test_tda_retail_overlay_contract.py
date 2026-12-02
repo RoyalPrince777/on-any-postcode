@@ -3,9 +3,9 @@ from pathlib import Path
 
 def test_tda_retail_overlay_is_source_guarded():
     source = Path("static/tda_mitcham_retail.js").read_text(encoding="utf-8")
-    assert 'b.tags.name === names[String(b.id)]' in source
+    assert 'b.tags.name!==item.name' in source
     assert 'entranceEnabled:false' in source
-    assert 'entranceStatus:"requires_collision_acceptance"' in source
+    assert 'candidate_requires_runtime_collision_test' in source
     for name in ("Lidl", "Asda", "Hoo Hing"):
         assert name in source
 
