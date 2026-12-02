@@ -44,8 +44,8 @@ def test_hold_rejects_invalid_or_fractional_cent_amount(amount):
 
 @pytest.mark.parametrize("observed,accepted", [("CONSUMED", True), ("RELEASED", False)])
 def test_concurrent_terminal_retry(monkeypatch, observed, accepted):
-    from unittest.mock import MagicMock
     from decimal import Decimal
+    from unittest.mock import MagicMock
     module = sika_payment_reservations
     monkeypatch.setattr(module, "read_hold", lambda _: module.PaymentHold(
         "h", "p", "a", Decimal("12.00"), "GBP", "ACTIVE"))
