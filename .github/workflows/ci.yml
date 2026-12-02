@@ -89,6 +89,41 @@ jobs:
         run: python -m compileall -q app.py mission_control oap
       - name: Validate OAP Home signing helper shell syntax
         run: bash -n scripts/oap_home_signing_setup.sh
+      - name: Measure clustering and compare HDBSCAN reference
+        run: |
+          python -m pip install 'scikit-learn==1.6.1'
+          python - <<'PY'
+          import time
+          import tracemalloc
+          import numpy as np
+          from sklearn.cluster import HDBSCAN as Reference
+          from sklearn.metrics import adjusted_rand_score
+          from mission_control.smi_machine_learning import HDBSCAN, DBSCAN, KMeans, MiniBatchKMeans
+          rng = np.random.default_rng(73)
+          cases = {
+              "separated": np.vstack([rng.normal(i, .15, (80, 2)) for i in (0, 5, 10)]),
+              "unequal_density": np.vstack([rng.normal(0, .1, (80, 2)), rng.normal(5, .5, (120, 2)), [[30, 30]]]),
+              "duplicates": np.repeat([[0., 0.], [5., 5.]], 20, axis=0),
+          }
+          failures = []
+          for name, X in cases.items():
+              actual = HDBSCAN(min_cluster_size=10, min_samples=5).fit_predict(X)
+              expected = Reference(min_cluster_size=10, min_samples=6).fit_predict(X)
+              ari = adjusted_rand_score(expected, actual)
+              noise = np.array_equal(actual == -1, expected == -1)
+              print(f"{name}: ARI={ari:.6f}, noise_match={noise}", flush=True)
+              if ari < .95 or not noise:
+                  failures.append(name)
+          X = rng.normal(size=(2000, 64))
+          for model in (KMeans(n_clusters=8), MiniBatchKMeans(n_clusters=8), DBSCAN(), HDBSCAN()):
+              tracemalloc.start()
+              start = time.perf_counter()
+              model.fit(X)
+              _, peak = tracemalloc.get_traced_memory()
+              tracemalloc.stop()
+              print(f"{type(model).__name__}: peak_traced_bytes={peak}, seconds={time.perf_counter()-start:.6f}", flush=True)
+          assert not failures, failures
+          PY
       - name: Run focused OAP Data security regressions
         run: |
           set -o pipefail
