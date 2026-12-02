@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="{{ url_for('mission_control.static', filename='mission_control.css') }}">
   <link rel="stylesheet" href="{{ url_for('mission_control.static', filename='private_command.css') }}">
   <style>
-    .infra-nav{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.infra-nav a{border:1px solid #2e5d40;border-radius:999px;padding:8px 11px;color:inherit;text-decoration:none;font-size:.78rem}.infra-nav a:hover{border-color:#39e57f}.infra-deck{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}.infra-module{border:1px solid #285039;border-radius:17px;padding:15px;background:#08170e}.infra-module h3{margin:.35rem 0}.infra-module dl{display:grid;gap:6px}.infra-module dl div{display:flex;justify-content:space-between;gap:12px;border-top:1px solid #1d3827;padding-top:6px}.infra-module dt{color:#91a79a}.infra-note{border-left:3px solid #d7b85d;padding:11px 13px;background:#201a0b;border-radius:0 10px 10px 0}
+    .infra-deck{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}.infra-module{border:1px solid #285039;border-radius:17px;padding:15px;background:#08170e}.infra-module h3{margin:.35rem 0}.infra-module dl{display:grid;gap:6px}.infra-module dl div{display:flex;justify-content:space-between;gap:12px;border-top:1px solid #1d3827;padding-top:6px}.infra-module dt{color:#91a79a}.infra-note{border-left:3px solid #d7b85d;padding:11px 13px;background:#201a0b;border-radius:0 10px 10px 0}
   </style>
 </head>
 <body class="mc-workspace-body">
@@ -17,17 +17,6 @@
       <p class="oap-command-kicker">OAP · Private Infrastructure Control</p>
       <h1 class="oap-command-title">Infrastructure</h1>
       <p class="oap-command-copy">Maps, Weather, eSIM and Connectivity truth state. Real readiness and evidence only—no dead public redirects and no fake operational toggles.</p>
-      <nav class="infra-nav" aria-label="Private infrastructure navigation">
-        <a href="{{ url_for('mission_control.mission_workspace') }}">👑 Mission Control</a>
-        <a href="{{ url_for('travel_supply.founder_dashboard') }}">🏨 Booking & Supply</a>
-        <a href="{{ url_for('mission_control.ollama_chat_dashboard') }}">🧠 SMI Chat</a>
-        <a href="{{ url_for('mission_control.war_room_dashboard') }}">⚔️ War Room</a>
-        <a href="{{ url_for('isac_spatial.dashboard') }}">📡 ISAC</a>
-        <a href="{{ url_for('provider_fabric.alignment_dashboard') }}">◎ Alignment & Sovereignty</a>
-        <a href="{{ url_for('mission_control.judgement_dashboard') }}">⚖️ Judgement</a>
-        <a href="{{ url_for('mission_control.brain_dashboard') }}">🧬 SMI Brain</a>
-        <a href="https://on-any-postcode.onrender.com/">🌍 Public OAP World ↗</a>
-      </nav>
     </section>
 
     <section class="mc-integrity" aria-labelledby="infrastructure-integrity-title">
