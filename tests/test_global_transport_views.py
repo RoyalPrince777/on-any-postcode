@@ -1244,3 +1244,23 @@ def test_shared_bike_customer_page_empty_feed(monkeypatch):
     assert response.status_code == 200
     assert b"No verified available bikes returned" in response.data
     assert b"Open operator" not in response.data
+
+
+def test_transport_commission_attribution_is_not_revenue(monkeypatch):
+    from mission_control import transport_commercial_evidence as evidence
+
+    monkeypatch.setattr(evidence.postgres_db, "configured", lambda: False)
+    result = evidence.snapshot()
+    assert result["groups"]["commission_attribution"] is None
+    assert result["commission_receivable_minor"] is None
+    assert result["commission_settled_minor"] is None
+    assert result["commission_attribution_external_verified"] is False
+    assert result["money_moved"] is False
+    rows = evidence._group("commission_attribution", [
+        ("supplier-id", "GBP", "CALCULATED", 2, 9007199254740993),
+    ])
+    assert rows == [{
+        "supplier_id": "supplier-id", "currency": "GBP",
+        "commission_state": "CALCULATED", "count": 2,
+        "booking_value_minor": "9007199254740993",
+    }]
