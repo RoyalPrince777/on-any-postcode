@@ -6,6 +6,7 @@ configured. It does not unlock, lock, reserve, charge, dispatch or modify bikes.
 from __future__ import annotations
 
 import hashlib
+import itertools
 import json
 import math
 import os
@@ -320,8 +321,13 @@ def _ring_contains(ring, lon, lat):
         points.append((x, y))
     if points[0] != points[-1]:
         raise ValueError("unclosed_ring")
+    if len(set(points[:-1])) < 3 or len(set(points[:-1])) != len(points) - 1:
+        raise ValueError("degenerate_ring")
+    area = sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2) in itertools.pairwise(points))
+    if abs(area) <= 1e-12:
+        raise ValueError("degenerate_ring")
     inside = False
-    for (x1, y1), (x2, y2) in zip(points[:-1], points[1:], strict=True):
+    for (x1, y1), (x2, y2) in itertools.pairwise(points):
         if abs(x2 - x1) > 180:
             raise ValueError("unsupported_antimeridian")
         cross = (lon - x1) * (y2 - y1) - (lat - y1) * (x2 - x1)
