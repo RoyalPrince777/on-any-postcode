@@ -164,7 +164,8 @@ def test_authorized_operator_feed_uses_secret_without_exposing_it(monkeypatch):
     result = shared_bike.nearby_mitcham(radius_km=5)
     assert observed
     assert all(auth == secret for _, auth in observed)
-    assert result["operators"]["forest"]["authorized_access"] is True
+    assert result["operators"]["forest"]["authorized_access"] is False
+    assert result["operators"]["forest"]["credential_configured"] is True
     assert result["vehicles"][0]["source"] == "operator_authorized_gbfs"
 
     status = shared_bike.status()
@@ -450,3 +451,25 @@ def test_commercial_permission_fails_closed(monkeypatch, reachable):
         assert permission["commission_enabled"] is False
         assert permission["booking_execution_enabled"] is False
     assert "test-secret" not in str(result)
+
+
+def test_final_feed_port_change_rejected(monkeypatch):
+    monkeypatch.setenv("OAP_SHARED_BIKE_ALLOWED_HOSTS", "feeds.example")
+
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def geturl(self):
+            return "https://feeds.example:8443/feed.json"
+
+    class Opener:
+        def open(self, *args, **kwargs):
+            return Response()
+
+    monkeypatch.setattr(shared_bike.urlrequest, "build_opener", lambda *args: Opener())
+    with pytest.raises(shared_bike.SharedBikeUnavailable, match="redirect_rejected"):
+        shared_bike._fetch_json("https://feeds.example/feed.json", authorization="secret")
