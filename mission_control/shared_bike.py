@@ -19,6 +19,8 @@ from urllib import request as urlrequest
 from shapely.errors import GEOSException
 from shapely.geometry import shape
 
+from . import transport_execution_evidence
+
 TIMEOUT_SECONDS = 6
 MAX_BYTES = 2 * 1024 * 1024
 MITCHAM_CENTRE = (51.4036, -0.1687)
@@ -542,6 +544,26 @@ def nearby_mitcham(*, radius_km: object = DEFAULT_RADIUS_KM) -> dict[str, Any]:
     }
 
 
+def commercial_permission_status() -> dict[str, Any]:
+    """Reviewed references never equal independently authenticated operator authority."""
+    evidence = transport_execution_evidence.status()
+    return {
+        "evidence_store_reachable": evidence.get("store_reachable") is True,
+        "operators": {
+            operator: {
+                "feed_configured": operator in configured_operators(),
+                "credential_configured": bool(_operator_authorization(operator)),
+                "commercial_access_verified": False,
+                "commission_enabled": False,
+                "booking_execution_enabled": False,
+            }
+            for operator in _OPERATOR_ENV
+        },
+        "external_authenticity_verified": False,
+        "human_authority_final": True,
+    }
+
+
 def status() -> dict[str, Any]:
     configured = configured_operators()
     authorized = sorted(
@@ -559,6 +581,7 @@ def status() -> dict[str, Any]:
         "authorized_access_configured": bool(authorized),
         "authorized_access_operators": authorized,
         "live_feed_connected": False,
+        "commercial_permissions": commercial_permission_status(),
         "operator_control_authorised": False,
         "unlock_enabled": False,
         "lock_enabled": False,
