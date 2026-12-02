@@ -11,15 +11,15 @@ from typing import Any
 import numpy as np
 
 from .smi_machine_learning import (
+    DBSCAN,
+    HDBSCAN,
     DecisionTreeClassifier,
     GradientBoostingRegressor,
     KMeans,
-    MiniBatchKMeans,
-    DBSCAN,
-    HDBSCAN,
     KNearestNeighborsClassifier,
     LinearRegression,
     LogisticRegression,
+    MiniBatchKMeans,
     NeuralNetworkClassifier,
     RandomForestClassifier,
 )
