@@ -22,6 +22,31 @@ termux-wake-lock >/dev/null 2>&1 || true
 cleanup() {
   termux-wake-unlock >/dev/null 2>&1 || true
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
 
-exec "$VENV_DIR/bin/python" "$REPO_DIR/scripts/oap_home_node_supervisor.py"
+STATE_DIR="${OAP_HOME_STATE:-$HOME/.local/state/oap-home-node}"
+mkdir -p "$STATE_DIR"
+umask 077
+command -v flock >/dev/null || { echo "Home Node refused: flock is required" >&2; exit 2; }
+exec 9>"$STATE_DIR/supervisor.lock"
+flock -n 9 || { echo "Home Node already supervised" >&2; exit 0; }
+child=""
+stop() {
+  if [[ -n "$child" ]]; then
+    kill -TERM "$child" 2>/dev/null || true
+    wait "$child" || true
+  fi
+  exit 0
+}
+trap stop INT TERM
+while true; do
+  "$VENV_DIR/bin/python" "$REPO_DIR/scripts/oap_home_node_supervisor.py" 9>&- &
+  child=$!
+  code=0
+  wait "$child" || code=$?
+  child=""
+  if [[ "$code" == 0 || "$code" == 2 ]]; then
+    exit "$code"
+  fi
+  sleep 7
+done
