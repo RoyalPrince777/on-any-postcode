@@ -11,6 +11,8 @@ from collections.abc import Iterable, Mapping
 from typing import Any
 from math import isfinite
 from collections import Counter
+import re
+from mission_control import hrm_durable_receipt as hrm
 from mission_control.agents import AGENT_REGISTRY
 
 STABLE_REVIEW_CORE = (
@@ -68,9 +70,45 @@ def _tier(score: float) -> str:
     return "Probation"
 
 
+def _verified_receipt(receipt_id, agent_id, revision, workload_id, metrics, penalties):
+    # Only server-side HRM database readback is trusted, never caller flags.
+    if not all(isinstance(x, str) and x.strip() for x in
+               (receipt_id, agent_id, revision, workload_id)):
+        return False
+    if not re.fullmatch(r"[0-9a-f]{40}", revision):
+        return False
+    try:
+        database_url, _ = hrm._database_config()
+        if not database_url:
+            return False
+        import psycopg
+        with psycopg.connect(hrm._ssl_url(database_url), connect_timeout=5,
+                             application_name="oap-war-room-ranking") as conn:
+            row = conn.execute(
+                "SELECT checksum, payload FROM oap_hrm_receipts WHERE receipt_id::text = %s",
+                (receipt_id,)).fetchone()
+        if not row or not isinstance(row[1], Mapping):
+            return False
+        payload = row[1]
+        hrm._validate(payload)
+        return (hrm._checksum(hrm._without_recorded_at(payload)) == row[0]
+                and payload.get("signal_id") == "war-room-performance"
+                and payload.get("agent_id") == agent_id
+                and payload.get("revision") == revision
+                and payload.get("workload_id") == workload_id
+                and payload.get("metrics") == metrics
+                and payload.get("penalties") == penalties)
+    except Exception:
+        return False
+
+
 def score_agent(
     metrics: Mapping[str, object],
     *,
+    receipt_id: str | None = None,
+    agent_id: str | None = None,
+    revision: str | None = None,
+    workload_id: str | None = None,
     founder_correction_penalty: float = 0.0,
     missed_risk_penalty: float = 0.0,
     false_positive_penalty: float = 0.0,
@@ -84,6 +122,15 @@ def score_agent(
         return {"score": None, "tier": "UNRATED", "metrics": {},
                 "penalties": {}, "authority_effect": "none"}
     parts = {key: float(metrics[key]) for key in SCORE_WEIGHTS}
+    raw_penalties = {"founder_correction": founder_correction_penalty,
+                     "missed_risk": missed_risk_penalty,
+                     "false_positive": false_positive_penalty}
+    if (any(type(v) not in (int, float) or not isfinite(v) or not 0 <= v <= 100
+            for v in raw_penalties.values())
+            or not _verified_receipt(receipt_id, agent_id, revision, workload_id,
+                                     parts, raw_penalties)):
+        return {"score": None, "tier": "UNRATED", "metrics": {},
+                "penalties": {}, "authority_effect": "none"}
     weighted = sum(parts[key] * weight for key, weight in SCORE_WEIGHTS.items())
     penalties = (
         _clamp(founder_correction_penalty)
@@ -152,6 +199,10 @@ def select_rotating_judges(
 
         score = score_agent(
             merged_metrics,
+            receipt_id=candidate.get("receipt_id"),
+            agent_id=agent["agent_id"],
+            revision=candidate.get("revision"),
+            workload_id=candidate.get("workload_id"),
             founder_correction_penalty=_clamp(candidate.get("founder_correction_penalty")),
             missed_risk_penalty=_clamp(candidate.get("missed_risk_penalty")),
             false_positive_penalty=_clamp(candidate.get("false_positive_penalty")),
@@ -205,7 +256,8 @@ def select_rotating_judges(
 def status() -> dict[str, Any]:
     return {
         "component": "War Room Agent Ranking",
-        "ready": True,
+        "ready": False,
+        "runtime_verification": "UNKNOWN",
         "mode": "advisory_selection",
         "stable_core": STABLE_REVIEW_CORE,
         "rotating_pool": tuple(a["name"] for a in _canonical_pool().values()),
