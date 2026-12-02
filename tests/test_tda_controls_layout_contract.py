@@ -1,6 +1,7 @@
 """Keep real TDA controls legible and clickable in short Android landscape."""
 from pathlib import Path
 
+
 def test_tda_control_layout_preserves_existing_game_actions():
     layout = Path("static/tda_controls_layout.css").read_text(encoding="utf-8")
     assert "@media (max-height: 520px)" in layout
