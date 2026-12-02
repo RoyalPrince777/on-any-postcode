@@ -267,8 +267,16 @@ def native_anatomy_evidence(
         "checks": ("oap_core_configured",),
         "observed": observation.get("oap_core_autonomy_ready") is True,
     }
+    observed_count = sum(item["observed"] is True for item in systems.values())
+    mapped_count = sum(bool(item["checks"]) for item in systems.values())
     return {
         "systems": systems,
+        "observation_coverage": {
+            "canonical_systems": len(systems),
+            "mapped_systems": mapped_count,
+            "observed_systems": observed_count,
+            "independently_verified_systems": 0,
+        },
         "brain_regions": [item["id"] for item in SMI_REGIONS],
         "body_organs": [item["id"] for item in BODY_ORGANS],
         "unverified_operational_status": "Unknown",
