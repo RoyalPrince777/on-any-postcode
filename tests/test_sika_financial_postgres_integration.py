@@ -1,0 +1,109 @@
+"""Isolated PostgreSQL acceptance; no external payment calls."""
+import os
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+from uuid import uuid4
+
+import pytest
+
+from mission_control import (
+    postgres_db,
+    sika_accounting_controls,
+    sika_double_entry,
+    sika_journal_store,
+    sika_payment_reservations,
+)
+
+pytestmark = pytest.mark.skipif(
+    os.environ.get("OAP_REAL_POSTGRES_PROOF") != "1",
+    reason="explicit isolated PostgreSQL proof only",
+)
+
+
+@pytest.fixture(autouse=True)
+def isolated_database():
+    assert os.environ.get("OAP_PRIMARY_DATABASE_URL") == (
+        "postgresql://postgres:postgres@127.0.0.1:5432/oap_ci"
+    )
+    sika_accounting_controls.init_schema(assume_yes=True)
+    sika_journal_store.init_schema(assume_yes=True)
+    sika_payment_reservations.init_schema(assume_yes=True)
+
+
+def test_period_closure_blocks_concurrent_journal():
+    key = uuid4().hex
+    for suffix, klass in (("a", "asset"), ("b", "equity")):
+        sika_accounting_controls.record_account(sika_double_entry.account(
+            account_id=key + suffix, name=suffix, account_class=klass,
+            currency="GBP", jurisdiction=key))
+    with postgres_db.connect() as conn:
+        conn.execute(
+            """INSERT INTO oap_sika_accounting_periods
+            (period_id,jurisdiction,start_date,end_date,status)
+            VALUES (%s,%s,CURRENT_DATE,CURRENT_DATE,'OPEN')""", (key, key))
+        conn.commit()
+    batch = sika_double_entry.validate_batch(
+        journal_id=key, reference=key, lines=[
+            sika_double_entry.line(account_id=key+"a", side="debit", amount="1", currency="GBP"),
+            sika_double_entry.line(account_id=key+"b", side="credit", amount="1", currency="GBP"),
+        ])
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with postgres_db.connect() as conn:
+            conn.execute(
+                """UPDATE oap_sika_accounting_periods SET status='CLOSED',
+                closed_by='ci',closed_at=CURRENT_TIMESTAMP WHERE period_id=%s""", (key,))
+            future = pool.submit(sika_journal_store.post_batch, batch)
+            conn.commit()
+        with pytest.raises(sika_double_entry.LedgerError, match="accounting_period_not_open"):
+            future.result(timeout=15)
+    with postgres_db.connect(readonly=True) as conn:
+        assert conn.execute("SELECT count(*) FROM oap_sika_journals WHERE journal_id=%s",
+                            (key,)).fetchone()[0] == 0
+
+
+@pytest.mark.parametrize("targets", [("CONSUMED", "CONSUMED"), ("CONSUMED", "RELEASED")])
+def test_concurrent_reservation_recovery(monkeypatch, targets):
+    key = uuid4().hex
+    with postgres_db.connect() as conn:
+        conn.execute(
+            """INSERT INTO oap_sika_payment_holds
+            (hold_id,payment_id,payer_account_id,amount,currency,status)
+            VALUES (%s,%s,%s,1,'GBP','ACTIVE')""", (key,key,key))
+        conn.commit()
+    original = sika_payment_reservations.read_hold
+    barrier = Barrier(2, timeout=10)
+
+    def synchronized_read(payment_id):
+        hold = original(payment_id)
+        barrier.wait()
+        return hold
+
+    monkeypatch.setattr(sika_payment_reservations, "read_hold", synchronized_read)
+
+    def attempt(target):
+        try:
+            return sika_payment_reservations.transition(payment_id=key, target_status=target).status
+        except sika_payment_reservations.ReservationError:
+            return "REJECTED"
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        futures = [pool.submit(attempt, target) for target in targets]
+        results = [future.result(timeout=20) for future in futures]
+    durable = original(key).status
+    if targets[0] == targets[1]:
+        assert results == ["CONSUMED", "CONSUMED"]
+    else:
+        assert sorted(results) == sorted([durable, "REJECTED"])
+    assert durable in targets
+
+
+def test_uncommitted_hold_rolls_back_on_disconnect():
+    key = uuid4().hex
+    with pytest.raises(RuntimeError, match="interrupt"):
+        with postgres_db.connect() as conn:
+            conn.execute(
+                """INSERT INTO oap_sika_payment_holds
+                (hold_id,payment_id,payer_account_id,amount,currency,status)
+                VALUES (%s,%s,%s,1,'GBP','ACTIVE')""", (key,key,key))
+            raise RuntimeError("interrupt")
+    assert sika_payment_reservations.read_hold(key) is None
