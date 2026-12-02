@@ -215,7 +215,7 @@ async function scenario() {
       querySelectorAll: q => q.startsWith("form") ? [form] : [],
       createElement: node
     },
-    window: {addEventListener(k, fn) { events[k] = fn; }, setInterval: () => 1, clearInterval() {}},
+    window: {addEventListener(k, fn) { events[k] = fn; }, setInterval: () => 1, clearInterval() {}, setTimeout, clearTimeout},
     Headers, AbortController, URLSearchParams, CSS: {escape: x => x},
     navigator: {onLine: true}, crypto: {randomUUID: () => String(++sequence)},
     fetch: async (path, options) => {
@@ -248,3 +248,9 @@ async function scenario() {
 scenario().catch(error => { console.error(error); process.exitCode = 1; });
 """
     subprocess.run(["node", "-e", harness], check=True, timeout=30)
+
+
+def test_send_deadline_cleanup_contract():
+    script = Path("static/linkup_messages.js").read_text(encoding="utf-8")
+    assert "window.setTimeout(() => controller.abort(), 15000)" in script
+    assert "window.clearTimeout(deadline)" in script
