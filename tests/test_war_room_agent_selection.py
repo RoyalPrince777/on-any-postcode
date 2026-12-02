@@ -143,3 +143,21 @@ def test_status_is_upgrade_only_and_advisory():
     assert result["decision_authority"] is False
     assert result["human_authority_final"] is True
     assert result["challenger_slot"] is True
+
+
+def test_missing_and_invalid_measurements_are_unrated():
+    valid = dict(task_fit=95, evidence_quality=95, outcome_accuracy=95,
+                 useful_dissent=95, consistency=95, recent_performance=95)
+    assert score_agent({})["tier"] == "UNRATED"
+    for invalid in (None, True, "95", float("nan"), float("inf"), -1, 101):
+        result = score_agent({**valid, "outcome_accuracy": invalid})
+        assert result["score"] is None
+        assert result["tier"] == "UNRATED"
+
+
+def test_unrated_candidate_is_not_ranked():
+    candidate = _candidate("Neo", 95)
+    del candidate["performance"]["outcome_accuracy"]
+    result = select_rotating_judges([candidate], task_domains=("engineering",))
+    assert not result["ranked_candidates"]
+    assert not result["selected"]
