@@ -529,12 +529,6 @@ def tda_private_game(asset="index.html"):
                                 # No disk writes, no changing saved controls or gameplay.
                                 response.direct_passthrough = False
                                 page = response.get_data(as_text=True)
-                                stylesheet = '<link rel="stylesheet" href="/mission/tda/controls-layout.css">'
-                                if stylesheet not in page and page.count("</head>") == 1:
-                                    page = page.replace("</head>", stylesheet + "</head>", 1)
-                                    response.set_data(page)
-                                    response.headers.pop("ETag", None)
-                                    response.headers.pop("Last-Modified", None)
                                 marker = '<script src="game.js"></script>'
                                 if page.count(marker) == 1 and page.count("</body>") == 1:
                                     script = '<script src="/mission/tda/retail-overlay.js"></script>'
