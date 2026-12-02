@@ -58,3 +58,43 @@ def test_tda_rejects_symlink_and_application_root(tmp_path, monkeypatch):
         assert response.headers["Cache-Control"] == "private, no-store"
         monkeypatch.setenv("OAP_TDA_ASSET_DIR", app.root_path)
         assert client.get("/mission/tda/").status_code == 503
+
+
+
+def test_tda_redmi_bundle_layout_with_private_authority(tmp_path, monkeypatch):
+    """The user-confirmed Redmi bundle uses mitcham-map.js, not split movement files.
+
+    This is a route-contract test, not a claim of device or gameplay acceptance.
+    """
+    private = tmp_path / "redmi-tda"
+    private.mkdir()
+    files = {
+        "index.html": '<script src="vendor/babylon.js"></script><script src="mitcham-map.js"></script><script src="game.js"></script>',
+        "game.js": "window.TDA_ROUTE_TEST = true;",
+        "mitcham-map.js": "window.TDA_MAP_TEST = true;",
+        "styles.css": "body { margin: 0; }",
+        "manifest.webmanifest": '{"name":"TDA"}',
+        "vendor/babylon.js": "window.BABYLON = {};",
+    }
+    for name, content in files.items():
+        file = private / name
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(content, encoding="utf-8")
+    monkeypatch.setenv("OAP_TDA_ASSET_DIR", str(private))
+    client = app.test_client()
+
+    with patch.object(web_security, "current_authenticated_user", return_value=None):
+        for name in files:
+            assert client.get("/mission/tda/" + name).status_code == 404
+
+    with patch.object(web_security, "current_authenticated_user", return_value=object()), patch.object(
+        web_security, "private_authority_allowed", return_value=True
+    ):
+        for name, content in files.items():
+            response = client.get("/mission/tda/" + name)
+            assert response.status_code == 200, name
+            assert response.data == content.encode("utf-8"), name
+            assert response.headers["Cache-Control"] == "private, no-store"
+        for absent in ("movement.js", "map_data.js", "mitcham.js", "physics.js", "ai_city.js"):
+            assert client.get("/mission/tda/" + absent).status_code == 404
+        assert client.get("/mission/tda/../../secret.txt").status_code == 404
