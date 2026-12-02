@@ -13,6 +13,7 @@ from mission_control import (
     sika_double_entry,
     sika_journal_store,
     sika_payment_reservations,
+    sika_treasury_controls,
 )
 
 pytestmark = pytest.mark.skipif(
@@ -128,3 +129,27 @@ def test_uncommitted_hold_rolls_back_on_disconnect():
         raise RuntimeError("interrupt")
     assert sika_payment_reservations.read_hold(key) is None
     print(f"SIKA rollback and readback: {monotonic() - started:.6f}s")
+
+
+def test_prize_claim_is_durable_but_cannot_fund_reservation():
+    key = uuid4().hex
+    sika_treasury_controls.init_prize_schema(assume_yes=True)
+    with pytest.raises(sika_treasury_controls.TreasuryError, match="customer_or_non_treasury"):
+        sika_treasury_controls.record_prize_funding_claim(
+            evidence_reference=key, company_account_reference=key,
+            amount="100", fund_class="customer")
+    sika_treasury_controls.record_prize_funding_claim(
+        evidence_reference=key, company_account_reference=key,
+        amount="100", fund_class="company_treasury")
+    with pytest.raises(sika_treasury_controls.TreasuryError, match="authenticated_company"):
+        sika_treasury_controls.reserve_prize(
+            tournament_reference=key, evidence_reference=key, amount="50")
+    with postgres_db.connect(readonly=True) as conn:
+        assert conn.execute(
+            "SELECT claimed_amount FROM oap_sika_prize_funding_evidence WHERE evidence_reference=%s",
+            (key,),
+        ).fetchone()[0] == 100
+        assert conn.execute(
+            "SELECT count(*) FROM oap_sika_prize_reservations WHERE tournament_reference=%s",
+            (key,),
+        ).fetchone()[0] == 0
