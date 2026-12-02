@@ -1,6 +1,7 @@
 """Recovered TDA shop overlay must not invent retail or enable entrances."""
 from pathlib import Path
 
+
 def test_tda_retail_overlay_is_source_guarded():
     source = Path("static/tda_mitcham_retail.js").read_text(encoding="utf-8")
     assert 'b.tags.name!==item.name' in source
