@@ -47,7 +47,7 @@ def test_tda_retail_assets_fail_closed_without_auth_or_private_root(tmp_path, mo
     monkeypatch.setenv("OAP_TDA_ASSET_DIR", str(private))
     client = app.test_client()
     with patch.object(web_security, "current_authenticated_user", return_value=None):
-        for path in ("/mission/tda/", "/mission/tda/retail-overlay.js"):
+        for path in ("/mission/tda/", "/mission/tda/retail-overlay.js", "/mission/tda/mobile-controls.css"):
             response = client.get(path)
             assert response.status_code == 404
             assert response.headers["Cache-Control"] == "private, no-store"
@@ -75,3 +75,36 @@ def test_tda_index_without_known_game_contract_is_not_mutated(tmp_path, monkeypa
         response = app.test_client().get("/mission/tda/")
     assert response.status_code == 200
     assert response.get_data(as_text=True) == "<html><body>UNKNOWN</body></html>"
+
+
+def test_tda_known_redmi_hud_is_responsive_and_removes_dead_setting(tmp_path, monkeypatch):
+    private, _ = _fixture_assets(tmp_path)
+    original = (
+        '<html><head><link rel="stylesheet" href="styles.css"></head><body>'
+        '<label for="quality">Graphics resolution</label>'
+        '<canvas id="world"></canvas>'
+        '<div id="joystick"></div><div class="radar"></div>'
+        '<button id="actionBtn">INTERACT</button>'
+        '<button id="saveBtn">SAVE</button><button id="cameraBtn">CAMERA</button>'
+        '<button id="menuBtn">MENU</button>'
+        '<script src="game.js"></script></body></html>'
+    )
+    (private / "index.html").write_text(original, encoding="utf-8")
+    monkeypatch.setenv("OAP_TDA_ASSET_DIR", str(private))
+    with patch.object(web_security, "current_authenticated_user", return_value=object()), patch.object(
+        web_security, "private_authority_allowed", return_value=True
+    ):
+        client = app.test_client()
+        response = client.get("/mission/tda/")
+        assert response.status_code == 200
+        page = response.get_data(as_text=True)
+        assert 'href="/mission/tda/mobile-controls.css"' in page
+        assert 'Graphics resolution' not in page
+        for control in ('joystick', 'actionBtn', 'saveBtn', 'cameraBtn', 'menuBtn'):
+            assert 'id="' + control + '"' in page
+        css = client.get("/mission/tda/mobile-controls.css")
+        assert css.status_code == 200
+        assert css.headers["Cache-Control"] == "private, no-store"
+        assert b".joystick" in css.data
+        assert b".actions" in css.data
+    assert (private / "index.html").read_text(encoding="utf-8") == original
