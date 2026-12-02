@@ -100,7 +100,7 @@ jobs:
           OAP_REAL_POSTGRES_PROOF: "1"
         run: |
           set -o pipefail
-          python -m pytest -q --durations=10 tests/test_sika_journal_store.py tests/test_sika_double_entry.py tests/test_sika_accounting_controls.py tests/test_sika_payment_reservations.py tests/test_sika_atomic_payment.py tests/test_sika_treasury_controls.py tests/test_sika_runtime_reconciliation.py tests/test_sika_financial_postgres_integration.py 2>&1 | tee /tmp/sika-financial-regressions.log
+          python -m pytest -q -s --durations=10 tests/test_sika_journal_store.py tests/test_sika_double_entry.py tests/test_sika_accounting_controls.py tests/test_sika_payment_reservations.py tests/test_sika_atomic_payment.py tests/test_sika_treasury_controls.py tests/test_sika_runtime_reconciliation.py tests/test_sika_financial_postgres_integration.py 2>&1 | tee /tmp/sika-financial-regressions.log
       - name: Preserve SIKA financial regression report
         if: always()
         uses: actions/upload-artifact@v4
