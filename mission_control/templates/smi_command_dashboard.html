@@ -119,6 +119,20 @@
     }
       .world-menu{width:100%;min-width:0}.world-menu summary{cursor:pointer;padding:10px;color:var(--gold);font-size:.78rem}.world-menu nav a{min-height:40px;padding:6px 8px}.rail{overflow-y:auto;isolation:isolate}.portrait:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
     @media(max-width:760px){.rail{backdrop-filter:none;overflow:visible;align-items:center}.rail>nav{overflow-x:auto;width:0;flex:1 1 auto;min-width:0}.world-menu{width:auto;flex:0 0 auto;position:relative;z-index:2}.world-menu[open] nav{position:absolute;bottom:56px;right:0;width:min(300px,85vw);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:8px;max-height:55dvh;overflow:auto}.world-menu[open] nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:0;box-shadow:0 8px 30px #000}.world-menu summary{min-height:44px}.portrait-wrap{min-height:0}.portrait{height:220px}.mission-copy h2{font-size:1.8rem}}
+    /* Reference composition: prominent central artwork, gold navigation, evidence beside it. */
+    @media(min-width:1051px){
+      .main{margin:0 auto;padding-top:14px}
+      .hero{grid-template-columns:minmax(0,1.65fr) minmax(280px,.85fr)}
+      .presence{grid-template-columns:1fr;padding:12px;align-content:start}
+      .portrait-wrap{min-height:0}
+      .portrait{width:100%;height:auto;aspect-ratio:4/3;border-radius:20px}
+      .mission-copy{padding:10px 14px}
+      .mission-copy h2{font-size:1.65rem}
+      .primary-actions{margin-top:12px}
+      .rail{background:linear-gradient(180deg,#100b20,#050711);border-color:var(--gold)}
+    }
+    .artwork-note{position:relative;z-index:3;color:var(--muted);font-size:.72rem;text-align:center;padding:6px}
+    @media(max-width:760px){.portrait{width:100%;height:auto;aspect-ratio:4/3}.state-orb{position:relative;bottom:auto;margin-top:8px;text-align:center}.mission-copy h2{font-size:1.45rem}}
 </style>
 </head>
 <body>
@@ -171,6 +185,7 @@
           <div class="rings" aria-hidden="true"></div>
           <a class="portrait" href="{{ command.sovereign_ui.primary_route }}" aria-label="Open original SMI live character and conversation"><img src="/static/oap/smi_global_intelligence_command_centre.png" alt="Existing SMI command centre artwork; full-body character asset not yet verified" loading="eager" decoding="async"></a>
           <span class="state-orb">● CHARACTER DISPLAY · LIVE MOTION UNVERIFIED</span>
+          <span class="artwork-note">Reference artwork only · embedded indicators are not live evidence.</span>
         </div>
         <div class="mission-copy">
           <div class="kicker">SMI · Character · Intelligence · Control</div>
