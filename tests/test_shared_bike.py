@@ -280,3 +280,45 @@ def test_vehicle_requires_electric_type_and_fresh_report(type_id, reported, acce
         radius_km=5, electric_types=frozenset({"electric-bike"}), now=1000,
     )
     assert (result is not None) is accepted
+
+
+@pytest.mark.parametrize("url", [
+    "https://[broken/feed.json",
+    "https://feeds.example:invalid/feed.json",
+    "https://feeds.example:99999/feed.json",
+    "https://feeds.example/feed\n.json",
+])
+def test_malformed_operator_urls_fail_closed(monkeypatch, url):
+    monkeypatch.setenv("OAP_SHARED_BIKE_ALLOWED_HOSTS", "feeds.example")
+    assert shared_bike._validated_url(url) == ""
+
+
+def test_duplicate_operator_vehicles_are_not_advertised(monkeypatch):
+    monkeypatch.setenv("OAP_SHARED_BIKE_ALLOWED_HOSTS", "feeds.example")
+    monkeypatch.setenv("OAP_SHARED_BIKE_LIME_GBFS_URL", "https://feeds.example/gbfs.json")
+    monkeypatch.delenv("OAP_SHARED_BIKE_FOREST_GBFS_URL", raising=False)
+    monkeypatch.delenv("OAP_SHARED_BIKE_LIME_AUTHORIZATION", raising=False)
+    bike = {"vehicle_id": "duplicate", "vehicle_type_id": "electric-bike",
+            "lat": 51.404, "lon": -0.169, "is_reserved": False, "is_disabled": False}
+
+    def fake_fetch(url, *, authorization=""):
+        if url.endswith("gbfs.json"):
+            return {"data": {"feeds": [
+                {"name": "vehicle_status", "url": "https://feeds.example/status.json"},
+                {"name": "vehicle_types", "url": "https://feeds.example/types.json"},
+            ]}}
+        if url.endswith("types.json"):
+            return {"data": {"vehicle_types": [
+                {"vehicle_type_id": "electric-bike", "form_factor": "bicycle",
+                 "propulsion_type": "electric_assist"},
+            ]}}
+        return {"last_updated": time.time(), "data": {"vehicles": [
+            bike, dict(bike), {**bike, "vehicle_id": "unique"},
+        ]}}
+
+    monkeypatch.setattr(shared_bike, "_fetch_json", fake_fetch)
+    result = shared_bike.nearby_mitcham()
+    assert result["vehicle_count"] == 1
+    assert result["operators"]["lime"]["nearby_count"] == 1
+    assert result["vehicles"][0]["oap_vehicle_id"] == shared_bike._public_vehicle_id("lime", "unique")
+    assert result["payment_enabled"] is False
