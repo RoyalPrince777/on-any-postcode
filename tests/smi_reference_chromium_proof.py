@@ -45,6 +45,9 @@ def main():
                             assert page.locator(".portrait img").evaluate(
                                 "el => el.complete && el.naturalWidth > 0"
                             ), "character artwork failed to load"
+                            assert page.locator(".artwork-note").is_visible()
+                            assert "not live evidence" in page.locator(".artwork-note").inner_text()
+                            assert page.locator(".portrait").evaluate("el => el.clientWidth >= 250")
                             assert page.locator(".primary-actions a").is_visible()
                             assert page.locator(".rail nav").first.is_visible()
                             assert page.locator(".portrait").get_attribute("href") == "/mission/ollama"
