@@ -78,7 +78,13 @@ def _amount(value: object) -> Decimal:
         raise ReservationError("hold_amount_invalid") from exc
     if not parsed.is_finite() or parsed <= 0:
         raise ReservationError("hold_amount_invalid")
-    return parsed.quantize(Decimal("0.01"))
+    try:
+        rounded = parsed.quantize(Decimal("0.01"))
+    except InvalidOperation as exc:
+        raise ReservationError("hold_amount_invalid") from exc
+    if rounded != parsed or rounded <= 0:
+        raise ReservationError("hold_amount_invalid")
+    return rounded
 
 
 def init_schema(*, assume_yes: bool = False, dry_run: bool = False) -> dict[str, object]:
