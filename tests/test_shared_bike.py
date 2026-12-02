@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import time
+
 import pytest
 
 from mission_control import shared_bike
@@ -34,15 +36,19 @@ def test_mitcham_discovery_normalizes_public_gbfs_without_control(monkeypatch):
                 {
                     "name": "vehicle_status",
                     "url": "https://feeds.example/london/vehicle_status.json",
-                }
+                },
+                {"name": "vehicle_types", "url": "https://feeds.example/london/vehicle_types.json"}
             ]
         }
     }
     vehicles = {
+        "last_updated": time.time(),
         "data": {
             "vehicles": [
                 {
                     "vehicle_id": "bike-near",
+                    "vehicle_type_id": "electric-bike",
+                    "current_fuel_percent": 0.75,
                     "lat": 51.404,
                     "lon": -0.169,
                     "is_reserved": False,
@@ -53,6 +59,8 @@ def test_mitcham_discovery_normalizes_public_gbfs_without_control(monkeypatch):
                 },
                 {
                     "vehicle_id": "bike-far",
+                    "vehicle_type_id": "electric-bike",
+                    "current_fuel_percent": 0.75,
                     "lat": 51.60,
                     "lon": -0.169,
                     "is_reserved": False,
@@ -64,6 +72,9 @@ def test_mitcham_discovery_normalizes_public_gbfs_without_control(monkeypatch):
 
     def fake_fetch(url: str, *, authorization: str = ""):
         assert authorization == ""
+        if url.endswith("/vehicle_types.json"):
+            return {"data": {"vehicle_types": [{"vehicle_type_id": "electric-bike",
+                    "form_factor": "bicycle", "propulsion_type": "electric_assist"}]}}
         return discovery if url.endswith("/gbfs.json") else vehicles
 
     monkeypatch.setattr(shared_bike, "_fetch_json", fake_fetch)
@@ -74,6 +85,7 @@ def test_mitcham_discovery_normalizes_public_gbfs_without_control(monkeypatch):
     assert state["vehicle_count"] == 1
     vehicle = state["vehicles"][0]
     assert vehicle["operator"] == "lime"
+    assert vehicle["battery_percent"] == 75.0
     assert vehicle["source"] == "operator_public_gbfs"
     assert vehicle["read_only"] is True
     assert vehicle["unlock_performed"] is False
@@ -117,15 +129,19 @@ def test_authorized_operator_feed_uses_secret_without_exposing_it(monkeypatch):
                 {
                     "name": "vehicle_status",
                     "url": "https://feeds.example/london/vehicle_status.json",
-                }
+                },
+                {"name": "vehicle_types", "url": "https://feeds.example/london/vehicle_types.json"}
             ]
         }
     }
     vehicles = {
+        "last_updated": time.time(),
         "data": {
             "vehicles": [
                 {
                     "vehicle_id": "authorized-bike",
+                    "vehicle_type_id": "electric-bike",
+                    "current_fuel_percent": 0.75,
                     "lat": 51.404,
                     "lon": -0.169,
                     "is_reserved": False,
@@ -138,6 +154,9 @@ def test_authorized_operator_feed_uses_secret_without_exposing_it(monkeypatch):
 
     def fake_fetch(url: str, *, authorization: str = ""):
         observed.append((url, authorization))
+        if url.endswith("/vehicle_types.json"):
+            return {"data": {"vehicle_types": [{"vehicle_type_id": "electric-bike",
+                    "form_factor": "bicycle", "propulsion_type": "electric_assist"}]}}
         return discovery if url.endswith("/gbfs.json") else vehicles
 
     monkeypatch.setattr(shared_bike, "_fetch_json", fake_fetch)
@@ -234,3 +253,30 @@ def test_authorized_discovery_rejects_cross_origin_before_fetch(monkeypatch, des
     assert result["operators"]["forest"]["connected"] is False
     assert result["operators"]["forest"]["error"] == "shared_bike_credential_origin_rejected"
     assert result["vehicle_count"] == 0
+
+
+@pytest.mark.parametrize("value,expected", [(0, 0), (1, 100), (0.5, 50), (True, None),
+    (-0.1, None), (1.1, None), ("0.5", None), (float("nan"), None)])
+def test_battery_fraction_validation(value, expected):
+    assert shared_bike._battery_percent({"current_fuel_percent": value}) == expected
+
+
+@pytest.mark.parametrize("stamp,expected", [(1000, True), (699, False), (1031, False),
+    (None, False), (True, False), ("1970-01-01T00:16:40Z", True)])
+def test_timestamp_validation(stamp, expected):
+    assert shared_bike._fresh(stamp, 1000) is expected
+
+
+@pytest.mark.parametrize("type_id,reported,accepted", [
+    ("electric-bike", 1000, True), ("pedal-bike", 1000, False),
+    (None, 1000, False), ("electric-bike", 699, False),
+])
+def test_vehicle_requires_electric_type_and_fresh_report(type_id, reported, accepted):
+    vehicle = {"vehicle_id": "bike", "vehicle_type_id": type_id,
+               "last_reported": reported, "lat": 51.404, "lon": -0.169,
+               "is_reserved": False, "is_disabled": False}
+    result = shared_bike._normalize_vehicle(
+        "lime", vehicle, centre_lat=51.404, centre_lon=-0.169,
+        radius_km=5, electric_types=frozenset({"electric-bike"}), now=1000,
+    )
+    assert (result is not None) is accepted
