@@ -178,3 +178,73 @@ def test_automatic_retry_and_stale_poll_guards():
     assert "if (!form || state.polling || state.sessionInvalid)" in script
     assert script.count("state.activeForm !== form || recipientFor(form) !== peerId") == 2
     assert "window.clearInterval(state.pollTimer)" in script
+
+
+def test_messaging_event_behaviour():
+    import subprocess
+
+    harness = r"""
+const assert = require("node:assert/strict");
+const vm = require("node:vm");
+const source = require("node:fs").readFileSync("static/linkup_messages.js", "utf8");
+async function scenario() {
+  const handlers = {}, events = {}, requests = [], rendered = [];
+  const node = () => ({
+    dataset: {}, appendChild() {}, replaceChildren() {},
+    setAttribute() {}, addEventListener() {}, querySelector() { return null; }
+  });
+  const status = node(), submit = node(), body = {value: "hello", addEventListener() {}};
+  const peer = {value: "peer", addEventListener() {}};
+  const host = {appendChild(item) { rendered.push(item); }};
+  const form = {
+    querySelector(q) {
+      if (q.includes("recipient_id")) return peer;
+      if (q.includes("textarea")) return body;
+      if (q.includes("submit")) return submit;
+      return status;
+    },
+    addEventListener(k, fn) { handlers[k] = fn; },
+    closest() { return {querySelector: () => host, querySelectorAll: () => []}; }
+  };
+  let outcome = 503, sequence = 0;
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  const response = (status, data) => ({ok: status < 400, status, json: async () => data});
+  vm.runInNewContext(source, {
+    document: {
+      querySelector: () => null,
+      querySelectorAll: q => q.startsWith("form") ? [form] : [],
+      createElement: node
+    },
+    window: {addEventListener(k, fn) { events[k] = fn; }, setInterval: () => 1, clearInterval() {}},
+    Headers, AbortController, URLSearchParams, CSS: {escape: x => x},
+    navigator: {onLine: true}, crypto: {randomUUID: () => String(++sequence)},
+    fetch: async (path, options) => {
+      if (path.endsWith("/status")) return response(200, {
+        ready: true, first_party: true, idempotent_send: true, stable_cursor: true
+      });
+      if (options.method !== "POST") return response(200, {messages: []});
+      requests.push(JSON.parse(options.body));
+      return response(outcome, outcome === 201 ? {state: "landed", message_id: "receipt"} : {});
+    }
+  });
+  await flush();
+  const send = () => handlers.submit({preventDefault() {}});
+  send(); send(); await flush();
+  assert.equal(requests.length, 1, "double tap");
+  send(); await flush();
+  assert.equal(requests[0].client_message_id, requests[1].client_message_id, "manual retry");
+  outcome = 201; events.online(); await flush();
+  assert.equal(requests.length, 3);
+  assert.equal(requests[2].client_message_id, requests[0].client_message_id, "online retry");
+  assert.equal(rendered.length, 1);
+  body.value = "new message"; outcome = 400; send(); await flush();
+  assert.notEqual(requests[3].client_message_id, requests[0].client_message_id);
+  events.online(); await flush();
+  assert.equal(requests.length, 4, "permanent failure not automatically retried");
+  outcome = 401; send(); await flush();
+  events.online(); send(); await flush();
+  assert.equal(requests.length, 5, "expired session blocks further sends");
+}
+scenario().catch(error => { console.error(error); process.exitCode = 1; });
+"""
+    subprocess.run(["node", "-e", harness], check=True, timeout=30)
