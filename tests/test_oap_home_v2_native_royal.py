@@ -60,6 +60,10 @@ class NativeRoyalHomeTests(unittest.TestCase):
         self.assertIn('android:networkSecurityConfig="@xml/oap_network_security"', MANIFEST.read_text(encoding="utf-8"))
         self.assertIn("OPEN KORADASO INTERNET", self.source)
 
+    def test_ptt_contacts_use_local_origin(self):
+        self.assertIn('OAP_LOCAL_ORIGIN + PTT_CONTACTS_PATH', self.source)
+        self.assertNotIn('OAP_API_ORIGIN + PTT_CONTACTS_PATH', self.source)
+
     def test_local_first_routes_do_not_silently_use_public_domain(self):
         self.assertIn('pendingInternetAddress = OAP_LOCAL_ORIGIN + "/world";', self.source)
         self.assertIn('openInternetAddress(OAP_LOCAL_ORIGIN + path);', self.source)
