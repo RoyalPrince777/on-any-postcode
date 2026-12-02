@@ -314,6 +314,7 @@
       return;
     }
     const controller = new AbortController();
+    const deadline = window.setTimeout(() => controller.abort(), 15000);
     state.sendControllers.add(controller);
     state.sending.add(form);
     const submit = form.querySelector('button[type="submit"]');
@@ -379,6 +380,7 @@
         showRetry(form, payload, message);
       }
     } finally {
+      window.clearTimeout(deadline);
       state.sendControllers.delete(controller);
       state.sending.delete(form);
       if (submit) {
