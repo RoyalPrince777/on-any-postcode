@@ -4,10 +4,10 @@ Connect4 and Dot use real Flask plus disposable PostgreSQL. Chess and Ludo then
 run through their real local Flask/session/browser flows on the same CI runner.
 Never connects to production; no game move endpoint or browser action is mocked.
 """
-from __future__ import re
-import annotations
+from __future__ import annotations
 
 import os
+import re
 import sys
 import threading
 from pathlib import Path
