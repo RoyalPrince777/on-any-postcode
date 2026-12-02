@@ -7,9 +7,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from . import esim_persistence, esim_provisioning, postgres_db
+from . import esim_persistence, esim_provisioning, oap_smdp, postgres_db
 
-_REQUIRED_TABLES = ("oap_esim_requests", "oap_esim_events")
+_REQUIRED_TABLES = ("oap_esim_requests", "oap_esim_events", "oap_esim_evidence_claims", "oap_esim_backend_receipt_claims")
 _STATE: dict[str, Any] = {
     "persistence_attached": False,
     "database_configured": False,
@@ -27,13 +27,13 @@ def configure() -> dict[str, Any]:
     try:
         with postgres_db.connect() as connection:
             rows = connection.execute(
-                """SELECT to_regclass(%s), to_regclass(%s)""",
+                """SELECT to_regclass(%s), to_regclass(%s), to_regclass(%s), to_regclass(%s)""",
                 _REQUIRED_TABLES,
             ).fetchone()
     except Exception:  # noqa: BLE001 - expose no connection details.
         return _set_state(False, True, False, "database_unavailable")
 
-    schema_ready = bool(rows and all(rows))
+    schema_ready = bool(rows and len(rows) == len(_REQUIRED_TABLES) and all(rows))
     if not schema_ready:
         esim_provisioning.CORE.repository = None
         return _set_state(False, True, False, "esim_schema_not_initialized")
@@ -41,7 +41,15 @@ def configure() -> dict[str, Any]:
     esim_provisioning.CORE.repository = esim_persistence.EsimRepository(
         postgres_db.connect
     )
+    oap_smdp.BOUNDARY.receipt_claim = _claim_backend_receipt
     return _set_state(True, True, True, "ready")
+
+
+def _claim_backend_receipt(receipt_id: str) -> None:
+    repository = esim_provisioning.CORE.repository
+    if not _STATE["persistence_attached"] or repository is None:
+        raise RuntimeError("backend_receipt_store_not_configured")
+    repository.claim_backend_receipt(receipt_id)
 
 
 def status() -> dict[str, Any]:
@@ -56,6 +64,9 @@ def _set_state(
     schema_ready: bool,
     reason: str,
 ) -> dict[str, Any]:
+    if not attached:
+        esim_provisioning.CORE.repository = None
+        oap_smdp.BOUNDARY.receipt_claim = None
     _STATE.update(
         {
             "persistence_attached": attached,

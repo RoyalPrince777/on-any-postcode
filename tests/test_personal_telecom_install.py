@@ -64,7 +64,7 @@ def test_authority_references_are_opaque_and_not_returned(monkeypatch, tmp_path)
     assert "licence-reference-private" not in repr(refs)
 
 
-def test_all_authority_references_only_change_external_activation_readiness(monkeypatch, tmp_path):
+def test_all_authority_references_do_not_grant_external_activation(monkeypatch, tmp_path):
     monkeypatch.setenv("OAP_PERSONAL_TELECOM_HOME", str(tmp_path))
     for env_name in personal_telecom_install.REFERENCE_ENV.values():
         monkeypatch.setenv(env_name, f"configured-{env_name.lower()}")
@@ -72,9 +72,12 @@ def test_all_authority_references_only_change_external_activation_readiness(monk
     preflight = personal_telecom_install.preflight()
     install = personal_telecom_install.install(assume_yes=True, dry_run=False)
 
-    assert preflight["external_activation_ready"] is True
+    assert preflight["authority_references_configured"] is True
+    assert preflight["external_activation_ready"] is False
     assert preflight["external_execution_enabled"] is False
-    assert install["external_activation_ready"] is True
+    assert install["authority_references_configured"] is True
+    assert install["external_activation_ready"] is False
+    assert personal_telecom_install.status()["external_activation_ready"] is False
     assert install["external_execution_changed"] is False
 
 

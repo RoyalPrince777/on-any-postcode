@@ -7,7 +7,7 @@ Founder authority before the provisioning core can call it.
 from __future__ import annotations
 
 import datetime
-from typing import Any
+from typing import Any, Callable
 
 from . import esim_provisioning
 
@@ -23,6 +23,7 @@ def attach_provider(
     provider: esim_provisioning.EsimProvider,
     *,
     founder_identity: str,
+    network_evidence_verifier: Callable[[str, str, str], bool] | None = None,
 ) -> dict[str, Any]:
     """Attach an already-constructed adapter after explicit Founder approval."""
 
@@ -33,7 +34,10 @@ def attach_provider(
     if not name:
         raise ValueError("provider_name_required")
 
+    if network_evidence_verifier is not None and not callable(network_evidence_verifier):
+        raise TypeError("invalid_network_evidence_verifier")
     configured_at = datetime.datetime.now(datetime.UTC).isoformat()
+    esim_provisioning.CORE.network_evidence_verifier = network_evidence_verifier
     esim_provisioning.CORE.provider = provider
     _PROVIDER_STATE.update(
         {
@@ -53,6 +57,7 @@ def detach_provider(*, founder_identity: str) -> dict[str, Any]:
     if not identity:
         raise PermissionError("founder_approval_required")
     esim_provisioning.CORE.provider = None
+    esim_provisioning.CORE.network_evidence_verifier = None
     _PROVIDER_STATE.update(
         {
             "configured": False,
@@ -74,4 +79,5 @@ def status() -> dict[str, Any]:
         "configured_at": _PROVIDER_STATE["configured_at"],
         "human_authority_final": True,
         "credentials_exposed": False,
+        "network_verifier_configured": esim_provisioning.CORE.network_evidence_verifier is not None,
     }
