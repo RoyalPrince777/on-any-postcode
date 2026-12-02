@@ -13,7 +13,12 @@ import sys
 import urllib.error
 import urllib.request
 
-PUBLIC_ORIGIN = "https://on-any-postcode.onrender.com"
+PUBLIC_ORIGIN = "https://onanypostcode.global"
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise urllib.error.HTTPError(req.full_url, code, "redirect forbidden", headers, fp)
 TIMEOUT_SECONDS = 15
 MAX_RESPONSE_BYTES = 300_000
 
@@ -28,7 +33,7 @@ def _fetch(path: str, *, accept: str = "text/html") -> tuple[int, str, str]:
         },
         method="GET",
     )
-    with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
+    with urllib.request.build_opener(NoRedirect()).open(request, timeout=TIMEOUT_SECONDS) as response:
         body = response.read(MAX_RESPONSE_BYTES + 1)
         if len(body) > MAX_RESPONSE_BYTES:
             raise ValueError(f"oversized_external_response: {path}")
