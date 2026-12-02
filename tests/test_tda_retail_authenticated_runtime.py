@@ -30,10 +30,10 @@ def test_tda_authenticates_overlay_and_injects_into_index_without_rewriting(tmp_
             page = response.get_data(as_text=True)
             script = '<script src="/mission/tda/retail-overlay.js"></script>'
             assert page.count(script) == 1
-            assert page.count('href="/mission/tda/controls-layout.css"') == 1
+            assert page.count('href="/mission/tda/mobile-controls.css"') == 1
             assert page.index('<script src="game.js"></script>') < page.index(script)
             assert response.headers["Cache-Control"] == "private, no-store"
-        style = client.get("/mission/tda/controls-layout.css")
+        style = client.get("/mission/tda/mobile-controls.css")
         assert style.status_code == 200
         assert style.headers["Cache-Control"] == "private, no-store"
         assert b".bottom-left" in style.data
@@ -61,13 +61,13 @@ def test_tda_retail_assets_fail_closed_without_auth_or_private_root(tmp_path, mo
         web_security, "private_authority_allowed", return_value=False
     ):
         assert client.get("/mission/tda/retail-overlay.js").status_code == 404
-        assert client.get("/mission/tda/controls-layout.css").status_code == 404
+        assert client.get("/mission/tda/mobile-controls.css").status_code == 404
     with patch.object(web_security, "current_authenticated_user", return_value=object()), patch.object(
         web_security, "private_authority_allowed", return_value=True
     ):
         monkeypatch.delenv("OAP_TDA_ASSET_DIR")
         assert client.get("/mission/tda/retail-overlay.js").status_code == 503
-        assert client.get("/mission/tda/controls-layout.css").status_code == 503
+        assert client.get("/mission/tda/mobile-controls.css").status_code == 503
         monkeypatch.setenv("OAP_TDA_ASSET_DIR", app.root_path)
         assert client.get("/mission/tda/retail-overlay.js").status_code == 503
 
