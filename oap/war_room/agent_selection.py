@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from typing import Any
+from math import isfinite
 
 STABLE_REVIEW_CORE = (
     "SMI First Look",
@@ -75,10 +76,13 @@ def score_agent(
 ) -> dict[str, Any]:
     """Score one agent without turning the result into authority."""
 
-    parts = {
-        key: _clamp(metrics.get(key))
-        for key in SCORE_WEIGHTS
-    }
+    # Missing or malformed measurements are not evidence of poor performance.
+    values = [metrics.get(key) for key in SCORE_WEIGHTS]
+    if any(type(value) not in (int, float) or not isfinite(value)
+           or not 0 <= value <= 100 for value in values):
+        return {"score": None, "tier": "UNRATED", "metrics": {},
+                "penalties": {}, "authority_effect": "none"}
+    parts = {key: float(metrics[key]) for key in SCORE_WEIGHTS}
     weighted = sum(parts[key] * weight for key, weight in SCORE_WEIGHTS.items())
     penalties = (
         _clamp(founder_correction_penalty)
@@ -144,6 +148,8 @@ def select_rotating_judges(
             missed_risk_penalty=_clamp(candidate.get("missed_risk_penalty")),
             false_positive_penalty=_clamp(candidate.get("false_positive_penalty")),
         )
+        if score["score"] is None:
+            continue
         scored.append(
             {
                 "name": name,
