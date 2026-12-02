@@ -34,3 +34,9 @@ def test_reservation_status_is_non_executing():
     assert status["payment_id_unique"] is True
     assert status["provider_calling"] is False
     assert status["money_movement"] is False
+
+
+@pytest.mark.parametrize("amount", ["0.001", "0.009", "1.001", "NaN", "0", "-1"])
+def test_hold_rejects_invalid_or_fractional_cent_amount(amount):
+    with pytest.raises(sika_payment_reservations.ReservationError, match="hold_amount_invalid"):
+        sika_payment_reservations._amount(amount)
