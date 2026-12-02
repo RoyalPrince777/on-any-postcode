@@ -120,12 +120,11 @@ def test_concurrent_reservation_recovery(monkeypatch, targets):
 def test_uncommitted_hold_rolls_back_on_disconnect():
     key = uuid4().hex
     started = monotonic()
-    with pytest.raises(RuntimeError, match="interrupt"):
-        with postgres_db.connect() as conn:
-            conn.execute(
-                """INSERT INTO oap_sika_payment_holds
-                (hold_id,payment_id,payer_account_id,amount,currency,status)
-                VALUES (%s,%s,%s,1,'GBP','ACTIVE')""", (key,key,key))
-            raise RuntimeError("interrupt")
+    with pytest.raises(RuntimeError, match="interrupt"), postgres_db.connect() as conn:
+        conn.execute(
+            """INSERT INTO oap_sika_payment_holds
+            (hold_id,payment_id,payer_account_id,amount,currency,status)
+            VALUES (%s,%s,%s,1,'GBP','ACTIVE')""", (key,key,key))
+        raise RuntimeError("interrupt")
     assert sika_payment_reservations.read_hold(key) is None
     print(f"SIKA rollback and readback: {monotonic() - started:.6f}s")
