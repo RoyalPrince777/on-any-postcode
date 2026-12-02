@@ -65,3 +65,34 @@ def test_journal_store_status_is_append_only_and_non_settling():
     assert status["in_place_delete_allowed"] is False
     assert status["settlement_execution"] is False
     assert status["external_money_movement"] is False
+
+
+def test_post_rejects_forged_balanced_flag(monkeypatch):
+    original = _batch()
+    forged = sika_double_entry.JournalBatch(
+        journal_id=original.journal_id, reference=original.reference,
+        lines=(original.lines[0], sika_double_entry.line(
+            account_id="customer-liability", side="credit",
+            amount="99.00", currency="GBP")),
+        balanced=True,
+    )
+    def forbidden(*args, **kwargs):
+        pytest.fail("Invalid journal reached database")
+    monkeypatch.setattr(sika_journal_store.postgres_db, "connect", forbidden)
+    with pytest.raises(sika_double_entry.LedgerError, match="journal_not_balanced"):
+        sika_journal_store.post_batch(forged)
+
+
+@pytest.mark.parametrize("periods", [[], [("CLOSED",)], [("OPEN",), ("OPEN",)]])
+def test_post_rejects_missing_closed_or_ambiguous_period(monkeypatch, periods):
+    from unittest.mock import MagicMock
+    connection = MagicMock()
+    context = MagicMock()
+    context.__enter__.return_value = connection
+    monkeypatch.setattr(sika_journal_store.postgres_db, "connect", lambda: context)
+    connection.execute.return_value.fetchone.return_value = ("GB",)
+    connection.execute.return_value.fetchall.return_value = periods
+    with pytest.raises(sika_double_entry.LedgerError, match="accounting_period_not_open"):
+        sika_journal_store.post_batch(_batch())
+    connection.commit.assert_not_called()
+    assert not any("INSERT INTO" in call.args[0] for call in connection.execute.call_args_list)

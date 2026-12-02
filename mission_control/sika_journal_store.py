@@ -128,8 +128,34 @@ def post_batch(
 
     if not batch.balanced:
         raise sika_double_entry.LedgerError("journal_not_balanced")
+    # Revalidate the actual lines at the persistence boundary.
+    batch = sika_double_entry.validate_batch(
+        journal_id=batch.journal_id,
+        reference=batch.reference,
+        lines=tuple(sika_double_entry.line(
+            account_id=item.account_id, side=item.side,
+            amount=item.amount, currency=item.currency,
+        ) for item in batch.lines),
+    )
     try:
         with postgres_db.connect() as connection:
+            # Hold chart and period state stable until the journal commits.
+            connection.execute("LOCK TABLE oap_sika_chart_accounts, oap_sika_accounting_periods IN SHARE MODE")
+            for item in batch.lines:
+                account = connection.execute(
+                    """SELECT jurisdiction FROM oap_sika_chart_accounts
+                       WHERE account_id=%s AND currency=%s AND active=TRUE""",
+                    (item.account_id, item.currency),
+                ).fetchone()
+                if account is None:
+                    raise sika_double_entry.LedgerError("journal_account_not_active")
+                periods = connection.execute(
+                    """SELECT status FROM oap_sika_accounting_periods
+                       WHERE jurisdiction=%s AND CURRENT_DATE BETWEEN start_date AND end_date""",
+                    (account[0],),
+                ).fetchall()
+                if len(periods) != 1 or periods[0][0] != "OPEN":
+                    raise sika_double_entry.LedgerError("accounting_period_not_open")
             connection.execute(
                 """INSERT INTO oap_sika_journals(
                        journal_id,reference,reversal_of
@@ -157,6 +183,8 @@ def post_batch(
                 (batch.journal_id,),
             ).fetchone()
             connection.commit()
+    except sika_double_entry.LedgerError:
+        raise
     except Exception as exc:
         raise JournalStoreUnavailable("sika_journal_post_failed") from exc
     return {

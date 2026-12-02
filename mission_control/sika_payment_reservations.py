@@ -78,7 +78,13 @@ def _amount(value: object) -> Decimal:
         raise ReservationError("hold_amount_invalid") from exc
     if not parsed.is_finite() or parsed <= 0:
         raise ReservationError("hold_amount_invalid")
-    return parsed.quantize(Decimal("0.01"))
+    try:
+        rounded = parsed.quantize(Decimal("0.01"))
+    except InvalidOperation as exc:
+        raise ReservationError("hold_amount_invalid") from exc
+    if rounded != parsed or rounded <= 0:
+        raise ReservationError("hold_amount_invalid")
+    return rounded
 
 
 def init_schema(*, assume_yes: bool = False, dry_run: bool = False) -> dict[str, object]:
@@ -153,7 +159,14 @@ def transition(*, payment_id: object, target_status: object) -> PaymentHold:
                 (target, current.payment_id),
             ).fetchone()
             if row is None:
-                raise ReservationError("hold_state_changed")
+                # A concurrent retry may already have committed the same transition.
+                row = connection.execute(
+                    """SELECT hold_id,payment_id,payer_account_id,amount,currency,status
+                       FROM oap_sika_payment_holds WHERE payment_id=%s FOR UPDATE""",
+                    (current.payment_id,),
+                ).fetchone()
+                if row is None or str(row[5]) != target:
+                    raise ReservationError("hold_state_changed")
             connection.commit()
     except ReservationError:
         raise

@@ -9,6 +9,9 @@ from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 
+from . import postgres_db
+
+
 class TreasuryError(ValueError):
     """Raised when treasury inputs are invalid."""
 
@@ -104,3 +107,65 @@ def status() -> dict[str, object]:
         "settlement_receipt_required": True,
         "human_authority_required": True,
     }
+
+
+# Evidence intake is deliberately non-authoritative until a trusted bank
+# adapter can authenticate ownership, balance and exclusive funding.
+PRIZE_SCHEMA = (
+    """CREATE TABLE IF NOT EXISTS oap_sika_prize_funding_evidence (
+        evidence_reference TEXT PRIMARY KEY,
+        company_account_reference TEXT NOT NULL,
+        claimed_amount NUMERIC(24,2) NOT NULL CHECK (claimed_amount > 0),
+        currency TEXT NOT NULL CHECK (currency = 'GBP'),
+        received_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )""",
+    """CREATE TABLE IF NOT EXISTS oap_sika_prize_reservations (
+        tournament_reference TEXT PRIMARY KEY,
+        evidence_reference TEXT NOT NULL REFERENCES
+            oap_sika_prize_funding_evidence(evidence_reference),
+        amount NUMERIC(24,2) NOT NULL CHECK (amount > 0),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )""",
+)
+
+
+def init_prize_schema(*, assume_yes: bool = False) -> None:
+    if not assume_yes:
+        raise TreasuryError("human_schema_approval_required")
+    with postgres_db.connect() as connection:
+        for statement in PRIZE_SCHEMA:
+            connection.execute(statement)
+        connection.commit()
+
+
+def record_prize_funding_claim(
+    *, evidence_reference: str, company_account_reference: str,
+    amount: object, fund_class: str,
+) -> None:
+    """Persist an unverified claim, never an available balance."""
+    if fund_class != "company_treasury":
+        raise TreasuryError("customer_or_non_treasury_funds_prohibited")
+    if not evidence_reference.strip() or not company_account_reference.strip():
+        raise TreasuryError("funding_reference_required")
+    value = _amount(amount, "funding_amount_invalid")
+    if value <= 0 or Decimal(str(amount)) != value:
+        raise TreasuryError("funding_amount_invalid")
+    with postgres_db.connect() as connection:
+        connection.execute(
+            """INSERT INTO oap_sika_prize_funding_evidence
+               (evidence_reference,company_account_reference,claimed_amount,currency)
+               VALUES (%s,%s,%s,'GBP')""",
+            (evidence_reference, company_account_reference, value),
+        )
+        connection.commit()
+
+
+def reserve_prize(*, tournament_reference: str, evidence_reference: str,
+                  amount: object) -> None:
+    """Fail closed: no authenticated bank funding adapter is connected."""
+    if not tournament_reference.strip() or not evidence_reference.strip():
+        raise TreasuryError("funding_reference_required")
+    value = _amount(amount, "prize_amount_invalid")
+    if value <= 0 or Decimal(str(amount)) != value:
+        raise TreasuryError("prize_amount_invalid")
+    raise TreasuryError("authenticated_company_funding_unavailable")

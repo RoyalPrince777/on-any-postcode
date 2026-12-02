@@ -34,3 +34,31 @@ def test_reservation_status_is_non_executing():
     assert status["payment_id_unique"] is True
     assert status["provider_calling"] is False
     assert status["money_movement"] is False
+
+
+@pytest.mark.parametrize("amount", ["0.001", "0.009", "1.001", "NaN", "0", "-1"])
+def test_hold_rejects_invalid_or_fractional_cent_amount(amount):
+    with pytest.raises(sika_payment_reservations.ReservationError, match="hold_amount_invalid"):
+        sika_payment_reservations._amount(amount)
+
+
+@pytest.mark.parametrize("observed,accepted", [("CONSUMED", True), ("RELEASED", False)])
+def test_concurrent_terminal_retry(monkeypatch, observed, accepted):
+    from decimal import Decimal
+    from unittest.mock import MagicMock
+    module = sika_payment_reservations
+    monkeypatch.setattr(module, "read_hold", lambda _: module.PaymentHold(
+        "h", "p", "a", Decimal("12.00"), "GBP", "ACTIVE"))
+    connection = MagicMock()
+    context = MagicMock()
+    context.__enter__.return_value = connection
+    monkeypatch.setattr(module.postgres_db, "connect", lambda: context)
+    connection.execute.return_value.fetchone.side_effect = [
+        None, ("h", "p", "a", Decimal("12.00"), "GBP", observed)]
+    if accepted:
+        assert module.transition(payment_id="p", target_status="CONSUMED").status == observed
+        connection.commit.assert_called_once()
+    else:
+        with pytest.raises(module.ReservationError, match="hold_state_changed"):
+            module.transition(payment_id="p", target_status="CONSUMED")
+        connection.commit.assert_not_called()
