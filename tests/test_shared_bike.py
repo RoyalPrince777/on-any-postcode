@@ -415,3 +415,21 @@ def test_invalid_multipolygon_topology(coordinates):
         shared_bike._zone_contains(
             {"type": "MultiPolygon", "coordinates": coordinates}, 0.5, 0.5,
         )
+
+
+@pytest.mark.parametrize("url", [
+    "javascript:alert(1)", "http://rent.example/bike", "https://evil.example/bike",
+    "https://rent.example@evil.example/bike", "https://rent.example:8443/bike",
+    "https://rent.example/bike#fragment", "https://rent.example/bike\n",
+])
+def test_rental_handoff_rejects_untrusted_urls(monkeypatch, url):
+    monkeypatch.setenv("OAP_SHARED_BIKE_LIME_RENTAL_HOSTS", "rent.example")
+    assert shared_bike._rental_uri("lime", url) == ""
+
+
+def test_rental_handoff_requires_operator_specific_approval(monkeypatch):
+    url = "https://rent.example/bike?id=123"
+    monkeypatch.setenv("OAP_SHARED_BIKE_LIME_RENTAL_HOSTS", "rent.example")
+    monkeypatch.delenv("OAP_SHARED_BIKE_FOREST_RENTAL_HOSTS", raising=False)
+    assert shared_bike._rental_uri("lime", url) == url
+    assert shared_bike._rental_uri("forest", url) == ""
