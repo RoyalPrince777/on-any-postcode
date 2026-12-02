@@ -142,8 +142,17 @@ jobs:
 
       # The external routing service is a hard gate, but an outage must not
       # suppress unrelated recovery regression evidence.
-      - name: Run named TDA private route and startup contract regressions
-        run: python -m pytest -vv tests/test_tda_private_route.py
+      - name: Run named TDA private route, retail and mapped facade regressions
+        run: |
+          set -euo pipefail
+          node --check static/tda_mitcham_retail.js
+          node tests/tda_retail_overlay_test.cjs
+          python -m pytest -vv \
+            tests/test_tda_private_route.py \
+            tests/test_tda_retail_authenticated_runtime.py \
+            tests/test_tda_mitcham_retail_recovery.py \
+            tests/test_tda_mitcham_facade_geometry.py \
+            tests/test_tda_retail_overlay_contract.py
       - name: Run governed regression suite
         run: |
           set -o pipefail
