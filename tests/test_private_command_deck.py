@@ -186,3 +186,15 @@ def test_infrastructure_shared_navigation_has_unique_destinations(client):
     navigation.feed(response.get_data(as_text=True))
     assert len(navigation.destinations) == 16
     assert len(set(navigation.destinations)) == 16
+
+
+def test_isac_app_uses_shared_spatial_navigation():
+    page = _text("mission_control/templates/isac_app.html")
+    shared = _text("mission_control/templates/_command_nav.html")
+    assert page.count("{% include '_command_nav.html' %}") == 1
+    assert "url_for('isac_spatial.dashboard')" not in page
+    assert shared.count("url_for('isac_spatial.dashboard')") == 1
+    assert "url_for('isac_spatial.spatial_presence_dashboard')" in page
+    for control in ("refresh", "proof", "seed", "guardian", "calibration",
+                    "events", "brief", "green-gate", "claims-lock"):
+        assert f'id="{control}"' in page
