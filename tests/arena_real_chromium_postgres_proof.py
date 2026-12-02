@@ -4,7 +4,8 @@ Connect4 and Dot use real Flask plus disposable PostgreSQL. Chess and Ludo then
 run through their real local Flask/session/browser flows on the same CI runner.
 Never connects to production; no game move endpoint or browser action is mocked.
 """
-from __future__ import annotations
+from __future__ import re
+import annotations
 
 import os
 import sys
@@ -89,6 +90,7 @@ def play_two_seats(browser, game, host_viewport, guest_viewport):
     match_selector = "[data-room]" if game == "connect4" else "[data-match]"
     expect(host.locator(match_selector)).to_be_visible()
     expect(host.locator("[data-create]")).to_be_hidden()
+    expect(host.locator("[data-code]")).to_have_text(re.compile(r"^.{6}$"))
     room_code = host.locator("[data-code]").inner_text()
     assert len(room_code) == 6
     expect(host.locator("[data-token]")).not_to_be_empty()
