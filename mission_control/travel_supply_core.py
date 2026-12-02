@@ -172,7 +172,7 @@ COMMISSION_SNAPSHOT_STATEMENTS = (
             round(booking_amount_minor::numeric * commission_basis_points / 10000))
     )""",
     """CREATE FUNCTION oap_capture_supply_commission() RETURNS trigger
-        LANGUAGE plpgsql AS $
+        LANGUAGE plpgsql AS $commission_body$
         DECLARE rate integer; version text;
         BEGIN
             SELECT commission_basis_points, terms_version INTO STRICT rate, version
@@ -184,14 +184,14 @@ COMMISSION_SNAPSHOT_STATEMENTS = (
             VALUES (NEW.reservation_id,NEW.supplier_id,NEW.total_amount_minor,NEW.currency,
                     rate,version,round(NEW.total_amount_minor::numeric * rate / 10000));
             RETURN NEW;
-        END $""",
+        END; $commission_body$""",
     """CREATE TRIGGER oap_capture_supply_commission AFTER INSERT ON oap_supply_reservations
         FOR EACH ROW EXECUTE FUNCTION oap_capture_supply_commission()""",
     """CREATE FUNCTION oap_reject_supply_commission_mutation() RETURNS trigger
-        LANGUAGE plpgsql AS $
+        LANGUAGE plpgsql AS $commission_body$
         BEGIN
             RAISE EXCEPTION 'immutable_commission_snapshot';
-        END $""",
+        END; $commission_body$""",
     """CREATE TRIGGER oap_immutable_supply_commission
         BEFORE UPDATE OR DELETE OR TRUNCATE ON oap_supply_commission_snapshots
         FOR EACH STATEMENT EXECUTE FUNCTION oap_reject_supply_commission_mutation()""",
