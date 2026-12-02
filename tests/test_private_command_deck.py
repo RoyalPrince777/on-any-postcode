@@ -60,6 +60,10 @@ def test_my_world_is_seven_door_founder_home_not_workspace_menu():
 
 def test_infrastructure_menu_uses_private_working_routes():
     page = _text("mission_control/templates/mission_control/infrastructure.html")
+    assert page.count("{% include '_command_nav.html' %}") == 1
+    assert 'class="infra-nav"' not in page
+    assert "Open Judgement Gate" in page
+    page = _text("mission_control/templates/_command_nav.html")
     assert "travel_supply.founder_dashboard" in page
     assert "mission_control.ollama_chat_dashboard" in page
     assert "mission_control.war_room_dashboard" in page
@@ -154,3 +158,31 @@ def test_mission_command_deck_has_unique_destinations(client):
     links.feed(response.get_data(as_text=True))
     assert len(links.destinations) == 15
     assert len(set(links.destinations)) == len(links.destinations)
+
+
+def test_infrastructure_shared_navigation_has_unique_destinations(client):
+    from html.parser import HTMLParser
+
+    class Navigation(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.active = False
+            self.destinations = []
+
+        def handle_starttag(self, tag, attrs):
+            attributes = dict(attrs)
+            if tag == "nav":
+                self.active = attributes.get("aria-label") == "OAP private command applications"
+            if tag == "a" and self.active:
+                self.destinations.append(attributes["href"])
+
+        def handle_endtag(self, tag):
+            if tag == "nav":
+                self.active = False
+
+    response = client.get("/mission/infrastructure")
+    assert response.status_code == 200
+    navigation = Navigation()
+    navigation.feed(response.get_data(as_text=True))
+    assert len(navigation.destinations) == 16
+    assert len(set(navigation.destinations)) == 16
