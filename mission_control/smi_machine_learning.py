@@ -465,6 +465,122 @@ class DBSCAN:
         return self.fit(X).labels_
 
 
+
+class HDBSCAN:
+    """Euclidean mutual-reachability hierarchy with excess-of-mass selection."""
+
+    def __init__(self, min_cluster_size=5, min_samples=5):
+        if not isinstance(min_cluster_size, (int, np.integer)) or min_cluster_size < 2:
+            raise ValueError("invalid min_cluster_size")
+        if not isinstance(min_samples, (int, np.integer)) or min_samples < 1:
+            raise ValueError("invalid min_samples")
+        self.min_cluster_size = min_cluster_size
+        self.min_samples = min_samples
+
+    def fit(self, X):
+        X = _features(X)
+        n = len(X)
+        if n > 2000 or X.shape[1] > 64:
+            raise ValueError("density workload exceeds resource limit")
+        self.labels_ = np.full(n, -1, dtype=np.intp)
+        if n < self.min_cluster_size or n <= self.min_samples:
+            return self
+        def distances(i):
+            d = np.linalg.norm(X - X[i], axis=1)
+            if not np.isfinite(d).all():
+                raise ValueError("distance overflow")
+            return d
+        core = np.array([np.partition(distances(i), self.min_samples)[self.min_samples] for i in range(n)])
+        # Prim MST: retain only one candidate edge per point.
+        used = np.zeros(n, dtype=bool)
+        best = np.full(n, np.inf)
+        parent = np.full(n, -1, dtype=int)
+        best[0] = 0
+        edges = []
+        for _ in range(n):
+            i = int(np.argmin(np.where(used, np.inf, best)))
+            if parent[i] >= 0:
+                edges.append((float(best[i]), int(parent[i]), i))
+            used[i] = True
+            d = np.maximum(np.maximum(distances(i), core), core[i])
+            better = (~used) & (d < best)
+            best[better] = d[better]
+            parent[better] = i
+        # Single-linkage tree built from MST edges.
+        roots = list(range(n))
+        nodes = list(range(n))
+        children = {}
+        sizes = {i: 1 for i in range(n)}
+        def root(i):
+            while roots[i] != i:
+                roots[i] = roots[roots[i]]
+                i = roots[i]
+            return i
+        for weight, a, b in sorted(edges):
+            a, b = root(a), root(b)
+            left, right = nodes[a], nodes[b]
+            node = n + len(children)
+            children[node] = (left, right, weight)
+            sizes[node] = sizes[left] + sizes[right]
+            roots[b] = a
+            nodes[a] = node
+        top = nodes[root(0)]
+        # Finite lambda ceiling for coincident observations.
+        positive = [w for w, _, _ in edges if w > 0]
+        ceiling = min(1e300, 2 / max(min(positive, default=1.0), 1e-300))
+        def leaves(node):
+            stack = [node]
+            while stack:
+                v = stack.pop()
+                if v < n:
+                    yield v
+                else:
+                    stack.extend(children[v][:2])
+        # Condense small branches, accumulating point lifetimes.
+        records = [{"birth": 0., "stability": 0., "node": top, "children": []}]
+        stack = [(top, 0)]
+        while stack:
+            node, cid = stack.pop()
+            rec = records[cid]
+            if node < n:
+                rec["stability"] += ceiling - rec["birth"]
+                continue
+            a, b, weight = children[node]
+            lam = min(ceiling, 1 / max(weight, 1e-300))
+            large = [v for v in (a,b) if sizes[v] >= self.min_cluster_size]
+            if len(large) == 2:
+                rec["stability"] += sizes[node] * (lam - rec["birth"])
+                for v in large:
+                    idx = len(records)
+                    records.append({"birth": lam, "stability": 0., "node": v, "children": []})
+                    rec["children"].append(idx)
+                    stack.append((v, idx))
+            elif len(large) == 1:
+                v = large[0]
+                rec["stability"] += (sizes[node] - sizes[v]) * (lam - rec["birth"])
+                stack.append((v, cid))
+            else:
+                rec["stability"] += sizes[node] * (lam - rec["birth"])
+        scores = {}
+        chosen = {}
+        for cid in reversed(range(len(records))):
+            rec = records[cid]
+            subs = rec["children"]
+            score = sum(scores[k] for k in subs)
+            if cid != 0 and rec["stability"] >= score:
+                scores[cid] = rec["stability"]
+                chosen[cid] = [cid]
+            else:
+                scores[cid] = score
+                chosen[cid] = [v for k in subs for v in chosen[k]]
+        for label, cid in enumerate(chosen[0]):
+            self.labels_[list(leaves(records[cid]["node"]))] = label
+        return self
+
+    def fit_predict(self, X):
+        return self.fit(X).labels_
+
+
 class NeuralNetworkClassifier:
     """A configurable multilayer binary neural network trained by backpropagation."""
 
