@@ -72,10 +72,20 @@ def _operator_authorization(operator: str) -> str:
     return str(os.environ.get(env_name, "") if env_name else "").strip()
 
 
+class _RejectRedirect(urlrequest.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise SharedBikeUnavailable("shared_bike_redirect_rejected")
+
+
+def _origin(url: str) -> tuple[str, str, int]:
+    parsed = urlparse.urlparse(url)
+    return (parsed.scheme, str(parsed.hostname or "").casefold(), parsed.port or 443)
+
+
 def _fetch_json(url: str, *, authorization: str = "") -> dict[str, Any]:
     parsed = urlparse.urlparse(url)
     expected_host = str(parsed.hostname or "").casefold()
-    if not expected_host or expected_host not in _allowed_hosts():
+    if not _validated_url(url):
         raise SharedBikeUnavailable("shared_bike_feed_rejected")
     headers = {
         "Accept": "application/json",
@@ -85,7 +95,7 @@ def _fetch_json(url: str, *, authorization: str = "") -> dict[str, Any]:
         headers["Authorization"] = authorization
     req = urlrequest.Request(url, headers=headers)
     try:
-        with urlrequest.urlopen(req, timeout=TIMEOUT_SECONDS) as response:
+        with urlrequest.build_opener(_RejectRedirect()).open(req, timeout=TIMEOUT_SECONDS) as response:
             final = urlparse.urlparse(response.geturl())
             if (
                 final.scheme != "https"
@@ -224,6 +234,10 @@ def nearby_mitcham(*, radius_km: object = DEFAULT_RADIUS_KM) -> dict[str, Any]:
         try:
             discovery = _fetch_json(discovery_url, authorization=authorization)
             vehicle_url = _vehicle_feed_url(discovery_url, discovery)
+            if not vehicle_url:
+                raise SharedBikeUnavailable("shared_bike_feed_rejected")
+            if authorization and _origin(vehicle_url) != _origin(discovery_url):
+                raise SharedBikeUnavailable("shared_bike_credential_origin_rejected")
             payload = _fetch_json(vehicle_url, authorization=authorization)
             before = len(results)
             for vehicle in _vehicles(payload):
