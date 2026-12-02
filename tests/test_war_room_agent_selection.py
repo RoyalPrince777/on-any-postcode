@@ -1,11 +1,20 @@
 """Regression tests for upgrade-only War Room agent ranking."""
 
+import pytest
+from oap.war_room import agent_selection
+
 from oap.war_room.agent_selection import (
     STABLE_REVIEW_CORE,
     score_agent,
     select_rotating_judges,
     status,
 )
+
+
+@pytest.fixture(autouse=True)
+def isolated_scoring_math(monkeypatch):
+    # Unit tests exercise selection and arithmetic, not live HRM authentication.
+    monkeypatch.setattr(agent_selection, "_verified_receipt", lambda *args: True)
 
 
 def _candidate(name, task_fit, evidence=90, outcome=90, dissent=80, consistency=90, recent=90):
@@ -143,3 +152,58 @@ def test_status_is_upgrade_only_and_advisory():
     assert result["decision_authority"] is False
     assert result["human_authority_final"] is True
     assert result["challenger_slot"] is True
+
+
+def test_missing_and_invalid_measurements_are_unrated():
+    valid = dict(task_fit=95, evidence_quality=95, outcome_accuracy=95,
+                 useful_dissent=95, consistency=95, recent_performance=95)
+    assert score_agent({})["tier"] == "UNRATED"
+    for invalid in (None, True, "95", float("nan"), float("inf"), -1, 101):
+        result = score_agent({**valid, "outcome_accuracy": invalid})
+        assert result["score"] is None
+        assert result["tier"] == "UNRATED"
+
+
+def test_unrated_candidate_is_not_ranked():
+    candidate = _candidate("Neo", 95)
+    del candidate["performance"]["outcome_accuracy"]
+    result = select_rotating_judges([candidate], task_domains=("engineering",))
+    assert not result["ranked_candidates"]
+    assert not result["selected"]
+
+
+def test_canonical_specialist_outside_old_shortlist():
+    result = select_rotating_judges([_candidate("Octopus", 95)],
+                                    task_domains=("operations",))
+    assert result["selected"][0]["name"] == "Octopus"
+    assert result["selected"][0]["agent_id"]
+
+
+def test_duplicate_names_and_forged_ids_are_rejected():
+    result = select_rotating_judges([
+        _candidate("Neo", 95), _candidate(" neo ", 99),
+        {**_candidate("Akela", 95), "agent_id": "NEO-001"},
+    ], task_domains=("engineering",))
+    assert not result["ranked_candidates"]
+
+
+def test_stable_review_core_cannot_be_selected_twice():
+    result = select_rotating_judges([_candidate("Bagheera", 95)],
+                                    task_domains=("security",))
+    assert not result["selected"]
+
+
+def test_missing_receipt_fails_closed(monkeypatch):
+    monkeypatch.undo()
+    metrics = dict(task_fit=95, evidence_quality=95, outcome_accuracy=95,
+                   useful_dissent=95, consistency=95, recent_performance=95)
+    assert score_agent(metrics)["tier"] == "UNRATED"
+    assert not select_rotating_judges([_candidate("Neo", 95)],
+                                     task_domains=("engineering",))["selected"]
+
+
+def test_unconfigured_hrm_fails_closed(monkeypatch):
+    monkeypatch.undo()
+    monkeypatch.setattr(agent_selection.hrm, "_database_config", lambda: (None, None))
+    assert not agent_selection._verified_receipt(
+        "forged", "NEO-001", "a" * 40, "workload", {}, {})
