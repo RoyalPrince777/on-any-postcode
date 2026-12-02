@@ -44,7 +44,7 @@ def test_smi_command_dashboard_composes_canonical_sources():
     )
     ml = command["machine_learning"]
     assert ml["engine"] == "oap_smi_machine_learning"
-    assert ml["algorithm_count"] == 8
+    assert ml["algorithm_count"] == 11
     assert ml["local_only"] is True
     assert ml["external_api_calls"] is False
     assert ml["production_fitness"] == "unknown"
