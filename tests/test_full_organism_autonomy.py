@@ -211,6 +211,11 @@ def test_native_health_cycle_carries_physiology_evidence(monkeypatch):
                         lambda: {"initialized": False})
     monkeypatch.delenv("OAP_SMI_GITHUB_READ_TOKEN", raising=False)
     result = organism_worker._health_probe(_job("RUNTIME_HEALTH_PROBE"))
+    receipts = result["native_stage_receipts"]
+    assert [item["stage"] for item in receipts] == ["oap_core", "smi", "organism"]
+    assert all(item["duration_ns"] >= 0 for item in receipts)
+    assert all(item["returned"] is True for item in receipts)
+    assert all(item["independently_verified"] is False for item in receipts)
     evidence = result["organism_autonomy"]["physiology_evidence"]
     assert set(evidence["systems"]) == {
         system["id"] for system in organism.PHYSIOLOGY_SYSTEMS
