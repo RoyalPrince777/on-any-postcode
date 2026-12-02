@@ -207,6 +207,34 @@ def _public_vehicle_id(operator: str, raw_id: object) -> str:
     return f"oap-bike-{digest}"
 
 
+def _rental_uri(operator: str, value: object) -> str:
+    """Only explicitly configured operator HTTPS handoff hosts are trusted."""
+    if operator not in _OPERATOR_ENV or not isinstance(value, str):
+        return ""
+    if not value or len(value) > 500 or any(
+        ord(char) <= 32 or ord(char) >= 127 or char == "\\"
+        for char in value
+    ):
+        return ""
+    hosts = frozenset(
+        item.strip().casefold()
+        for item in os.environ.get(
+            f"OAP_SHARED_BIKE_{operator.upper()}_RENTAL_HOSTS", ""
+        ).split(",") if item.strip()
+    )
+    try:
+        parsed = urlparse.urlsplit(value)
+        if (
+            parsed.scheme != "https" or parsed.hostname not in hosts
+            or parsed.port not in (None, 443) or parsed.username is not None
+            or parsed.password is not None or parsed.fragment
+        ):
+            return ""
+    except ValueError:
+        return ""
+    return value
+
+
 def _normalize_vehicle(
     operator: str,
     vehicle: dict[str, Any],
@@ -252,8 +280,9 @@ def _normalize_vehicle(
         "distance_km": round(distance, 2),
         "reserved": bool(vehicle.get("is_reserved")),
         "disabled": bool(vehicle.get("is_disabled")),
-        "rental_uri_android": str(rental_uris.get("android") or "")[:500],
-        "rental_uri_ios": str(rental_uris.get("ios") or "")[:500],
+        "rental_uri_android": _rental_uri(operator, rental_uris.get("android")),
+        "rental_uri_ios": _rental_uri(operator, rental_uris.get("ios")),
+        "rental_uri_web": _rental_uri(operator, rental_uris.get("web")),
         "source": source,
         "read_only": True,
         "unlock_performed": False,
