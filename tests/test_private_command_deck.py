@@ -133,3 +133,24 @@ def test_founder_home_buttons_do_not_404(client):
         result = client.get(path, follow_redirects=False)
         assert result.status_code != 404, path
         assert result.status_code != 405, path
+
+
+def test_mission_command_deck_has_unique_destinations(client):
+    from html.parser import HTMLParser
+
+    class Links(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.destinations = []
+
+        def handle_starttag(self, tag, attrs):
+            attributes = dict(attrs)
+            if tag == "a" and "command" in attributes.get("class", "").split():
+                self.destinations.append(attributes["href"])
+
+    response = client.get("/mission")
+    assert response.status_code == 200
+    links = Links()
+    links.feed(response.get_data(as_text=True))
+    assert len(links.destinations) == 15
+    assert len(set(links.destinations)) == len(links.destinations)
