@@ -30,12 +30,42 @@ h2{font-size:.9rem;letter-spacing:.12em;color:#edcb83;margin:22px 0 12px}
 footer{font-size:.78rem;color:#bba9a0;border-top:1px solid #4f4058;padding:18px 0;margin-top:16px}
 @media(max-width:490px){.grid{gap:5px}.tile{min-height:100px;padding:8px 2px}.tile strong{font-size:.72rem}.tile span:last-child{font-size:.62rem;overflow-wrap:anywhere}.tile .ico{font-size:1.5rem}.hero{padding-top:24px}.hero h1{font-size:2.35rem}.crest{width:119px;height:119px}.crest span{font-size:5.5rem}}
 @media(prefers-reduced-motion:reduce){*,*:before{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+.top{flex-wrap:wrap}.royal-menu{width:100%}.royal-menu summary{cursor:pointer;color:var(--gold);min-height:44px}.settings-panel{padding:12px;border:1px solid var(--line);border-radius:14px;background:#111121}.settings-panel section{border-top:1px solid #443357;padding:10px 0}.settings-panel button{min-height:44px}.shortcuts{display:flex;flex-wrap:wrap;gap:8px}.bookmark-saved{display:inline-flex;align-items:center;gap:5px}.drawer-heading,.bookmark-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+body.reduce-motion *,body.reduce-motion *:before,body.reduce-motion *:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 </style>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <div class="shell">
-<header class="top"><span class="brand">♛ KORADASO</span><span class="tag">OAP LOCAL · FIRST PARTY</span></header>
+<header class="top"><span class="brand">♛ KORADASO</span><span class="tag">OAP LOCAL · FIRST PARTY</span><details class="royal-menu" id="browser-settings">
+<summary aria-label="Browser menu" title="Browser menu"><span aria-hidden="true">☰</span></summary>
+<div class="settings-panel">
+<div class="drawer-heading"><h2>Settings</h2><button type="button" id="drawer-close" aria-label="Close browser menu">×</button></div>
+<section aria-labelledby="settings-downloads">
+<h3 id="settings-downloads">Downloads</h3>
+<p>Downloads are managed by your browser or Android.</p>
+</section>
+<section aria-labelledby="drawer-bookmarks">
+<div class="bookmark-heading"><h3 id="drawer-bookmarks">Bookmarks</h3><button type="button" class="action" id="bookmark-add">+ Save page</button></div>
+<div class="shortcuts" aria-label="Website shortcuts" id="bookmark-list"><a href="/koradaso">KORADASO</a><a href="/world">OAP World</a><a href="/search">OAP Search</a></div>
+<p class="note" id="bookmark-note" role="status"></p>
+</section>
+<section aria-labelledby="settings-search">
+<h3 id="settings-search">Search</h3>
+<p>Search the existing OAP catalogue.</p>
+</section>
+<section aria-labelledby="settings-accessibility">
+<h3 id="settings-accessibility">Accessibility</h3>
+<label for="reduce-motion"><input type="checkbox" id="reduce-motion"> Reduce motion</label>
+</section>
+<section aria-labelledby="settings-privacy">
+<h3 id="settings-privacy">Privacy &amp; local data</h3>
+<p>External websites require confirmation; settings stay on this device.</p>
+<div class="settings-actions"><button type="button" id="clear-browser-preferences">Clear saved bookmarks and preferences</button></div>
+<p class="note" id="settings-note" role="status"></p>
+</section>
+</div>
+</details></header>
 <main id="main">
 <section class="hero" aria-label="KORADASO Internet home">
 <div class="crown" aria-hidden="true">♛</div><div class="crest" aria-hidden="true"><svg viewBox="0 0 140 140" width="100%" height="100%" aria-hidden="true"><circle cx="70" cy="70" r="62" fill="#101025" stroke="#f4cb74" stroke-width="2"/><g fill="none" stroke="#c69a53" opacity=".7"><ellipse cx="70" cy="70" rx="30" ry="62"/><ellipse cx="70" cy="70" rx="62" ry="28"/><path d="M8 70H132M70 8V132"/></g><path d="M31 33l17-11 21 5 7 15-14 10-9 19-18-5-9-17zM78 30l26 3 17 19-15 11-17-5-9 13-13-11 8-17zM75 76l19-7 15 12-8 21-15 16-12-24z" fill="#cfa654"/><ellipse cx="70" cy="70" rx="69" ry="22" transform="rotate(-32 70 70)" fill="none" stroke="#b47aff" stroke-width="4"/><text x="70" y="99" text-anchor="middle" font-family="Georgia,serif" font-weight="bold" font-size="85" fill="#f4cb74" stroke="#171022" stroke-width="1">K</text></svg></div>
@@ -45,7 +75,7 @@ footer{font-size:.78rem;color:#bba9a0;border-top:1px solid #4f4058;padding:18px 
 <input id="address" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Website address" placeholder="Search or type a website address…" required>
 <button type="submit">GO</button>
 </form>
-<p class="note" id="address-note" role="status">Website addresses open outside OAP only with your confirmation. Search results are not connected.</p>
+<p class="note" id="address-note" role="status">Website addresses open outside OAP only with your confirmation. Search the OAP catalogue.</p>
 <h2>EXPLORE YOUR WORLD</h2>
 <div class="grid">
 <a class="tile" href="/world"><span class="ico" aria-hidden="true">🌍</span><strong>World</strong><span>Discover OAP World</span></a>
@@ -63,9 +93,54 @@ footer{font-size:.78rem;color:#bba9a0;border-top:1px solid #4f4058;padding:18px 
 (function(){
 "use strict";
 const form=document.getElementById("address-form"),field=document.getElementById("address"),note=document.getElementById("address-note");
+const settings=document.getElementById("browser-settings"),settingsNote=document.getElementById("settings-note"),reduceMotion=document.getElementById("reduce-motion"),preferencesKey="koradaso.browser_prefs.v1";
+document.getElementById("drawer-close").addEventListener("click",()=>{settings.open=false;settings.querySelector("summary").focus();});
+reduceMotion.addEventListener("change",()=>document.body.classList.toggle("reduce-motion",reduceMotion.checked));
+// Bookmarks are user-initiated, browser-local and limited to OAP routes.
+const bookmarkList=document.getElementById("bookmark-list"),bookmarkNote=document.getElementById("bookmark-note");
+const bookmarkKey="koradaso.first_party_bookmarks.v1";
+const allowedRoutes=new Set(["/koradaso","/world","/search","/the-link","/the-spot/market","/studio","/settings"]);
+function readBookmarks(){try{const value=JSON.parse(localStorage.getItem(bookmarkKey)||"[]");return Array.isArray(value)?value.filter(x=>typeof x==="string"&&allowedRoutes.has(x)).slice(0,12):[];}catch(_){return [];}}
+function showBookmarks(){
+  bookmarkList.querySelectorAll(".bookmark-saved").forEach(node=>node.remove());
+  readBookmarks().forEach(route=>{
+    const item=document.createElement("span");item.className="bookmark-saved";
+    const link=document.createElement("a");link.href=route;link.textContent=route;item.append(link);
+    const remove=document.createElement("button");remove.type="button";remove.className="bookmark-remove";remove.textContent="×";remove.setAttribute("aria-label","Remove bookmark "+route);
+    remove.addEventListener("click",()=>{try{localStorage.setItem(bookmarkKey,JSON.stringify(readBookmarks().filter(x=>x!==route)));bookmarkNote.textContent="Bookmark removed.";showBookmarks();}catch(_){bookmarkNote.textContent="Browser storage unavailable.";}});item.append(remove);bookmarkList.append(item);
+  });
+}
+document.getElementById("bookmark-add").addEventListener("click",()=>{
+  const raw=field.value.trim();
+  // Blank address means the current page. Never silently bookmark this page
+  // when a typed external or unapproved address was rejected.
+  let route=window.location.pathname;
+  if(raw){
+    if(!raw.startsWith("/")||raw.startsWith("//")){
+      bookmarkNote.textContent="Only approved first-party OAP routes can be bookmarked here.";
+      return;
+    }
+    route=raw.split(/[?#]/,1)[0];
+  }
+  if(!allowedRoutes.has(route)){bookmarkNote.textContent="Only approved first-party OAP routes can be bookmarked here.";return;}
+  const saved=readBookmarks();if(saved.includes(route)){bookmarkNote.textContent="Route already bookmarked.";return;}
+  if(saved.length>=12){bookmarkNote.textContent="Bookmark limit reached (12). Remove one first.";return;}
+  try{localStorage.setItem(bookmarkKey,JSON.stringify([...saved,route]));bookmarkNote.textContent="Saved "+route+" to this browser.";showBookmarks();}catch(_){bookmarkNote.textContent="Browser storage unavailable; bookmark not saved."}
+});
+showBookmarks();
+document.getElementById("clear-browser-preferences").addEventListener("click",()=>{
+  if(!window.confirm("Clear KORADASO saved bookmarks and browser preferences on this device?"))return;
+  try{localStorage.removeItem(bookmarkKey);localStorage.removeItem(preferencesKey);}catch(_){settingsNote.textContent="Browser storage unavailable; saved data could not be cleared.";return;}
+  reduceMotion.checked=false;
+  document.body.classList.remove("reduce-motion");showBookmarks();
+  settingsNote.textContent="Local bookmarks and preferences cleared.";
+});
+
+
 form.addEventListener("submit",function(e){
 e.preventDefault();const raw=field.value.trim();if(!raw){note.textContent="Enter a website address.";return;}
-if(/\s/.test(raw)){note.textContent="Search is not yet connected. Enter a website address.";return;}
+if(raw.startsWith("/")){if(allowedRoutes.has(raw)){window.location.assign(raw);}else{note.textContent="Unknown OAP route.";}return;}
+if(!/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)&&!/^(?:[a-z0-9-]+\.)+[a-z]{2,}(?:[/?#][^\s]*)?$/i.test(raw)){if(raw.length<=120){window.location.assign("/search?q="+encodeURIComponent(raw));}else{note.textContent="Shorten your query.";}return;}
 let url;try{url=new URL(/^https?:\/\//i.test(raw)?raw:"https://"+raw);}catch(_){note.textContent="Invalid address.";return;}
 if(url.protocol!=="https:"||!url.hostname.includes(".")||url.username||url.password||url.hostname==="localhost"||/^(?:\d{1,3}\.){3}\d{1,3}$/.test(url.hostname)||url.hostname.startsWith("[")){note.textContent="External addresses must be valid HTTPS domains.";return;}
 if(window.confirm("OPEN WEB — "+url.hostname+" is outside OAP. Continue?")){window.location.assign(url.href)}else{note.textContent="Stayed in KORADASO Internet."}
