@@ -378,6 +378,93 @@ class KMeans:
         return self.fit(X).labels_
 
 
+
+class MiniBatchKMeans(KMeans):
+    """Deterministic online centroid updates with bounded batches."""
+
+    def fit(self, X: np.ndarray) -> MiniBatchKMeans:
+        X = _features(X)
+        if self.n_clusters > len(X):
+            raise ValueError("n_clusters exceeds rows")
+        rng = np.random.default_rng(self.random_state)
+        centres = X[rng.choice(len(X), self.n_clusters, replace=False)].copy()
+        counts = np.zeros(self.n_clusters, dtype=np.int64)
+        for iteration in range(1, self.max_iter + 1):
+            previous = centres.copy()
+            for start in range(0, len(X), 256):
+                if start == 0:
+                    order = rng.permutation(len(X))
+                batch = X[order[start:start + 256]]
+                labels = self._nearest(batch, centres)
+                for index in np.unique(labels):
+                    members = batch[labels == index]
+                    count = len(members)
+                    total = counts[index] + count
+                    centres[index] += (members.mean(axis=0) - centres[index]) * (count / total)
+                    counts[index] = total
+            if np.max(np.abs(centres - previous)) <= self.tolerance:
+                break
+        self.cluster_centers_ = centres
+        self.labels_ = self.predict(X)
+        self.n_iter_ = iteration
+        self.inertia_ = float(np.sum((X - centres[self.labels_]) ** 2))
+        return self
+
+
+class DBSCAN:
+    """Density clustering with on-demand neighbourhoods, no pairwise matrix."""
+
+    def __init__(self, eps: float = 0.5, min_samples: int = 5):
+        if not np.isfinite(eps) or eps <= 0:
+            raise ValueError("eps must be finite and positive")
+        if not isinstance(min_samples, (int, np.integer)) or min_samples < 1:
+            raise ValueError("min_samples must be a positive integer")
+        self.eps = eps
+        self.min_samples = min_samples
+
+    def fit(self, X: np.ndarray) -> DBSCAN:
+        X = _features(X)
+        if len(X) > 2000 or X.shape[1] > 64:
+            raise ValueError("density workload exceeds resource limit")
+        labels = np.full(len(X), -1, dtype=np.intp)
+        visited = np.zeros(len(X), dtype=bool)
+
+        def neighbours(index):
+            return np.flatnonzero(np.linalg.norm(X - X[index], axis=1) <= self.eps)
+
+        cluster = 0
+        for index in range(len(X)):
+            if visited[index]:
+                continue
+            visited[index] = True
+            near = neighbours(index)
+            if len(near) < self.min_samples:
+                continue
+            labels[index] = cluster
+            queued = np.zeros(len(X), dtype=bool)
+            queued[near] = True
+            queue = near.tolist()
+            cursor = 0
+            while cursor < len(queue):
+                point = queue[cursor]
+                cursor += 1
+                if not visited[point]:
+                    visited[point] = True
+                    near = neighbours(point)
+                    if len(near) >= self.min_samples:
+                        fresh = near[~queued[near]]
+                        queued[fresh] = True
+                        queue.extend(fresh.tolist())
+                if labels[point] == -1:
+                    labels[point] = cluster
+            cluster += 1
+        self.labels_ = labels
+        return self
+
+    def fit_predict(self, X: np.ndarray) -> np.ndarray:
+        return self.fit(X).labels_
+
+
 class NeuralNetworkClassifier:
     """A configurable multilayer binary neural network trained by backpropagation."""
 
