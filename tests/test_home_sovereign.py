@@ -6,8 +6,10 @@ def test_home_keeps_public_world_without_private_founder_entry(client):
 
     assert response.status_code == 200
     page = response.get_data(as_text=True)
-    assert "YOUR LOCAL" in page
-    assert "MARKETPLACE." in page
+    assert "<title>OAP World</title>" in page
+    assert page.count('href="/the-spot"') == 1
+    assert client.get("/the-spot").status_code == 200
+    assert client.get("/world").status_code == 200
     assert "LOCAL SHOP" in page
     assert 'href="/the-spot/market"' in page
     assert 'href="/pay/bank"' in page
@@ -236,7 +238,7 @@ def test_koradaso_world_tile_opens_canonical_public_world(client):
             if (
                 tag == "a"
                 and "tile" in attributes.get("class", "").split()
-                and attributes.get("href") == "/world"
+                and attributes.get("href") == "/world?source=oap-os"
             ):
                 self.world_tiles.append(attributes["href"])
 
@@ -244,7 +246,7 @@ def test_koradaso_world_tile_opens_canonical_public_world(client):
     assert browser.status_code == 200
     links = WorldLinks()
     links.feed(browser.get_data(as_text=True))
-    assert links.world_tiles == ["/world"]
+    assert links.world_tiles == ["/world?source=oap-os"]
     world = client.get(links.world_tiles[0])
     assert world.status_code == 200
     assert world.mimetype == "text/html"
