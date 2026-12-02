@@ -7,7 +7,7 @@ from app import app, web_security
 def _fixture_assets(tmp_path):
     private = tmp_path / "redmi-game"
     private.mkdir()
-    original = ('<html><body><canvas id="world"></canvas>'
+    original = ('<html><head><link rel="stylesheet" href="styles.css"></head><body><canvas id="world"></canvas>'
                 '<script src="vendor/babylon.js"></script>'
                 '<script src="mitcham-map.js"></script>'
                 '<script src="game.js"></script></body></html>')
@@ -30,8 +30,14 @@ def test_tda_authenticates_overlay_and_injects_into_index_without_rewriting(tmp_
             page = response.get_data(as_text=True)
             script = '<script src="/mission/tda/retail-overlay.js"></script>'
             assert page.count(script) == 1
+            assert page.count('href="/mission/tda/controls-layout.css"') == 1
             assert page.index('<script src="game.js"></script>') < page.index(script)
             assert response.headers["Cache-Control"] == "private, no-store"
+        style = client.get("/mission/tda/controls-layout.css")
+        assert style.status_code == 200
+        assert style.headers["Cache-Control"] == "private, no-store"
+        assert b".bottom-left" in style.data
+        assert b".actions" in style.data
         overlay = client.get("/mission/tda/retail-overlay.js")
         assert overlay.status_code == 200
         assert overlay.headers["Cache-Control"] == "private, no-store"
@@ -55,11 +61,13 @@ def test_tda_retail_assets_fail_closed_without_auth_or_private_root(tmp_path, mo
         web_security, "private_authority_allowed", return_value=False
     ):
         assert client.get("/mission/tda/retail-overlay.js").status_code == 404
+        assert client.get("/mission/tda/controls-layout.css").status_code == 404
     with patch.object(web_security, "current_authenticated_user", return_value=object()), patch.object(
         web_security, "private_authority_allowed", return_value=True
     ):
         monkeypatch.delenv("OAP_TDA_ASSET_DIR")
         assert client.get("/mission/tda/retail-overlay.js").status_code == 503
+        assert client.get("/mission/tda/controls-layout.css").status_code == 503
         monkeypatch.setenv("OAP_TDA_ASSET_DIR", app.root_path)
         assert client.get("/mission/tda/retail-overlay.js").status_code == 503
 
