@@ -122,6 +122,7 @@ TABLES = {
     "rides": {"oap_ride_receipts", "oap_ride_split_snapshots"},
     "suppliers": {"oap_supply_suppliers", "oap_supply_listings"},
     "reservations": {"oap_supply_reservations", "oap_supply_listings"},
+    "commission_attribution": {"oap_supply_reservations", "oap_supply_listings", "oap_supply_suppliers"},
     "settlement_candidates": {
         "oap_ride_payment_bindings", "oap_ride_receipts",
         "oap_sika_payment_intents", "oap_sika_accounts",
@@ -182,6 +183,21 @@ QUERIES = {
           AND r.created_at>=CURRENT_TIMESTAMP-INTERVAL '30 days'
           AND r.created_at<=CURRENT_TIMESTAMP
         GROUP BY r.currency,r.commission_state ORDER BY r.currency,r.commission_state LIMIT 100
+    """,
+    "commission_attribution": """
+        SELECT r.supplier_id::text,r.currency,r.commission_state,COUNT(*),
+               SUM(r.total_amount_minor)
+        FROM oap_supply_reservations r
+        JOIN oap_supply_listings l ON l.listing_id=r.listing_id AND l.supplier_id=r.supplier_id
+        JOIN oap_supply_suppliers p ON p.supplier_id=r.supplier_id
+        WHERE l.category IN ('transport','car_rental') AND r.state='CONFIRMED'
+          AND p.state='CERTIFIED' AND p.commercial_terms_state='CERTIFIED'
+          AND r.human_confirmed IS TRUE
+          AND NULLIF(BTRIM(r.supplier_confirmation_reference),'') IS NOT NULL
+          AND r.created_at>=CURRENT_TIMESTAMP-INTERVAL '30 days'
+          AND r.created_at<=CURRENT_TIMESTAMP
+        GROUP BY r.supplier_id,r.currency,r.commission_state
+        ORDER BY r.supplier_id,r.currency,r.commission_state LIMIT 100
     """,
     "payments": """
         SELECT p.currency,COUNT(*),COUNT(*) FILTER (WHERE p.status='SETTLED'),
@@ -280,6 +296,7 @@ FIELDS = {
               "snapshot_count", "driver_projection_minor", "platform_projection_minor"),
     "suppliers": ("commission_bps", "service_fee_bps", "count"),
     "reservations": ("currency", "commission_state", "count", "booking_value_minor"),
+    "commission_attribution": ("supplier_id", "currency", "commission_state", "count", "booking_value_minor"),
     "settlement_candidates": ("currency", "recorded_settled_count", "webhook_count",
                               "journal_match_count", "open_exception_count", "review_candidate_count"),
     "payments": ("currency", "matched_binding_count", "recorded_settled_count",
@@ -303,6 +320,9 @@ def snapshot():
         "operating_cost_minor": None,
         "independently_settled_minor": None,
         "actual_profit_minor": None,
+        "commission_receivable_minor": None,
+        "commission_settled_minor": None,
+        "commission_attribution_external_verified": False,
         "cost_source_connected": False,
         "attributed_expenses": None,
         "attributed_income": None,
