@@ -42,3 +42,19 @@ def test_tda_direct_startup_contract():
     assert len(calls) == 1
     settings = {kw.arg: ast.literal_eval(kw.value) for kw in calls[0].keywords}
     assert settings == {"host": "127.0.0.1", "port": 5000, "debug": False}
+
+
+def test_tda_rejects_symlink_and_application_root(tmp_path, monkeypatch):
+    private = tmp_path / "private"
+    private.mkdir()
+    secret = tmp_path / "secret.txt"
+    secret.write_text("not a game asset", encoding="utf-8")
+    (private / "index.html").symlink_to(secret)
+    monkeypatch.setenv("OAP_TDA_ASSET_DIR", str(private))
+    client = app.test_client()
+    with patch.object(web_security, "current_authenticated_user", return_value=object()), patch.object(web_security, "private_authority_allowed", return_value=True):
+        response = client.get("/mission/tda/")
+        assert response.status_code == 404
+        assert response.headers["Cache-Control"] == "private, no-store"
+        monkeypatch.setenv("OAP_TDA_ASSET_DIR", app.root_path)
+        assert client.get("/mission/tda/").status_code == 503
