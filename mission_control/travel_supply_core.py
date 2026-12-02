@@ -16,7 +16,7 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
-from . import postgres_db
+from . import authority, postgres_db
 
 SUPPLY_CORE_MIGRATION_VERSION = "0007_oap_supply_core"
 SUPPLY_CORE_REVISION = "2026-09-04-v1"
@@ -153,6 +153,79 @@ SUPPLY_CORE_MIGRATION_CHECKSUM = hashlib.sha256(
 ).hexdigest()
 
 
+
+# Additive, independently checksummed migration; historical rows are not backfilled.
+COMMISSION_SNAPSHOT_VERSION = "oap_supply_commission_snapshot_v1"
+COMMISSION_SNAPSHOT_STATEMENTS = (
+    """CREATE TABLE oap_supply_commission_snapshots (
+        reservation_id UUID PRIMARY KEY REFERENCES oap_supply_reservations(reservation_id)
+            ON DELETE RESTRICT,
+        supplier_id UUID NOT NULL REFERENCES oap_supply_suppliers(supplier_id)
+            ON DELETE RESTRICT,
+        booking_amount_minor BIGINT NOT NULL CHECK (booking_amount_minor >= 0),
+        currency TEXT NOT NULL,
+        commission_basis_points INTEGER NOT NULL CHECK (commission_basis_points BETWEEN 0 AND 10000),
+        terms_version TEXT NOT NULL,
+        commission_amount_minor BIGINT NOT NULL CHECK (commission_amount_minor >= 0),
+        recorded_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        CHECK (commission_amount_minor =
+            round(booking_amount_minor::numeric * commission_basis_points / 10000))
+    )""",
+    """CREATE FUNCTION oap_capture_supply_commission() RETURNS trigger
+        LANGUAGE plpgsql AS $commission_body$
+        DECLARE rate integer; version text;
+        BEGIN
+            SELECT commission_basis_points, terms_version INTO STRICT rate, version
+            FROM oap_supply_suppliers WHERE supplier_id=NEW.supplier_id
+              AND state='CERTIFIED' AND commercial_terms_state='CERTIFIED' FOR UPDATE;
+            INSERT INTO oap_supply_commission_snapshots
+                (reservation_id,supplier_id,booking_amount_minor,currency,
+                 commission_basis_points,terms_version,commission_amount_minor)
+            VALUES (NEW.reservation_id,NEW.supplier_id,NEW.total_amount_minor,NEW.currency,
+                    rate,version,round(NEW.total_amount_minor::numeric * rate / 10000));
+            RETURN NEW;
+        END; $commission_body$""",
+    """CREATE TRIGGER oap_capture_supply_commission AFTER INSERT ON oap_supply_reservations
+        FOR EACH ROW EXECUTE FUNCTION oap_capture_supply_commission()""",
+    """CREATE FUNCTION oap_reject_supply_commission_mutation() RETURNS trigger
+        LANGUAGE plpgsql AS $commission_body$
+        BEGIN
+            RAISE EXCEPTION 'immutable_commission_snapshot';
+        END; $commission_body$""",
+    """CREATE TRIGGER oap_immutable_supply_commission
+        BEFORE UPDATE OR DELETE OR TRUNCATE ON oap_supply_commission_snapshots
+        FOR EACH STATEMENT EXECUTE FUNCTION oap_reject_supply_commission_mutation()""",
+)
+COMMISSION_SNAPSHOT_CHECKSUM = hashlib.sha256(
+    "\n".join(COMMISSION_SNAPSHOT_STATEMENTS).encode()
+).hexdigest()
+
+
+def _commission_snapshot_ready(connection) -> bool:
+    row = connection.execute(
+        "SELECT checksum FROM oap_schema_migrations WHERE version=%s",
+        (COMMISSION_SNAPSHOT_VERSION,),
+    ).fetchone()
+    return row is not None and str(row[0]) == COMMISSION_SNAPSHOT_CHECKSUM
+
+
+def _apply_commission_snapshot_schema(connection) -> None:
+    row = connection.execute(
+        "SELECT checksum FROM oap_schema_migrations WHERE version=%s",
+        (COMMISSION_SNAPSHOT_VERSION,),
+    ).fetchone()
+    if row is not None:
+        if str(row[0]) != COMMISSION_SNAPSHOT_CHECKSUM:
+            raise RuntimeError("commission_snapshot_checksum_mismatch")
+        return
+    for statement in COMMISSION_SNAPSHOT_STATEMENTS:
+        connection.execute(statement)
+    connection.execute(
+        "INSERT INTO oap_schema_migrations(version,checksum) VALUES (%s,%s)",
+        (COMMISSION_SNAPSHOT_VERSION, COMMISSION_SNAPSHOT_CHECKSUM),
+    )
+
+
 def _uuid(value: object, name: str) -> str:
     try:
         return str(UUID(str(value)))
@@ -238,6 +311,7 @@ def supply_core_schema_status() -> dict[str, Any]:
             if row is None or str(row[0]) != SUPPLY_CORE_MIGRATION_CHECKSUM:
                 result["error"] = "supply_core_migration_not_verified"
                 return result
+            result["commission_snapshot_ready"] = _commission_snapshot_ready(connection)
             result["schema_ready"] = True
             return result
     except Exception:  # noqa: BLE001
@@ -259,6 +333,8 @@ def init_supply_core_schema(*, assume_yes: bool = False, dry_run: bool = False) 
             "migration": SUPPLY_CORE_MIGRATION_VERSION,
             "checksum": SUPPLY_CORE_MIGRATION_CHECKSUM,
             "tables": len(SUPPLY_CORE_TABLES),
+            "commission_snapshot_migration": COMMISSION_SNAPSHOT_VERSION,
+            "commission_snapshot_checksum": COMMISSION_SNAPSHOT_CHECKSUM,
         }
     with postgres_db.connect() as connection:
         connection.execute("SELECT pg_advisory_xact_lock(%s)", (25800007,))
@@ -275,6 +351,7 @@ def init_supply_core_schema(*, assume_yes: bool = False, dry_run: bool = False) 
                 "INSERT INTO oap_schema_migrations(version,checksum) VALUES (%s,%s)",
                 (SUPPLY_CORE_MIGRATION_VERSION, SUPPLY_CORE_MIGRATION_CHECKSUM),
             )
+        _apply_commission_snapshot_schema(connection)
         connection.commit()
     return supply_core_schema_status()
 
@@ -647,6 +724,7 @@ class PostgresTravelSupplyStore:
                    JOIN oap_supply_listings l ON l.listing_id=s.listing_id
                    JOIN oap_supply_suppliers p ON p.supplier_id=l.supplier_id
                    WHERE l.listing_id=%s AND s.starts_at=%s AND s.ends_at=%s
+                     AND s.ends_at>CURRENT_TIMESTAMP
                      AND s.state='ACTIVE' AND l.state='ACTIVE' AND p.state='CERTIFIED'
                      AND p.commercial_terms_state='CERTIFIED'
                    LIMIT 1""",
@@ -742,6 +820,7 @@ class PostgresTravelSupplyStore:
                    JOIN oap_supply_listings l ON l.listing_id=s.listing_id
                    JOIN oap_supply_suppliers p ON p.supplier_id=l.supplier_id
                    WHERE l.listing_id=%s AND s.starts_at=%s AND s.ends_at=%s
+                     AND s.ends_at>CURRENT_TIMESTAMP
                      AND s.state='ACTIVE' AND l.state='ACTIVE' AND p.state='CERTIFIED'
                      AND p.commercial_terms_state='CERTIFIED'
                    FOR UPDATE""",
@@ -793,6 +872,8 @@ class PostgresTravelSupplyStore:
         buyer = _uuid(buyer_identity_id, "buyer_identity_id")
         hold = _uuid(hold_id, "hold_id")
         with postgres_db.connect() as connection:
+            if not _commission_snapshot_ready(connection):
+                raise RuntimeError("commission_snapshot_schema_not_ready")
             hold_row = connection.execute(
                 """SELECT h.slot_id,h.quantity,h.amount_minor,h.currency,h.state,h.expires_at,
                           l.listing_id,l.supplier_id
@@ -824,6 +905,14 @@ class PostgresTravelSupplyStore:
                     str(hold_row[3]),
                 ),
             ).fetchone()
+            snapshot = connection.execute(
+                """SELECT booking_amount_minor,currency,commission_basis_points,
+                          terms_version,commission_amount_minor
+                   FROM oap_supply_commission_snapshots WHERE reservation_id=%s""",
+                (reservation[0],),
+            ).fetchone()
+            if snapshot is None:
+                raise RuntimeError("commission_snapshot_missing")
             connection.execute(
                 """UPDATE oap_supply_reservation_holds
                    SET state='CONVERTED',updated_at=CURRENT_TIMESTAMP WHERE hold_id=%s""",
@@ -838,6 +927,14 @@ class PostgresTravelSupplyStore:
             "commission_state": str(reservation[4]),
             "created_at": reservation[5].isoformat(),
             "supplier_confirmation_required": True,
+            "commission_snapshot": {
+                "booking_amount_minor": int(snapshot[0]),
+                "currency": str(snapshot[1]),
+                "commission_basis_points": int(snapshot[2]),
+                "terms_version": str(snapshot[3]),
+                "commission_amount_minor": int(snapshot[4]),
+                "money_received_verified": False,
+            },
             "payment_captured": False,
             "pass_issued": False,
             "commission_settled": False,
@@ -922,3 +1019,156 @@ class PostgresTravelSupplyStore:
             "pass_issued": False,
             "commission_settled": False,
         }
+
+
+# Separate additive migration: never alter the checksum of installed Supply Core.
+OPERATOR_SUBSCRIPTION_MIGRATION = "oap_supply_operator_subscription_v1"
+OPERATOR_SUBSCRIPTION_STATEMENTS = (
+    """CREATE TABLE IF NOT EXISTS oap_supply_operator_subscription_offers (
+        offer_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        supplier_id UUID NOT NULL REFERENCES oap_supply_suppliers(supplier_id),
+        terms_version TEXT NOT NULL,
+        monthly_fee_minor BIGINT NOT NULL CHECK (monthly_fee_minor BETWEEN 0 AND 10000000),
+        currency TEXT NOT NULL CHECK (currency='GBP'),
+        terms_sha256 TEXT NOT NULL,
+        offered_by UUID NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE(supplier_id,terms_version)
+    )""",
+    """CREATE TABLE IF NOT EXISTS oap_supply_operator_subscription_consent (
+        offer_id UUID PRIMARY KEY REFERENCES oap_supply_operator_subscription_offers(offer_id),
+        owner_identity_id UUID NOT NULL,
+        state TEXT NOT NULL CHECK (state IN ('ACCEPTED','CANCELLED')),
+        accepted_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        cancelled_at TIMESTAMPTZ,
+        CHECK ((state='ACCEPTED' AND cancelled_at IS NULL)
+            OR (state='CANCELLED' AND cancelled_at IS NOT NULL))
+    )""",
+)
+OPERATOR_SUBSCRIPTION_CHECKSUM = hashlib.sha256(
+    "\n".join(OPERATOR_SUBSCRIPTION_STATEMENTS).encode()
+).hexdigest()
+
+
+def init_operator_subscription_schema(*, assume_yes=False, dry_run=False):
+    if not assume_yes:
+        raise RuntimeError("explicit_human_approval_required")
+    result = {"migration": OPERATOR_SUBSCRIPTION_MIGRATION,
+              "checksum": OPERATOR_SUBSCRIPTION_CHECKSUM, "dry_run": dry_run}
+    if dry_run:
+        return result
+    with postgres_db.connect() as connection:
+        connection.execute("SELECT pg_advisory_xact_lock(%s)", (25800007,))
+        row = connection.execute(
+            "SELECT checksum FROM oap_schema_migrations WHERE version=%s",
+            (OPERATOR_SUBSCRIPTION_MIGRATION,),
+        ).fetchone()
+        if row is not None and row[0] != OPERATOR_SUBSCRIPTION_CHECKSUM:
+            raise RuntimeError("operator_subscription_checksum_mismatch")
+        if row is None:
+            for sql in OPERATOR_SUBSCRIPTION_STATEMENTS:
+                connection.execute(sql)
+            connection.execute(
+                "INSERT INTO oap_schema_migrations(version,checksum) VALUES (%s,%s)",
+                (OPERATOR_SUBSCRIPTION_MIGRATION, OPERATOR_SUBSCRIPTION_CHECKSUM),
+            )
+        connection.commit()
+    return result | {"schema_applied": True}
+
+
+def offer_operator_subscription(*, actor_id, supplier_id, terms_version, monthly_fee_minor, terms_sha256):
+    """Founder-specific software-service offer only. No charge or transport authority."""
+    actor = _uuid(actor_id, "actor_id")
+    supplier = _uuid(supplier_id, "supplier_id")
+    version = _text(terms_version, name="terms_version", maximum=80)
+    if type(monthly_fee_minor) is not int or not 0 <= monthly_fee_minor <= 10000000:
+        raise ValueError("invalid_monthly_fee_minor")
+    if not isinstance(terms_sha256, str) or not re.fullmatch(r"[0-9a-f]{64}", terms_sha256):
+        raise ValueError("invalid_terms_sha256")
+    with postgres_db.connect() as connection:
+        authority.require_human_authority(connection, actor)
+        row = connection.execute(
+            """INSERT INTO oap_supply_operator_subscription_offers
+               (supplier_id,terms_version,monthly_fee_minor,currency,terms_sha256,offered_by)
+               SELECT supplier_id,%s,%s,'GBP',%s,%s FROM oap_supply_suppliers
+               WHERE supplier_id=%s AND supplier_type='mobility'
+                 AND state='CERTIFIED' AND commercial_terms_state='CERTIFIED'
+               ON CONFLICT (supplier_id,terms_version) DO NOTHING
+               RETURNING offer_id""",
+            (version, monthly_fee_minor, terms_sha256, actor, supplier),
+        ).fetchone()
+        if row is None:
+            raise ValueError("operator_ineligible_or_terms_version_exists")
+        connection.commit()
+    return {"offer_id": str(row[0]), "monthly_fee_minor": monthly_fee_minor,
+            "currency": "GBP", "terms_version": version, "billing_enabled": False,
+            "money_moved": False}
+
+
+def operator_subscription_offers(*, owner_identity_id):
+    owner = _uuid(owner_identity_id, "owner_identity_id")
+    with postgres_db.connect(readonly=True) as connection:
+        rows = connection.execute(
+            """SELECT o.offer_id,o.terms_version,o.monthly_fee_minor,o.currency,o.terms_sha256,
+                      c.state,s.state,s.commercial_terms_state
+               FROM oap_supply_operator_subscription_offers o
+               JOIN oap_supply_suppliers s ON s.supplier_id=o.supplier_id
+               LEFT JOIN oap_supply_operator_subscription_consent c ON c.offer_id=o.offer_id
+               WHERE s.owner_identity_id=%s
+               ORDER BY o.created_at DESC,o.offer_id LIMIT 100""",
+            (owner,),
+        ).fetchall()
+    return {"offers": [
+        {"offer_id": str(row[0]), "terms_version": row[1], "monthly_fee_minor": int(row[2]),
+         "currency": row[3], "terms_sha256": row[4], "consent": row[5],
+         "eligible": row[6] == "CERTIFIED" and row[7] == "CERTIFIED"}
+        for row in rows
+    ], "billing_enabled": False, "money_moved": False}
+
+
+def consent_operator_subscription(*, owner_identity_id, offer_id, terms_sha256, decision):
+    owner = _uuid(owner_identity_id, "owner_identity_id")
+    offer = _uuid(offer_id, "offer_id")
+    if decision not in {"ACCEPT", "CANCEL"}:
+        raise ValueError("invalid_subscription_decision")
+    with postgres_db.connect() as connection:
+        row = connection.execute(
+            """SELECT o.terms_sha256,s.state,s.commercial_terms_state,s.supplier_type,s.supplier_id
+               FROM oap_supply_operator_subscription_offers o
+               JOIN oap_supply_suppliers s ON s.supplier_id=o.supplier_id
+               WHERE o.offer_id=%s AND s.owner_identity_id=%s FOR UPDATE OF s""",
+            (offer, owner),
+        ).fetchone()
+        if row is None:
+            raise PermissionError("operator_offer_not_owned")
+        if decision == "ACCEPT":
+            if terms_sha256 != row[0] or tuple(row[1:4]) != ("CERTIFIED","CERTIFIED","mobility"):
+                raise ValueError("operator_terms_or_eligibility_changed")
+            # Do not create overlapping accepted subscriptions for the same supplier.
+            active = connection.execute(
+                """SELECT 1 FROM oap_supply_operator_subscription_consent c
+                   JOIN oap_supply_operator_subscription_offers o ON o.offer_id=c.offer_id
+                   WHERE o.supplier_id=%s AND c.state='ACCEPTED' LIMIT 1""",
+                (row[4],),
+            ).fetchone()
+            if active is not None:
+                raise ValueError("operator_subscription_already_accepted")
+            changed = connection.execute(
+                """INSERT INTO oap_supply_operator_subscription_consent
+                   (offer_id,owner_identity_id,state) VALUES (%s,%s,'ACCEPTED')
+                   ON CONFLICT (offer_id) DO NOTHING RETURNING state""",
+                (offer, owner),
+            ).fetchone()
+        else:
+            changed = connection.execute(
+                """UPDATE oap_supply_operator_subscription_consent
+                   SET state='CANCELLED',cancelled_at=CURRENT_TIMESTAMP
+                   WHERE offer_id=%s AND owner_identity_id=%s AND state='ACCEPTED'
+                   RETURNING state""",
+                (offer, owner),
+            ).fetchone()
+        if changed is None:
+            raise ValueError("operator_consent_transition_unavailable")
+        connection.commit()
+    return {"offer_id": offer, "consent": str(changed[0]), "billing_enabled": False,
+            "service_entitlement_granted": False, "money_moved": False}

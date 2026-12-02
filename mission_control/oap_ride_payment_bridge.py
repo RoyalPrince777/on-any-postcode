@@ -10,7 +10,7 @@ import hashlib
 from typing import Any
 from uuid import UUID
 
-from . import postgres_db, sika_payment_orchestrator
+from . import postgres_db, sika_account_engine, sika_payment_orchestrator
 
 MIGRATION="0004_oap_ride_payment_bridge"
 TABLES=frozenset({"oap_ride_payment_bindings"})
@@ -47,6 +47,9 @@ def bind(*,booking_id:object,rider_identity_id:object,payment_id:object)->dict[s
     if not payment: raise ValueError("payment_id_required")
     intent=sika_payment_orchestrator.read_intent(payment)
     if intent is None: raise PermissionError("sika_payment_intent_not_found")
+    account=sika_account_engine.read_account(intent.payer_account_id)
+    if account is None or account.owner_reference != rider:
+        raise PermissionError("sika_payment_owner_mismatch")
     with postgres_db.connect() as c:
         owner=c.execute("""SELECT 1 FROM oap_movement_bookings
           WHERE booking_id=%s AND member_identity_id=%s AND service_type='ride'""",(booking,rider)).fetchone()
@@ -62,7 +65,7 @@ def bind(*,booking_id:object,rider_identity_id:object,payment_id:object)->dict[s
 def projection(*,booking_id:object)->dict[str,Any]:
     booking=_uuid(booking_id,"booking_id")
     with postgres_db.connect(readonly=True) as c:
-        binding=c.execute("SELECT payment_id FROM oap_ride_payment_bindings WHERE booking_id=%s",(booking,)).fetchone()
+        binding=c.execute("SELECT payment_id,rider_identity_id FROM oap_ride_payment_bindings WHERE booking_id=%s",(booking,)).fetchone()
         if binding is None:
             return {"bound":False,"payment_id":None,"payment_status":"NOT_BOUND","submission_evidence":None,
                     "settlement_proven":False,"money_moved_by_bridge":False}
@@ -74,11 +77,15 @@ def projection(*,booking_id:object)->dict[str,Any]:
     if intent is None:
         return {"bound":True,"payment_id":payment_id,"payment_status":"MISSING",
                 "submission_evidence":None,"settlement_proven":False,"money_moved_by_bridge":False}
+    account=sika_account_engine.read_account(intent.payer_account_id)
+    if account is None or account.owner_reference != str(binding[1]):
+        raise PermissionError("sika_payment_owner_mismatch")
     evidence_payload=None if evidence is None else {
         "provider_id":str(evidence[0]),"provider_reference":str(evidence[1]) if evidence[1] else None,
         "outcome":str(evidence[2]),"evidence_hash":str(evidence[3]),"created_at":evidence[4].isoformat(),
     }
     return {"bound":True,"payment_id":payment_id,"payment_status":intent.status,
             "amount_minor":int(intent.amount*100),"currency":intent.currency,
-            "submission_evidence":evidence_payload,"settlement_proven":intent.status=="SETTLED",
+            "submission_evidence":evidence_payload,"settlement_recorded":intent.status=="SETTLED",
+            "settlement_proven":False,"external_settlement_verified":False,
             "money_moved_by_bridge":False}

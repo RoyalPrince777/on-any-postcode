@@ -24,6 +24,7 @@ from . import (
     atlas_live_sources,
     live_road_intelligence,
     local_map_intelligence,
+    local_osm_roads,
     location_intelligence,
     map_live_pattern,
     mobility_provider_intelligence,
@@ -238,6 +239,33 @@ def map_intelligence_road_geometry(z: int, x: int, y: int):
     return response
 
 
+@bp.get("/map-intelligence/local-roads")
+def map_intelligence_local_roads():
+    """Read the existing imported OSM source when routing tiles are missing."""
+    try:
+        values = {
+            key: float(request.args[key])
+            for key in ("west", "south", "east", "north")
+        }
+        payload = local_osm_roads.road_lines(**values)
+    except (KeyError, TypeError, ValueError, local_osm_roads.LocalRoadsUnavailable) as exc:
+        code = (
+            "invalid_bounds"
+            if isinstance(exc, (KeyError, TypeError)) or str(exc) in {
+                "invalid_bounds", "bounds_too_large",
+            }
+            else "local_osm_roads_unavailable"
+        )
+        response = jsonify({"error": {"code": code}, "routing_verified": False})
+        response.status_code = 400 if code == "invalid_bounds" else 503
+    else:
+        response = jsonify(payload)
+        response.headers["X-OAP-Map-Source"] = "existing-local-osm-import"
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
 @bp.get("/map-intelligence/live-pattern")
 def map_intelligence_live_pattern():
     query = request.args.get("q") or request.args.get("location") or ""
@@ -356,11 +384,52 @@ def map_intelligence_status():
     })))
 
 
+@bp.get("/map-intelligence/transit/status")
+def map_transit_status():
+    from . import local_transit_data
+
+    response = jsonify(local_transit_data.status())
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@bp.get("/map-intelligence/transit/stops")
+def map_transit_stops():
+    from . import local_transit_data
+
+    if not web_security.PUBLIC_WRITE_LIMITER.allow(
+        "transit_stops:" + str(request.remote_addr or "unknown")
+    ):
+        response = jsonify({"error": {"code": "rate_limited"}})
+        response.headers["Cache-Control"] = "no-store"
+        return response, 429
+    try:
+        result = local_transit_data.stops(request.args.get("q", ""))
+        response, code = jsonify(result), 200
+    except ValueError:
+        response, code = jsonify({"error": {"code": "invalid_transit_stop_query"}}), 400
+    except RuntimeError:
+        response, code = jsonify({"error": {"code": "local_transit_dataset_unavailable"}}), 503
+    response.headers["Cache-Control"] = "no-store"
+    return response, code
+
+
 @bp.get("/map-intelligence/route")
 def map_intelligence_route():
     origin = " ".join(str(request.args.get("from") or request.args.get("location") or "").strip().split())[:120]
     destination = " ".join(str(request.args.get("to") or "").strip().split())[:120]
-    profile = str(request.args.get("profile") or "driving")[:20]
+    profile = str(request.args.get("profile") or "driving")[:20].strip().casefold()
+    if profile in {"transit", "bus", "rail", "train"}:
+        response = jsonify({
+            "error": {"code": "public_transport_timetable_unavailable"},
+            "requested_profile": profile,
+            "road_route_substituted": False,
+            "timetable_verified": False,
+            "fare_verified": False,
+            "operator_reference": "https://tfl.gov.uk/plan-a-journey/",
+        })
+        response.headers["Cache-Control"] = "no-store"
+        return response, 503
     from_lat = request.args.get("from_lat")
     from_lon = request.args.get("from_lon")
     coordinate_origin = from_lat is not None or from_lon is not None

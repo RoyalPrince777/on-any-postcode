@@ -334,3 +334,107 @@ def test_map_carries_route_into_travel_and_movement_links():
     assert "params.set('service','ride')" in page
     assert "rideLink.href='/movement/workspace?'+params.toString()+'#book-title'" in page
     assert "syncMovementLinks(d.origin?.label||a,d.destination?.label||b)" in page
+
+
+def test_car_browser_view_is_opt_in_and_never_fakes_gps(client):
+    default = client.get("/oap-map")
+    car = client.get("/oap-map?view=car")
+    assert default.status_code == car.status_code == 200
+    assert 'data-car-view="false"' in default.get_data(as_text=True)
+    html = car.get_data(as_text=True)
+    assert 'data-car-view="true"' in html
+    assert 'id="oap-car-hud"' in html
+    assert 'id="oap-gps-speed"' in html
+    assert 'id="oap-gps-status"' in html
+    assert "GPS off · tap locate to enable" in html
+    assert "GPS estimate only · no vehicle telemetry" in html
+    assert "'&view=car'" in MAP.read_text(encoding="utf-8")
+    navigation = NAV.read_text(encoding="utf-8")
+    assert "Number.isFinite(speed)&&speed>=0" in navigation
+    assert "speed*2.2369362921" in navigation
+    assert "navigator.geolocation.watchPosition" in navigation
+    assert "startLocation" in navigation
+    assert "setDrive(true)" in navigation
+    assert "vehicle.setAttribute('visibility','hidden')" in navigation
+    assert "const p=currentGeometry[0];placeVehicle" in navigation
+    assert "oap-gps-speed" in navigation
+    css = CSS.read_text(encoding="utf-8")
+    assert 'body[data-car-view="true"] .movement-actions{display:none!important}' in css
+    assert "@media(min-width:800px) and (orientation:landscape)" in css
+    assert ".oap-ride-embed .oap-car-hud{display:none!important}" in css
+
+
+def test_public_transport_never_substitutes_road_geometry(client, monkeypatch):
+    from mission_control import on_any_place_routes, routing
+
+    def unexpected(*args, **kwargs):
+        raise AssertionError("Unverified transit request reached road routing")
+
+    monkeypatch.setattr(on_any_place_routes, "_route_location", unexpected)
+    monkeypatch.setattr(routing, "_request_json", unexpected)
+    for profile in ("transit", "bus", "rail", "train"):
+        response = client.get(
+            "/map-intelligence/route",
+            query_string={"from": "Mitcham", "to": "Croydon", "profile": profile},
+        )
+        assert response.status_code == 503
+        body = response.get_json()
+        assert body["requested_profile"] == profile
+        assert body["road_route_substituted"] is False
+        assert body["timetable_verified"] is False
+        assert body["fare_verified"] is False
+        assert body["error"]["code"] == "public_transport_timetable_unavailable"
+        assert response.headers["Cache-Control"] == "no-store"
+
+
+def test_road_profile_rejects_timetable_modes():
+    import pytest
+
+    from mission_control import routing
+
+    for profile in ("transit", "bus", "rail", "train"):
+        with pytest.raises(routing.RoutingUnavailable, match="public_transport_timetable_unavailable"):
+            routing._profile(profile)
+    assert routing._profile("driving") == "driving"
+    assert routing._profile("walking") == "walking"
+    assert routing._profile("cycling") == "cycling"
+
+
+def test_local_transit_stops_are_read_only_and_truth_gated(client, monkeypatch, tmp_path):
+    from mission_control import local_transit_data
+
+    monkeypatch.delenv("OAP_TRANSIT_GTFS_ROOT", raising=False)
+    assert client.get("/map-intelligence/transit/stops?q=Mitcham").status_code == 503
+    assert local_transit_data.status()["package_present"] is False
+    monkeypatch.setenv("OAP_TRANSIT_GTFS_ROOT", str(tmp_path))
+    (tmp_path / "stops.txt").write_text(
+        "stop_id,stop_name,stop_lat,stop_lon,location_type\n"
+        "a,Mitcham Test Stop,51.4,-0.16,0\n"
+        "b,Mitcham Invalid,NaN,0,0\n"
+        "c,Mitcham Entrance,51.4,-0.16,2\n"
+        "d,Other Stop,51.5,-0.17,0\n",
+        encoding="utf-8",
+    )
+    response = client.get("/map-intelligence/transit/stops?q=Mitcham")
+    assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store"
+    result = response.get_json()
+    assert result["count"] == 1
+    assert result["stops"][0]["stop_id"] == "a"
+    assert result["timetable_verified"] is False
+    assert result["source_authenticity_verified"] is False
+    assert result["stores_user_location"] is False
+    assert local_transit_data.status()["routing_ready"] is False
+    assert client.get("/map-intelligence/transit/stops?q=a").status_code == 400
+
+
+def test_local_transit_package_presence_does_not_certify_routing(monkeypatch, tmp_path):
+    from mission_control import local_transit_data
+
+    monkeypatch.setenv("OAP_TRANSIT_GTFS_ROOT", str(tmp_path))
+    for name in ("stops.txt", "routes.txt", "trips.txt", "stop_times.txt"):
+        (tmp_path / name).write_text("unverified", encoding="utf-8")
+    state = local_transit_data.status()
+    assert state["package_present"] is True
+    assert state["routing_ready"] is False
+    assert state["source_authenticity_verified"] is False

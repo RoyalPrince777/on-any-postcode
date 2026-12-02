@@ -146,8 +146,8 @@ def _coordinate(value: object, *, minimum: float, maximum: float, name: str) -> 
 
 def _profile(value: object) -> str:
     profile = str(value or "driving").strip().casefold()
-    if profile == "transit":
-        profile = "driving"
+    if profile in {"transit", "bus", "rail", "train"}:
+        raise RoutingUnavailable("public_transport_timetable_unavailable")
     if profile not in ALLOWED_PROFILES:
         raise ValueError("invalid_route_profile")
     return profile

@@ -1457,8 +1457,14 @@ def init_app(app: Flask) -> None:
     @app.cli.command("oap-init-travel-supply")
     @click.option("--dry-run", is_flag=True, default=False)
     @click.option("--yes", "yes", is_flag=True, default=False)
-    def _oap_init_travel_supply(dry_run: bool, yes: bool) -> None:
+    @click.option("--operator-subscriptions", is_flag=True, default=False)
+    def _oap_init_travel_supply(dry_run: bool, yes: bool, operator_subscriptions: bool) -> None:
         import json
+        if operator_subscriptions:
+            print(json.dumps(travel_supply_core.init_operator_subscription_schema(
+                dry_run=dry_run, assume_yes=yes,
+            )))
+            return
         print(
             json.dumps(
                 travel_supply_core.init_supply_core_schema(

@@ -34,13 +34,19 @@ def _ticket_gate() -> dict[str, Any]:
     ticket = areas.get("ticket_issuance")
     if not isinstance(ticket, dict):
         ticket = {}
+    requirements = transport_execution_evidence.EXECUTION_REQUIREMENTS["ticket_issuance"]
+    reachable = status.get("store_reachable") is True
+    recorded = ticket.get("verified")
+    verified = [
+        requirement for requirement in requirements
+        if reachable and isinstance(recorded, list) and requirement in recorded
+    ]
+    missing = [requirement for requirement in requirements if requirement not in verified]
     return {
-        "authorised": ticket.get("live_execution_authorised") is True,
-        "verified": list(ticket.get("verified") or ()),
-        "missing": list(
-            ticket.get("missing")
-            or transport_execution_evidence.EXECUTION_REQUIREMENTS["ticket_issuance"]
-        ),
+        "authorised": reachable and not missing and ticket.get("live_execution_authorised") is True,
+        "verified": verified,
+        "missing": missing,
+        "evidence_store_reachable": reachable,
     }
 
 
@@ -57,6 +63,74 @@ def quote(payload: dict[str, Any]) -> dict[str, Any]:
         "journey_segment_type": mode,
         "reservation_confirmed": False,
         "ticket_issued": False,
+    }
+
+
+def compare_fares(payload: dict[str, Any]) -> dict[str, Any]:
+    """Compare up to seven explicit OAP Direct quotes; never infer a fare."""
+    options = payload.get("options")
+    if not isinstance(options, list) or not 2 <= len(options) <= 7:
+        raise ValueError("two_to_seven_fare_options_required")
+    if any(not isinstance(option, dict) for option in options):
+        raise ValueError("invalid_fare_option")
+
+    quotes = []
+    unavailable = []
+    seen = set()
+    for number, option in enumerate(options, 1):
+        try:
+            result = quote(option)
+        except ValueError:
+            unavailable.append({"number": number, "status": "unavailable_or_invalid"})
+            continue
+        amount = result.get("total_price_minor")
+        quantity = result.get("requested_quantity")
+        currency = result.get("currency")
+        basis = result.get("price_basis")
+        slot = result.get("slot_id")
+        if (result.get("observed_not_inferred") is not True
+                or type(amount) is not int or amount < 0
+                or type(quantity) is not int or quantity <= 0
+                or not isinstance(currency, str) or not re.fullmatch(r"[A-Z]{3}", currency)
+                or not isinstance(basis, str) or not basis
+                or not isinstance(slot, str) or not slot
+                or not result.get("observed_at")):
+            unavailable.append({"number": number, "status": "unverified_quote"})
+            continue
+        if slot in seen:
+            unavailable.append({"number": number, "status": "duplicate_inventory_slot"})
+            continue
+        seen.add(slot)
+        quotes.append({
+            "number": number, "requested_mode": result["mode"],
+            "listing_id": result.get("listing_id"), "slot_id": slot,
+            "title": result.get("title"), "starts_at": result.get("starts_at"),
+            "ends_at": result.get("ends_at"), "observed_at": result["observed_at"],
+            "total_price_minor": amount, "requested_quantity": quantity,
+            "currency": currency, "price_basis": basis,
+        })
+
+    groups = {}
+    for item in quotes:
+        key = (item["currency"], item["requested_quantity"], item["price_basis"])
+        groups.setdefault(key, []).append(item)
+    comparisons = []
+    for (currency, quantity, basis), items in groups.items():
+        items.sort(key=lambda item: (item["total_price_minor"], item["number"]))
+        comparisons.append({
+            "currency": currency, "requested_quantity": quantity, "price_basis": basis,
+            "quotes": items,
+            "lowest_observed_price_minor": items[0]["total_price_minor"] if len(items) > 1 else None,
+        })
+    return {
+        "source": "oap_direct", "requested_options": len(options),
+        "observed_quotes": len(quotes), "unavailable_options": unavailable,
+        "comparisons": comparisons,
+        "all_options_observed": len(quotes) == len(options),
+        "journey_equivalence_verified": False, "provider_mode_verified": False,
+        "live_network_fares_verified": False, "ticket_issued": False,
+        "booking_created": False, "payment_authorised": False,
+        "truth_boundary": "Compare supplied inventory prices only; routes, fare rules, transfers and mode equivalence are not independently verified.",
     }
 
 
@@ -209,6 +283,7 @@ def status() -> dict[str, Any]:
         "ticket_issuance_live_authorised": gate["authorised"],
         "ticket_issuance_verified": gate["verified"],
         "ticket_issuance_missing": gate["missing"],
+        "ticket_issuance_evidence_store_reachable": gate["evidence_store_reachable"],
         "reuses_oap_supply_core": True,
         "duplicate_inventory_store": False,
         "raw_licence_evidence_required_in_chat": False,

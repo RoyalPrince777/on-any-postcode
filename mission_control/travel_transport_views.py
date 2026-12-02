@@ -60,6 +60,23 @@ def quote():
     return _no_store(make_response(jsonify(result)))
 
 
+@bp.post("/transport/travel/compare-fares")
+def fare_comparison():
+    if request.content_length is None or request.content_length > 8192:
+        return _error("invalid_fare_comparison", "Bounded JSON body required.", 400)
+    if not web_security.PUBLIC_WRITE_LIMITER.allow(
+        "travel_fare_comparison:" + str(request.remote_addr or "unknown")
+    ):
+        return _error("rate_limited", "Try again later.", 429)
+    try:
+        result = travel_transport_booking.compare_fares(_payload())
+    except (TypeError, ValueError):
+        return _error("invalid_fare_comparison", "Provide two to seven valid options.", 400)
+    except RuntimeError:
+        return _error("travel_booking_unavailable", "Inventory unavailable.", 503)
+    return _no_store(make_response(jsonify(result)))
+
+
 @bp.post("/transport/travel/hold")
 @web_security.login_required(api=True)
 def hold():
