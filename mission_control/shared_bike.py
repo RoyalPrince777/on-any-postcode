@@ -147,7 +147,7 @@ def _fresh(value: object, now: float) -> bool:
         if type(value) in (int, float):
             stamp = float(value)
         elif isinstance(value, str):
-            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            parsed = datetime.fromisoformat(value)
             if parsed.tzinfo is None:
                 return False
             stamp = parsed.timestamp()
