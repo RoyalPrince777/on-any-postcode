@@ -16,6 +16,7 @@ from .smi_machine_learning import (
     KMeans,
     MiniBatchKMeans,
     DBSCAN,
+    HDBSCAN,
     KNearestNeighborsClassifier,
     LinearRegression,
     LogisticRegression,
@@ -41,8 +42,8 @@ SUPERVISED_MODELS = {
 def status() -> dict[str, Any]:
     return {
         "engine": "oap_smi_machine_learning",
-        "algorithms": [*SUPERVISED_MODELS, "kmeans", "minibatch_kmeans", "dbscan"],
-        "algorithm_count": 10,
+        "algorithms": [*SUPERVISED_MODELS, "kmeans", "minibatch_kmeans", "dbscan", "hdbscan"],
+        "algorithm_count": 11,
         "local_only": True,
         "external_api_calls": False,
         "production_fitness": "unknown",
@@ -75,8 +76,11 @@ def evaluate(payload: object) -> dict[str, Any]:
         raise TypeError("json_object_required")
     model_name = str(payload.get("model") or "").strip().lower()
     X = _matrix(payload.get("features"))
-    if model_name in {"kmeans", "minibatch_kmeans", "dbscan"}:
-        if model_name == "dbscan":
+    if model_name in {"kmeans", "minibatch_kmeans", "dbscan", "hdbscan"}:
+        if model_name == "hdbscan":
+            model = HDBSCAN(min_cluster_size=int(payload.get("min_cluster_size", 5)), min_samples=int(payload.get("min_samples", 5))).fit(X)
+            metric = {"noise_count": int(np.sum(model.labels_ == -1))}
+        elif model_name == "dbscan":
             model = DBSCAN(eps=float(payload.get("eps", 0.5)), min_samples=int(payload.get("min_samples", 5))).fit(X)
             metric = {"noise_count": int(np.sum(model.labels_ == -1))}
         else:
@@ -144,6 +148,9 @@ def synthetic_acceptance() -> dict[str, Any]:
         "gradient_boosting": rmse(np.sin(X[:, 0]) + X[:, 1] ** 2, GradientBoostingRegressor(60).fit(X, np.sin(X[:, 0]) + X[:, 1] ** 2).predict(X)) <= 0.22,
         "knn": accuracy(class_y, KNearestNeighborsClassifier(5).fit(X, class_y).predict(X)) >= 0.90,
         "kmeans": len(np.unique(KMeans(3, random_state=2).fit_predict(clusters))) == 3,
+        "minibatch_kmeans": len(np.unique(MiniBatchKMeans(3).fit_predict(clusters))) == 3,
+        "dbscan": len(set(DBSCAN(0.3, 3).fit_predict(np.repeat([[0., 0.], [10., 10.]], 8, axis=0)))) == 2,
+        "hdbscan": len(set(HDBSCAN(4, 3).fit_predict(np.repeat([[0., 0.], [10., 10.]], 8, axis=0)))) == 2,
         "neural_network": accuracy(class_y, NeuralNetworkClassifier((10, 6), epochs=3000, random_state=2).fit(X, class_y).predict(X)) >= 0.91,
     }
     return {
