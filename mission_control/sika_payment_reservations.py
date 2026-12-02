@@ -159,7 +159,14 @@ def transition(*, payment_id: object, target_status: object) -> PaymentHold:
                 (target, current.payment_id),
             ).fetchone()
             if row is None:
-                raise ReservationError("hold_state_changed")
+                # A concurrent retry may already have committed the same transition.
+                row = connection.execute(
+                    """SELECT hold_id,payment_id,payer_account_id,amount,currency,status
+                       FROM oap_sika_payment_holds WHERE payment_id=%s FOR UPDATE""",
+                    (current.payment_id,),
+                ).fetchone()
+                if row is None or str(row[5]) != target:
+                    raise ReservationError("hold_state_changed")
             connection.commit()
     except ReservationError:
         raise
