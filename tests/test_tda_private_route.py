@@ -98,3 +98,29 @@ def test_tda_redmi_bundle_layout_with_private_authority(tmp_path, monkeypatch):
         for absent in ("movement.js", "map_data.js", "mitcham.js", "physics.js", "ai_city.js"):
             assert client.get("/mission/tda/" + absent).status_code == 404
         assert client.get("/mission/tda/../../secret.txt").status_code == 404
+
+
+def test_tda_private_route_never_exposes_files_without_authority(tmp_path, monkeypatch):
+    """Mouse/Guardian: authorization failures must not reveal playable assets."""
+    private = tmp_path / "private-game"
+    private.mkdir()
+    (private / "index.html").write_text("PRIVATE_GAME_MARKER", encoding="utf-8")
+    monkeypatch.setenv("OAP_TDA_ASSET_DIR", str(private))
+    client = app.test_client()
+    with patch.object(web_security, "current_authenticated_user", side_effect=RuntimeError("auth backend failed")):
+        # Unexpected auth failures must fail closed, not return a game asset.
+        try:
+            response = client.get("/mission/tda/")
+        except RuntimeError:
+            pass  # An explicit error is fail-closed, unlike serving the asset.
+        else:
+            assert b"PRIVATE_GAME_MARKER" not in response.data
+            assert response.status_code != 200
+    with patch.object(web_security, "current_authenticated_user", return_value=object()), patch.object(
+        web_security, "private_authority_allowed", return_value=False
+    ):
+        for path in ("/mission/tda/", "/mission/tda/index.html", "/mission/tda/game.js"):
+            response = client.get(path)
+            assert response.status_code == 404
+            assert b"PRIVATE_GAME_MARKER" not in response.data
+            assert response.headers["Cache-Control"] == "private, no-store"
