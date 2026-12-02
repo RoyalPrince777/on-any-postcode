@@ -153,6 +153,79 @@ SUPPLY_CORE_MIGRATION_CHECKSUM = hashlib.sha256(
 ).hexdigest()
 
 
+
+# Additive, independently checksummed migration; historical rows are not backfilled.
+COMMISSION_SNAPSHOT_VERSION = "oap_supply_commission_snapshot_v1"
+COMMISSION_SNAPSHOT_STATEMENTS = (
+    """CREATE TABLE oap_supply_commission_snapshots (
+        reservation_id UUID PRIMARY KEY REFERENCES oap_supply_reservations(reservation_id)
+            ON DELETE RESTRICT,
+        supplier_id UUID NOT NULL REFERENCES oap_supply_suppliers(supplier_id)
+            ON DELETE RESTRICT,
+        booking_amount_minor BIGINT NOT NULL CHECK (booking_amount_minor >= 0),
+        currency TEXT NOT NULL,
+        commission_basis_points INTEGER NOT NULL CHECK (commission_basis_points BETWEEN 0 AND 10000),
+        terms_version TEXT NOT NULL,
+        commission_amount_minor BIGINT NOT NULL CHECK (commission_amount_minor >= 0),
+        recorded_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        CHECK (commission_amount_minor =
+            round(booking_amount_minor::numeric * commission_basis_points / 10000))
+    )""",
+    """CREATE FUNCTION oap_capture_supply_commission() RETURNS trigger
+        LANGUAGE plpgsql AS $
+        DECLARE rate integer; version text;
+        BEGIN
+            SELECT commission_basis_points, terms_version INTO STRICT rate, version
+            FROM oap_supply_suppliers WHERE supplier_id=NEW.supplier_id
+              AND state='CERTIFIED' AND commercial_terms_state='CERTIFIED' FOR UPDATE;
+            INSERT INTO oap_supply_commission_snapshots
+                (reservation_id,supplier_id,booking_amount_minor,currency,
+                 commission_basis_points,terms_version,commission_amount_minor)
+            VALUES (NEW.reservation_id,NEW.supplier_id,NEW.total_amount_minor,NEW.currency,
+                    rate,version,round(NEW.total_amount_minor::numeric * rate / 10000));
+            RETURN NEW;
+        END $""",
+    """CREATE TRIGGER oap_capture_supply_commission AFTER INSERT ON oap_supply_reservations
+        FOR EACH ROW EXECUTE FUNCTION oap_capture_supply_commission()""",
+    """CREATE FUNCTION oap_reject_supply_commission_mutation() RETURNS trigger
+        LANGUAGE plpgsql AS $
+        BEGIN
+            RAISE EXCEPTION 'immutable_commission_snapshot';
+        END $""",
+    """CREATE TRIGGER oap_immutable_supply_commission
+        BEFORE UPDATE OR DELETE OR TRUNCATE ON oap_supply_commission_snapshots
+        FOR EACH STATEMENT EXECUTE FUNCTION oap_reject_supply_commission_mutation()""",
+)
+COMMISSION_SNAPSHOT_CHECKSUM = hashlib.sha256(
+    "\n".join(COMMISSION_SNAPSHOT_STATEMENTS).encode()
+).hexdigest()
+
+
+def _commission_snapshot_ready(connection) -> bool:
+    row = connection.execute(
+        "SELECT checksum FROM oap_schema_migrations WHERE version=%s",
+        (COMMISSION_SNAPSHOT_VERSION,),
+    ).fetchone()
+    return row is not None and str(row[0]) == COMMISSION_SNAPSHOT_CHECKSUM
+
+
+def _apply_commission_snapshot_schema(connection) -> None:
+    row = connection.execute(
+        "SELECT checksum FROM oap_schema_migrations WHERE version=%s",
+        (COMMISSION_SNAPSHOT_VERSION,),
+    ).fetchone()
+    if row is not None:
+        if str(row[0]) != COMMISSION_SNAPSHOT_CHECKSUM:
+            raise RuntimeError("commission_snapshot_checksum_mismatch")
+        return
+    for statement in COMMISSION_SNAPSHOT_STATEMENTS:
+        connection.execute(statement)
+    connection.execute(
+        "INSERT INTO oap_schema_migrations(version,checksum) VALUES (%s,%s)",
+        (COMMISSION_SNAPSHOT_VERSION, COMMISSION_SNAPSHOT_CHECKSUM),
+    )
+
+
 def _uuid(value: object, name: str) -> str:
     try:
         return str(UUID(str(value)))
@@ -238,6 +311,7 @@ def supply_core_schema_status() -> dict[str, Any]:
             if row is None or str(row[0]) != SUPPLY_CORE_MIGRATION_CHECKSUM:
                 result["error"] = "supply_core_migration_not_verified"
                 return result
+            result["commission_snapshot_ready"] = _commission_snapshot_ready(connection)
             result["schema_ready"] = True
             return result
     except Exception:  # noqa: BLE001
@@ -259,6 +333,8 @@ def init_supply_core_schema(*, assume_yes: bool = False, dry_run: bool = False) 
             "migration": SUPPLY_CORE_MIGRATION_VERSION,
             "checksum": SUPPLY_CORE_MIGRATION_CHECKSUM,
             "tables": len(SUPPLY_CORE_TABLES),
+            "commission_snapshot_migration": COMMISSION_SNAPSHOT_VERSION,
+            "commission_snapshot_checksum": COMMISSION_SNAPSHOT_CHECKSUM,
         }
     with postgres_db.connect() as connection:
         connection.execute("SELECT pg_advisory_xact_lock(%s)", (25800007,))
@@ -275,6 +351,7 @@ def init_supply_core_schema(*, assume_yes: bool = False, dry_run: bool = False) 
                 "INSERT INTO oap_schema_migrations(version,checksum) VALUES (%s,%s)",
                 (SUPPLY_CORE_MIGRATION_VERSION, SUPPLY_CORE_MIGRATION_CHECKSUM),
             )
+        _apply_commission_snapshot_schema(connection)
         connection.commit()
     return supply_core_schema_status()
 
@@ -795,6 +872,8 @@ class PostgresTravelSupplyStore:
         buyer = _uuid(buyer_identity_id, "buyer_identity_id")
         hold = _uuid(hold_id, "hold_id")
         with postgres_db.connect() as connection:
+            if not _commission_snapshot_ready(connection):
+                raise RuntimeError("commission_snapshot_schema_not_ready")
             hold_row = connection.execute(
                 """SELECT h.slot_id,h.quantity,h.amount_minor,h.currency,h.state,h.expires_at,
                           l.listing_id,l.supplier_id
@@ -826,6 +905,14 @@ class PostgresTravelSupplyStore:
                     str(hold_row[3]),
                 ),
             ).fetchone()
+            snapshot = connection.execute(
+                """SELECT booking_amount_minor,currency,commission_basis_points,
+                          terms_version,commission_amount_minor
+                   FROM oap_supply_commission_snapshots WHERE reservation_id=%s""",
+                (reservation[0],),
+            ).fetchone()
+            if snapshot is None:
+                raise RuntimeError("commission_snapshot_missing")
             connection.execute(
                 """UPDATE oap_supply_reservation_holds
                    SET state='CONVERTED',updated_at=CURRENT_TIMESTAMP WHERE hold_id=%s""",
@@ -840,6 +927,14 @@ class PostgresTravelSupplyStore:
             "commission_state": str(reservation[4]),
             "created_at": reservation[5].isoformat(),
             "supplier_confirmation_required": True,
+            "commission_snapshot": {
+                "booking_amount_minor": int(snapshot[0]),
+                "currency": str(snapshot[1]),
+                "commission_basis_points": int(snapshot[2]),
+                "terms_version": str(snapshot[3]),
+                "commission_amount_minor": int(snapshot[4]),
+                "money_received_verified": False,
+            },
             "payment_captured": False,
             "pass_issued": False,
             "commission_settled": False,

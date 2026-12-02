@@ -191,3 +191,43 @@ def test_travel_agency_exposes_direct_marketplace_without_false_live_claims(monk
     assert gate_states["oap_supply_core_software"] is True
     assert gate_states["oap_supply_core_schema"] is False
     assert gate_states["listing_photo_store"] is False
+
+
+def test_commission_snapshot_migration_is_separate_and_explicit(monkeypatch):
+    _, core, db = _supply_modules()
+    monkeypatch.setattr(db, "postgres_status", lambda: {"initialized": True})
+    dry = core.init_supply_core_schema(assume_yes=True, dry_run=True)
+    assert dry["checksum"] == core.SUPPLY_CORE_MIGRATION_CHECKSUM
+    assert dry["commission_snapshot_checksum"] == core.COMMISSION_SNAPSHOT_CHECKSUM
+    assert dry["migration"] != dry["commission_snapshot_migration"]
+    assert "oap_supply_commission_snapshots" not in "\n".join(core.SUPPLY_CORE_SCHEMA_STATEMENTS)
+
+
+def test_commission_snapshot_postgres_behavior():
+    import pytest
+    _, core, db = _supply_modules()
+    if not db.postgres_status().get("initialized"):
+        pytest.skip("PostgreSQL acceptance database unavailable")
+    with db.connect() as conn:
+        try:
+            conn.execute("CREATE TEMP TABLE oap_supply_suppliers (supplier_id UUID PRIMARY KEY, commission_basis_points INTEGER, terms_version TEXT, state TEXT, commercial_terms_state TEXT)")
+            conn.execute("CREATE TEMP TABLE oap_supply_reservations (reservation_id UUID PRIMARY KEY, supplier_id UUID, total_amount_minor BIGINT, currency TEXT)")
+            conn.execute(core.COMMISSION_SNAPSHOT_STATEMENTS[0].replace("CREATE TABLE", "CREATE TEMP TABLE", 1))
+            for sql in core.COMMISSION_SNAPSHOT_STATEMENTS[1:]:
+                conn.execute(sql.replace("CREATE FUNCTION oap_", "CREATE FUNCTION pg_temp.oap_").replace("EXECUTE FUNCTION oap_", "EXECUTE FUNCTION pg_temp.oap_"))
+            supplier = "00000000-0000-0000-0000-000000000001"
+            reservation = "00000000-0000-0000-0000-000000000002"
+            conn.execute("INSERT INTO oap_supply_suppliers VALUES (%s, 750, 'v1', 'CERTIFIED', 'CERTIFIED')", (supplier,))
+            conn.execute("INSERT INTO oap_supply_reservations VALUES (%s,%s,1001,'GBP')", (reservation, supplier))
+            conn.execute("UPDATE oap_supply_suppliers SET commission_basis_points=900, terms_version='v2'")
+            conn.execute("UPDATE oap_supply_reservations SET total_amount_minor=2000")
+            conn.execute("INSERT INTO oap_supply_reservations VALUES (%s,%s,2000,'GBP') ON CONFLICT DO NOTHING", (reservation, supplier))
+            row = conn.execute("SELECT booking_amount_minor,commission_basis_points,terms_version,commission_amount_minor FROM oap_supply_commission_snapshots").fetchall()
+            assert [tuple(item) for item in row] == [(1001, 750, "v1", 75)]
+            for sql in ("UPDATE oap_supply_commission_snapshots SET commission_amount_minor=0", "DELETE FROM oap_supply_commission_snapshots", "TRUNCATE oap_supply_commission_snapshots"):
+                conn.execute("SAVEPOINT mutation_test")
+                with pytest.raises(Exception, match="immutable_commission_snapshot"):
+                    conn.execute(sql)
+                conn.execute("ROLLBACK TO SAVEPOINT mutation_test")
+        finally:
+            conn.rollback()
