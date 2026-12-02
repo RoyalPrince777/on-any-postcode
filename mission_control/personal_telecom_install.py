@@ -76,9 +76,11 @@ def preflight() -> dict[str, object]:
             telecom["validation"]["passed"]
             and not any(telecom["execution"].values())
         ),
-        "external_activation_ready": all(
+        "authority_references_configured": all(
             item["configured"] for item in refs.values()
         ),
+        # Opaque references are not authenticated external authority.
+        "external_activation_ready": False,
         "human_authority_final": True,
     }
 
@@ -233,6 +235,7 @@ def install(*, assume_yes: bool = False, dry_run: bool = True) -> dict[str, obje
         "software_ready": True,
         "source_revision": manifest["source_revision"],
         "integrity_verified": bool(integrity["integrity_valid"]),
+        "authority_references_configured": check["authority_references_configured"],
         "external_activation_ready": check["external_activation_ready"],
         "authority_reference_state": manifest["authority_reference_state"],
         "external_execution_changed": False,
@@ -278,6 +281,7 @@ def status() -> dict[str, object]:
         "manifest_present": integrity["manifest_present"],
         "software_ready": check["ready_to_install_software"],
         "install_integrity": integrity,
+        "authority_references_configured": check["authority_references_configured"],
         "external_activation_ready": check["external_activation_ready"],
         "authority_references": check["authority_references"],
         "rollback_built": True,
