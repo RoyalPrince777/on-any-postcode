@@ -10,6 +10,8 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from typing import Any
 from math import isfinite
+from collections import Counter
+from mission_control.agents import AGENT_REGISTRY
 
 STABLE_REVIEW_CORE = (
     "SMI First Look",
@@ -21,18 +23,17 @@ STABLE_REVIEW_CORE = (
     "Founder Final",
 )
 
-ROTATING_JUDGE_NAMES = (
-    "Neo",
-    "Gyata",
-    "Akela",
-    "Morpheus",
-    "Oracle",
-    "Architect",
-    "Keymaker",
-    "Seraph",
-    "Agent Smith",
-    "Owl",
-)
+def _canonical_pool():
+    active = [a for a in AGENT_REGISTRY if a.get("registry_status") == "ACTIVE"
+              and a.get("name") and a.get("agent_id")]
+    names = Counter(a["name"].casefold() for a in active)
+    ids = Counter(a["agent_id"] for a in active)
+    return {a["name"].casefold(): a for a in active
+            if names[a["name"].casefold()] == 1 and ids[a["agent_id"]] == 1
+            and a["name"] not in STABLE_REVIEW_CORE}
+
+
+ROTATING_JUDGE_NAMES = tuple(a["name"] for a in _canonical_pool().values())
 
 SCORE_WEIGHTS = {
     "task_fit": 0.35,
@@ -119,10 +120,17 @@ def select_rotating_judges(
     domain_set = {str(item).strip().casefold() for item in task_domains if str(item).strip()}
     scored: list[dict[str, Any]] = []
 
+    pool = _canonical_pool()
+    candidates = tuple(candidates)
+    counts = Counter(str(c.get("name") or "").strip().casefold() for c in candidates)
     for candidate in candidates:
-        name = str(candidate.get("name") or "").strip()
-        if name not in ROTATING_JUDGE_NAMES:
+        key = str(candidate.get("name") or "").strip().casefold()
+        agent = pool.get(key)
+        if agent is None or counts[key] != 1:
             continue
+        if "agent_id" in candidate and candidate["agent_id"] != agent["agent_id"]:
+            continue
+        name = agent["name"]
         if str(candidate.get("registry_status") or "").upper() != "ACTIVE":
             continue
 
@@ -153,6 +161,7 @@ def select_rotating_judges(
         scored.append(
             {
                 "name": name,
+                "agent_id": agent["agent_id"],
                 "score": score["score"],
                 "tier": score["tier"],
                 "task_fit": task_fit,
@@ -199,7 +208,7 @@ def status() -> dict[str, Any]:
         "ready": True,
         "mode": "advisory_selection",
         "stable_core": STABLE_REVIEW_CORE,
-        "rotating_pool": ROTATING_JUDGE_NAMES,
+        "rotating_pool": tuple(a["name"] for a in _canonical_pool().values()),
         "weights": SCORE_WEIGHTS,
         "challenger_slot": True,
         "rank_is_domain_specific": True,
