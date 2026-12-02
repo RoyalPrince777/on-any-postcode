@@ -19,7 +19,7 @@ def test_mission_control_prioritises_real_booking_and_private_controls():
     assert "humanitarian_tracker.dashboard" in page
     assert "the_link_dashboard" not in page
     assert "No operational controls are enabled" not in page
-    assert "https://on-any-postcode.onrender.com/" in page
+    assert "https://onanypostcode.global/" in page
 
 
 def test_a7_certification_screen_is_proof_only_not_activation():
@@ -71,7 +71,7 @@ def test_infrastructure_menu_uses_private_working_routes():
     assert "provider_fabric.alignment_dashboard" in page
     assert "mission_control.judgement_dashboard" in page
     assert "the_link_dashboard" not in page
-    assert "https://on-any-postcode.onrender.com/" in page
+    assert "https://onanypostcode.global/" in page
 
 
 def test_isac_is_part_of_the_private_command_surface():
