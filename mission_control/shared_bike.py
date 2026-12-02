@@ -98,8 +98,6 @@ def _origin(url: str) -> tuple[str, str, int]:
 
 
 def _fetch_json(url: str, *, authorization: str = "") -> dict[str, Any]:
-    parsed = urlparse.urlparse(url)
-    expected_host = str(parsed.hostname or "").casefold()
     if not _validated_url(url):
         raise SharedBikeUnavailable("shared_bike_feed_rejected")
     headers = {
@@ -111,11 +109,8 @@ def _fetch_json(url: str, *, authorization: str = "") -> dict[str, Any]:
     req = urlrequest.Request(url, headers=headers)
     try:
         with urlrequest.build_opener(_RejectRedirect()).open(req, timeout=TIMEOUT_SECONDS) as response:
-            final = urlparse.urlparse(response.geturl())
-            if (
-                final.scheme != "https"
-                or str(final.hostname or "").casefold() != expected_host
-            ):
+            final_url = response.geturl()
+            if not _validated_url(final_url) or _origin(final_url) != _origin(url):
                 raise SharedBikeUnavailable("shared_bike_redirect_rejected")
             body = response.read(MAX_BYTES + 1)
     except SharedBikeUnavailable:
@@ -511,7 +506,8 @@ def nearby_mitcham(*, radius_km: object = DEFAULT_RADIUS_KM) -> dict[str, Any]:
                 "nearby_count": len(results) - before,
                 "parking_zones": parking_zones,
                 "feed_type": "GBFS",
-                "authorized_access": bool(authorization),
+                "authorized_access": False,
+                "credential_configured": bool(authorization),
             }
         except SharedBikeUnavailable as exc:
             operator_state[operator] = {
@@ -519,7 +515,8 @@ def nearby_mitcham(*, radius_km: object = DEFAULT_RADIUS_KM) -> dict[str, Any]:
                 "nearby_count": 0,
                 "error": str(exc)[:80],
                 "feed_type": "GBFS",
-                "authorized_access": bool(authorization),
+                "authorized_access": False,
+                "credential_configured": bool(authorization),
             }
 
     results.sort(key=lambda item: (float(item["distance_km"]), str(item["operator"])))
