@@ -16,7 +16,7 @@ URL_FOR_RE = re.compile(r"url_for\(\s*['\"]([^'\"]+)['\"]")
 LITERAL_ATTR_RE = re.compile(
     r"(?P<attr>href|action|data-endpoint|data-json-endpoint)=['\"](?P<value>/[^'\"]*)['\"]"
 )
-PUBLIC_ORIGIN = "https://on-any-postcode.onrender.com"
+PUBLIC_ORIGIN = "https://onanypostcode.global"
 
 
 def _templates():
