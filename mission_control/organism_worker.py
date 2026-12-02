@@ -126,10 +126,11 @@ def _health_probe(job: RuntimeJob) -> dict[str, Any]:
     organism_cycle["native_anatomy_evidence"] = organism_autonomy.native_anatomy_evidence(
         organism_cycle, smi_cycle,
     )
-    organism_cycle["physiology_evidence"] = {
-        **organism_cycle["physiology_evidence"],
-        "systems": organism_cycle["native_anatomy_evidence"]["physiology_systems"],
-    }
+    if "physiology_evidence" in organism_cycle:
+        organism_cycle["physiology_evidence"] = {
+            **organism_cycle["physiology_evidence"],
+            "systems": organism_cycle["native_anatomy_evidence"]["physiology_systems"],
+        }
     chart = organism.master_anatomy_review()
     organism_cycle["master_anatomy_review"] = {
         "reference": chart["reference"],
