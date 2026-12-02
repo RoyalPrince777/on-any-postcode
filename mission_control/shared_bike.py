@@ -9,6 +9,8 @@ import hashlib
 import json
 import math
 import os
+import time
+from datetime import datetime
 from typing import Any
 from urllib import parse as urlparse
 from urllib import request as urlrequest
@@ -18,6 +20,8 @@ MAX_BYTES = 2 * 1024 * 1024
 MITCHAM_CENTRE = (51.4036, -0.1687)
 DEFAULT_RADIUS_KM = 5.0
 MAX_RADIUS_KM = 12.0
+MAX_FEED_AGE_SECONDS = 300
+MAX_CLOCK_SKEW_SECONDS = 30
 
 _OPERATOR_ENV = {
     "lime": "OAP_SHARED_BIKE_LIME_GBFS_URL",
@@ -138,6 +142,29 @@ def _vehicle_feed_url(discovery_url: str, discovery: dict[str, Any]) -> str:
     raise SharedBikeUnavailable("shared_bike_vehicle_feed_missing")
 
 
+def _fresh(value: object, now: float) -> bool:
+    try:
+        if type(value) in (int, float):
+            stamp = float(value)
+        elif isinstance(value, str):
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            if parsed.tzinfo is None:
+                return False
+            stamp = parsed.timestamp()
+        else:
+            return False
+    except (ValueError, OverflowError, OSError):
+        return False
+    return -MAX_CLOCK_SKEW_SECONDS <= now - stamp <= MAX_FEED_AGE_SECONDS
+
+
+def _battery_percent(vehicle: dict[str, Any]) -> float | None:
+    value = vehicle.get("current_fuel_percent")
+    if type(value) in (int, float) and 0 <= value <= 1:
+        return round(value * 100, 2)
+    return None
+
+
 def _vehicles(payload: dict[str, Any]) -> list[dict[str, Any]]:
     data = payload.get("data")
     if not isinstance(data, dict):
@@ -178,7 +205,16 @@ def _normalize_vehicle(
     centre_lon: float,
     radius_km: float,
     source: str = "operator_public_gbfs",
+    electric_types: frozenset[str] = frozenset(),
+    now: float | None = None,
 ) -> dict[str, Any] | None:
+    type_id = vehicle.get("vehicle_type_id")
+    if not isinstance(type_id, str) or type_id not in electric_types:
+        return None
+    if "last_reported" in vehicle and not _fresh(
+        vehicle["last_reported"], now if now is not None else time.time()
+    ):
+        return None
     # Availability must be explicit; missing or malformed flags fail closed.
     if any(type(vehicle.get(key)) not in (bool, int) or vehicle.get(key) != 0
            for key in ("is_reserved", "is_disabled")):
@@ -200,6 +236,7 @@ def _normalize_vehicle(
     return {
         "oap_vehicle_id": _public_vehicle_id(operator, raw_id),
         "operator": operator,
+        "battery_percent": _battery_percent(vehicle),
         "latitude": round(lat, 6),
         "longitude": round(lon, 6),
         "distance_km": round(distance, 2),
@@ -238,7 +275,29 @@ def nearby_mitcham(*, radius_km: object = DEFAULT_RADIUS_KM) -> dict[str, Any]:
                 raise SharedBikeUnavailable("shared_bike_feed_rejected")
             if authorization and _origin(vehicle_url) != _origin(discovery_url):
                 raise SharedBikeUnavailable("shared_bike_credential_origin_rejected")
+            type_url = next(
+                (_validated_url(item.get("url")) for item in _feeds(discovery)
+                 if item.get("name") == "vehicle_types"), ""
+            )
+            if not type_url:
+                raise SharedBikeUnavailable("shared_bike_vehicle_types_missing")
+            if authorization and _origin(type_url) != _origin(discovery_url):
+                raise SharedBikeUnavailable("shared_bike_credential_origin_rejected")
+            types = _fetch_json(type_url, authorization=authorization).get("data")
+            entries = types.get("vehicle_types") if isinstance(types, dict) else None
+            if not isinstance(entries, list):
+                raise SharedBikeUnavailable("shared_bike_vehicle_types_invalid")
+            electric_types = frozenset(
+                item["vehicle_type_id"] for item in entries
+                if isinstance(item, dict)
+                and isinstance(item.get("vehicle_type_id"), str)
+                and item.get("form_factor") == "bicycle"
+                and item.get("propulsion_type") in ("electric", "electric_assist")
+            )
             payload = _fetch_json(vehicle_url, authorization=authorization)
+            now = time.time()
+            if not _fresh(payload.get("last_updated"), now):
+                raise SharedBikeUnavailable("shared_bike_feed_stale")
             before = len(results)
             for vehicle in _vehicles(payload):
                 normalized = _normalize_vehicle(
@@ -248,6 +307,8 @@ def nearby_mitcham(*, radius_km: object = DEFAULT_RADIUS_KM) -> dict[str, Any]:
                     centre_lon=MITCHAM_CENTRE[1],
                     radius_km=radius,
                     source=source,
+                    electric_types=electric_types,
+                    now=now,
                 )
                 if normalized is not None:
                     results.append(normalized)
