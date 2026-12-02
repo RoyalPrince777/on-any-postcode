@@ -44,3 +44,17 @@ def test_my_transport_dashboard_links_to_rider_driver_and_owned_work():
     assert b"/pay/bank" in data
     assert b"Personal bookings and account actions require sign-in" in data
     assert b"/my-world" not in data
+
+
+def test_role_dashboard_actions_have_unique_destinations():
+    from mission_control import oap_ride_dashboards
+
+    for menu in (oap_ride_dashboards.RIDER, oap_ride_dashboards.DRIVER):
+        destinations = [href for _, href in menu]
+        assert len(destinations) == len(set(destinations)) == 6
+    client = _app().test_client()
+    for role in ("rider", "driver"):
+        data = client.get(f"/transport/ride/{role}").data
+        assert data.count(b'class="btn"') == 6
+    assert b"Find Match" in client.get("/transport/ride/rider").data
+    assert b"Incoming Journeys" in client.get("/transport/ride/driver").data

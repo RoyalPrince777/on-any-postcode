@@ -8,19 +8,16 @@ bp = Blueprint("oap_ride_dashboards", __name__)
 RIDER = (
     ("Request Journey", "/movement/workspace#book-title"),
     ("Current Journey", "/transport/ride/current"),
-    ("My Journeys", "/movement/workspace#bookings-title"),
-    ("Find Match", "/movement/workspace#bookings-title"),
+    ("My Journeys & Find Match", "/movement/workspace#bookings-title"),
     ("My Matches", "/movement/workspace#member-matches-title"),
     ("OAP Pay", "/pay"),
     ("Guardian", "/transport/ride/guardian/status"),
 )
 
 DRIVER = (
-    ("Go Active / Quiet", "/movement/workspace#work-title"),
+    ("My Drive · Availability", "/movement/workspace#work-title"),
     ("Current Journey", "/transport/ride/current"),
-    ("Incoming Journey", "/movement/workspace#assigned-title"),
-    ("Accept Journey", "/movement/workspace#assigned-title"),
-    ("My Drive", "/movement/workspace#work-title"),
+    ("Incoming Journeys", "/movement/workspace#assigned-title"),
     ("Earnings", "/transport/ride/driver/earnings"),
     ("Journey History", "/movement/workspace#bookings-title"),
     ("Guardian", "/transport/ride/runtime"),

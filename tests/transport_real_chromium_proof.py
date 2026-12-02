@@ -26,12 +26,12 @@ BASE = "http://127.0.0.1:8774"
 
 DASHBOARDS = {
     "/transport/ride/rider": (
-        "Request Journey", "Current Journey", "My Journeys", "Find Match",
+        "Request Journey", "Current Journey", "My Journeys & Find Match",
         "My Matches", "OAP Pay", "Guardian",
     ),
     "/transport/ride/driver": (
-        "Go Active / Quiet", "Current Journey", "Incoming Journey",
-        "Accept Journey", "My Drive", "Earnings", "Journey History", "Guardian",
+        "My Drive · Availability", "Current Journey", "Incoming Journeys",
+        "Earnings", "Journey History", "Guardian",
     ),
     "/transport/my": (
         "Rider", "Driver", "Current Journey", "My Journeys",
