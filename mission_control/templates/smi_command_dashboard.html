@@ -117,7 +117,9 @@
     @media(max-width:760px){
       .shell{grid-template-columns:1fr}.rail{position:fixed;left:0;right:0;bottom:0;top:auto;width:auto;height:70px;flex-direction:row;padding:6px 8px;border-right:0;border-top:1px solid var(--line);overflow-x:auto}.crest{display:none}.rail nav{display:flex;gap:6px;margin:0;width:max-content;flex:0 0 auto}.rail a{min-width:68px;min-height:56px;flex-shrink:0}.rail .final{margin:0}.main{padding:12px 10px 88px}.topbar{align-items:flex-start}.scope{max-width:48%}.hero{gap:10px}.presence{grid-template-columns:1fr;min-height:0;padding:14px}.portrait-wrap{min-height:280px}.portrait{width:min(100%,240px);height:310px}.rings{width:220px;height:220px}.mission-copy{padding:8px}.mission-copy h2{font-size:2.4rem}.overview{padding:14px}.control-grid{grid-template-columns:repeat(2,1fr)}.stars{grid-template-columns:repeat(4,1fr)}.grid{gap:10px}.card{padding:14px}
     }
-  </style>
+      .world-menu{width:100%;min-width:0}.world-menu summary{cursor:pointer;padding:10px;color:var(--gold);font-size:.78rem}.world-menu nav a{min-height:40px;padding:6px 8px}.rail{overflow-y:auto}.portrait:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+    @media(max-width:760px){.world-menu{width:auto;flex:0 0 auto}.world-menu[open]{position:fixed;bottom:70px;left:8px;right:8px;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:8px;max-height:55dvh;overflow:auto}.world-menu[open] nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}.world-menu summary{min-height:44px}.portrait-wrap{min-height:0}.portrait{height:220px}.mission-copy h2{font-size:1.8rem}}
+</style>
 </head>
 <body>
 <div class="shell">
@@ -131,6 +133,21 @@
       <a href="/movement" aria-label="Open Movement Intelligence"><span class="icon">⌁</span><span>Movement</span></a>
       <a href="/mission/brain" aria-label="Open SMI Brain status"><span class="icon">◉</span><span>SMI Brain</span></a>
     </nav>
+    <details class="world-menu">
+      <summary>🌐 OAP World</summary>
+      <nav aria-label="OAP World destinations">
+        <a href="/the-spot">The Spot</a>
+        <a href="/the-spot/signal">Signal</a>
+        <a href="/linkup">Link Up</a>
+        <a href="/the-spot/news">OAP Chronicle</a>
+        <a href="/oap-tv">OAP TV</a>
+        <a href="/my-world">My World</a>
+        <a href="/arena">OAP Arena</a>
+        <a href="/the-spot/music">OAP Music</a>
+        <a href="/the-spot/market">OAP Market</a>
+        <a href="/sika">SIKA</a>
+      </nav>
+    </details>
     <a class="final" href="/mission/war-room" aria-label="Open Founder Final gate"><span class="icon">👑</span><span>Founder Final</span></a>
   </aside>
 
@@ -152,7 +169,7 @@
       <article class="presence panel">
         <div class="portrait-wrap" aria-label="SMI Character">
           <div class="rings" aria-hidden="true"></div>
-          <div class="portrait"><img src="/static/oap/smi_global_intelligence_command_centre.png" alt="Existing SMI command centre artwork; full-body character asset not yet verified" loading="eager" decoding="async"></div>
+          <a class="portrait" href="{{ command.sovereign_ui.primary_route }}" aria-label="Open original SMI live character and conversation"><img src="/static/oap/smi_global_intelligence_command_centre.png" alt="Existing SMI command centre artwork; full-body character asset not yet verified" loading="eager" decoding="async"></a>
           <span class="state-orb">● CHARACTER DISPLAY · LIVE MOTION UNVERIFIED</span>
         </div>
         <div class="mission-copy">
