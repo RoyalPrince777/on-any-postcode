@@ -90,6 +90,8 @@ def test_private_operator_surfaces_use_real_public_origin():
     )
     for template in directly_linked_templates:
         text = template.read_text(encoding="utf-8")
+        if "{% include '_command_nav.html' %}" in text:
+            text += (TEMPLATE_ROOT / "_command_nav.html").read_text(encoding="utf-8")
         assert 'href="/"' not in text, template.name
         assert f'href="{PUBLIC_ORIGIN}/' in text, template.name
 
