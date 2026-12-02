@@ -32,7 +32,7 @@ def _client(monkeypatch, *, authenticated=True, founder=True):
 def test_all_video_algorithms_pass_synthetic_acceptance():
     receipt = runtime.synthetic_acceptance()
     assert receipt["passed"] is True
-    assert len(receipt["checks"]) == 8
+    assert len(receipt["checks"]) == 11
     assert all(receipt["checks"].values())
     assert receipt["production_fitness"] == "unknown"
     assert receipt["publication_granted"] is False
@@ -92,7 +92,7 @@ def test_founder_can_read_status_and_synthetic_receipt(monkeypatch):
     status_response = client.get("/mission/ml/status")
     assert status_response.status_code == 200
     assert status_response.headers["Cache-Control"] == "no-store"
-    assert status_response.get_json()["algorithm_count"] == 8
+    assert status_response.get_json()["algorithm_count"] == 11
     assert status_response.get_json()["production_fitness"] == "unknown"
 
     verify_response = client.get("/mission/ml/verify")
@@ -124,3 +124,31 @@ def test_founder_evaluation_requires_csrf_and_remains_training_only(monkeypatch)
     assert result["training_only"] is True
     assert result["production_fitness"] == "unknown"
     assert result["publication_granted"] is False
+
+
+@pytest.mark.parametrize("name", ["kmeans", "minibatch_kmeans", "dbscan", "hdbscan"])
+def test_clustering_separated_groups(name):
+    points = np.repeat([[0., 0.], [10., 10.]], 12, axis=0)
+    result = runtime.evaluate({"model": name, "features": points.tolist(),
+                               "clusters": 2, "eps": 0.3,
+                               "min_samples": 3, "min_cluster_size": 4})
+    labels = result["predictions"]
+    assert len(set(labels[:12])) == len(set(labels[12:])) == 1
+    assert labels[0] != labels[-1]
+    assert min(labels) >= 0
+    assert result["training_only"] is True
+    assert result["publication_granted"] is False
+
+
+@pytest.mark.parametrize("name", ["dbscan", "hdbscan"])
+def test_density_clustering_rejects_isolated_points(name):
+    points = np.vstack((np.repeat([[0., 0.], [10., 10.]], 12, axis=0), [[100., 100.]]))
+    result = runtime.evaluate({"model": name, "features": points.tolist(),
+                               "eps": 0.3, "min_samples": 3, "min_cluster_size": 4})
+    assert result["predictions"][-1] == -1
+
+
+@pytest.mark.parametrize("name", ["kmeans", "minibatch_kmeans", "dbscan", "hdbscan"])
+def test_clustering_row_limit(name):
+    with pytest.raises(ValueError):
+        runtime.evaluate({"model": name, "features": [[0.]] * 2001})
