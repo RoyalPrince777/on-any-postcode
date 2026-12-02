@@ -65,7 +65,8 @@
     .rings,.rings::before,.rings::after{position:absolute;border:1px solid rgba(88,199,255,.18);border-radius:50%;content:""}
     .rings{width:290px;height:290px}.rings::before{inset:24px;border-color:rgba(169,124,255,.24)}.rings::after{inset:53px;border-color:rgba(226,189,105,.28)}
     .portrait{width:min(100%,360px);height:430px;border-radius:38px;background:#071421;display:grid;place-items:center;overflow:hidden;border:1px solid rgba(84,180,255,.28);box-shadow:0 0 50px rgba(45,174,255,.14);position:relative;z-index:2}
-    .portrait img{width:100%;height:100%;object-fit:cover;object-position:50% 44%;display:block}\n    .state-orb{position:absolute;bottom:28px;z-index:4;padding:8px 12px;border-radius:999px;border:1px solid rgba(226,189,105,.4);background:rgba(12,9,22,.92);color:#e2bd69;font-size:.72rem;font-weight:800}
+    .portrait img{width:100%;height:100%;object-fit:contain;object-position:center;display:block}
+    .state-orb{position:absolute;bottom:28px;z-index:4;padding:8px 12px;border-radius:999px;border:1px solid rgba(226,189,105,.4);background:rgba(12,9,22,.92);color:#e2bd69;font-size:.72rem;font-weight:800}
     .mission-copy{position:relative;z-index:2;padding:14px;min-width:0}
     .mission-copy .kicker{font-size:.69rem;color:var(--gold);letter-spacing:.14em;text-transform:uppercase;font-weight:800}
     .mission-copy h2{font-size:clamp(1.8rem,3vw,3.2rem);overflow-wrap:anywhere;line-height:1.05;margin:10px 0 14px;letter-spacing:-.05em;max-width:800px}
@@ -151,7 +152,7 @@
       <article class="presence panel">
         <div class="portrait-wrap" aria-label="SMI Character">
           <div class="rings" aria-hidden="true"></div>
-          <div class="portrait"><img src="/static/oap/smi_global_intelligence_command_centre.png" alt="Cropped existing SMI command centre artwork; isolated character asset not yet verified" loading="eager" decoding="async"></div>
+          <div class="portrait"><img src="/static/oap/smi_global_intelligence_command_centre.png" alt="Existing SMI command centre artwork; full-body character asset not yet verified" loading="eager" decoding="async"></div>
           <span class="state-orb">● CHARACTER DISPLAY · LIVE MOTION UNVERIFIED</span>
         </div>
         <div class="mission-copy">
