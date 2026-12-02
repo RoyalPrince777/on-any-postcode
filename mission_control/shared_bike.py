@@ -16,6 +16,9 @@ from typing import Any
 from urllib import parse as urlparse
 from urllib import request as urlrequest
 
+from shapely.errors import GEOSException
+from shapely.geometry import shape
+
 TIMEOUT_SECONDS = 6
 MAX_BYTES = 2 * 1024 * 1024
 MITCHAM_CENTRE = (51.4036, -0.1687)
@@ -350,6 +353,12 @@ def _zone_contains(geometry, lon, lat):
             raise ValueError("invalid_polygon")
         rings = [_ring_contains(ring, lon, lat) for ring in polygon]
         matches.append(rings[0] and not any(rings[1:]))
+    try:
+        topology = shape(geometry)
+        if topology.is_empty or not topology.is_valid:
+            raise ValueError("invalid_topology")
+    except GEOSException as exc:
+        raise ValueError("invalid_topology") from exc
     return any(matches)
 
 
