@@ -669,7 +669,7 @@ def koradaso_internet_home():
 
 @app.get("/world/explore")
 def public_world_explore():
-    return render_template("world.html")
+    return redirect("/world", code=302)
 
 
 @app.get("/world")

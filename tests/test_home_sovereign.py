@@ -10,16 +10,20 @@ def test_home_keeps_public_world_without_private_founder_entry(client):
     assert page.count('href="/the-spot"') == 1
     assert client.get("/the-spot").status_code == 200
     assert client.get("/world").status_code == 200
-    assert "LOCAL SHOP" in page
-    assert 'href="/the-spot/market"' in page
+    assert 'href="/world/local-market"' in page
+    market = client.get("/world/local-market").get_data(as_text=True)
+    assert "LOCAL SHOP" in market
+    assert 'href="/the-spot/market"' in market
     assert 'href="/pay/bank"' in page
-    assert "Enter My World" in page
+    assert "Enter My World" in market
     assert 'href="/auth"' not in page
     assert 'href="/mission"' not in page
-    assert 'href="/my-world"' not in page
+    assert 'href="/my-world"' not in market
+    assert 'href="/mission"' not in market
+    assert 'href="/auth"' not in market
     assert "Founder" not in page
     assert "NEON" not in page
-    assert "SMI" not in page
+    assert "SMI" not in market
     assert 'href="/world-cup"' not in page
 
     sport = client.get("/world-cup").get_data(as_text=True)
@@ -29,7 +33,7 @@ def test_home_keeps_public_world_without_private_founder_entry(client):
 
 
 def test_public_main_menu_is_commerce_only(client):
-    page = client.get("/world").get_data(as_text=True)
+    page = client.get("/world/local-market").get_data(as_text=True)
     nav = page.split('<nav class="bottom"', 1)[1].split("</nav>", 1)[0]
 
     expected = (
@@ -87,7 +91,7 @@ def test_gateway_shows_seven_oap_intelligence_families(client):
 
 
 def test_public_dashboard_strips_to_shop_customer_jobs(client):
-    page = client.get("/world").get_data(as_text=True)
+    page = client.get("/world/local-market").get_data(as_text=True)
     assert "STRIP OF NOISE" not in page
     for text in ("Signal", "Quick Actions", "OAP Status", "Library", "Studio", "Link Up", "Guardian", "HRM"):
         assert text not in page
@@ -119,7 +123,7 @@ def test_legacy_dashboard_urls_redirect_instead_of_404(client):
 
 
 def test_marketplace_home_and_shop_storefront_are_distinct_surfaces(client):
-    home = client.get("/world").get_data(as_text=True)
+    home = client.get("/world/local-market").get_data(as_text=True)
     assert "YOUR LOCAL" in home
     assert "MARKETPLACE." in home
     assert "Local shops" in home
@@ -184,7 +188,7 @@ def test_public_marketplace_uses_clean_commerce_doors():
 
 
 def test_marketplace_home_exposes_real_install_control(client):
-    page = client.get("/world").get_data(as_text=True)
+    page = client.get("/world/local-market").get_data(as_text=True)
     assert 'data-oap-install' in page
     assert 'data-oap-install-status' in page
     assert 'href="/manifest.webmanifest"' in page
@@ -251,8 +255,10 @@ def test_koradaso_world_tile_opens_canonical_public_world(client):
     assert world.status_code == 200
     assert world.mimetype == "text/html"
     page = world.get_data(as_text=True)
-    assert "YOUR LOCAL" in page
-    assert "MARKETPLACE." in page
+    assert 'href="/world/local-market"' in page
+    market = client.get("/world/local-market").get_data(as_text=True)
+    assert "YOUR LOCAL" in market
+    assert "MARKETPLACE." in market
     assert 'href="/mission"' not in page
     assert 'href="/auth"' not in page
 
@@ -263,10 +269,12 @@ def test_world_front_door_is_consistent_and_explore_preserved(anonymous_client):
         assert response.status_code == 200
         page = response.get_data(as_text=True)
         assert "<title>OAP World</title>" in page
-        assert "YOUR LOCAL" in page
+        assert 'href="/world/local-market"' in page
+        assert 'href="/oap-map"' in page
+        assert 'id="world-query"' in page
         assert page.count('href="/the-spot"') == 1
-        for private in ('href="/mission"', 'href="/auth"', 'href="/my-world"'):
+        for private in ('href="/mission"', 'href="/auth"'):
             assert private not in page
-    explore = anonymous_client.get("/world/explore")
+    explore = anonymous_client.get("/world/explore", follow_redirects=True)
     assert explore.status_code == 200
     assert 'href="/arena"' in explore.get_data(as_text=True)

@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>OAP World</title>
+{% include "_oap_install_head.html" %}
 <link rel="stylesheet" href="{{ url_for('public_stylesheet') }}">
 <style>
 :root{color-scheme:dark;--bg:#080806;--panel:#13120e;--line:#3a3423;--gold:#efc85d;--text:#fffaf0;--muted:#aaa38e}
@@ -20,6 +21,8 @@ h1{font-size:clamp(1.6rem,5vw,2.5rem);line-height:.88;letter-spacing:-.06em;marg
 
 <div class="worldmark" aria-label="ON ANY POSTCODE">ON ANY POSTCODE</div>
 <h1>OAP World</h1>
+<button type="button" data-oap-install hidden>Install</button>
+<p data-oap-install-status aria-live="polite"></p>
 
 <form class="search" id="world-search" role="search"><label for="world-query" class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)">Open a website</label><input id="world-query" type="text" inputmode="url" autocomplete="url" placeholder="Enter a website address" aria-describedby="world-search-note"><button type="submit">Open</button></form>
 <p class="search-note" id="world-search-note" aria-live="polite">OPEN WEB addresses leave OAP World. SMI Direct answers and cross-world search are not yet enabled here.</p>
@@ -29,12 +32,13 @@ h1{font-size:clamp(1.6rem,5vw,2.5rem);line-height:.88;letter-spacing:-.06em;marg
 <a class="card" href="/the-link"><strong>🔗 The Link</strong><span>Connections and Link Up.</span></a>
 
 <a class="card" href="/arena"><strong>🎮 Arena</strong><span>Play, compete, train and explore.</span></a>
+<a class="card" href="/oap-map"><strong>📍 Map</strong><span>Explore postcode to universe.</span></a>
 <a class="card" href="/eats"><strong>🍲 Eats</strong><span>Food and local discovery.</span></a>
 <a class="card" href="/travel"><strong>✈️ Travel</strong><span>Explore and move through OAP.</span></a>
 <a class="card" href="/pay/bank"><strong>🪙 Pay</strong><span>Governed payment and SIKA controls.</span></a>
 <div class="card" aria-label="OAP Internet — available through the OAP Android browser"><strong>🌐 OAP Internet</strong><span>Open Web browsing through the OAP Android browser. Use the address field above to open external websites with an OPEN WEB warning. The Android browser remains a separate application.</span></div>
 <a class="card" href="/my-world"><strong>👤 My World</strong><span>Your personal OAP space.</span></a>
-<a class="card" href="/the-spot/market"><strong>🛍️ Market</strong><span>Local shops and products.</span></a>
+<a class="card" href="/world/local-market"><strong>🛍️ Market</strong><span>Local shops and products.</span></a>
 </section>
 </main>
 <script>
