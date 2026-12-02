@@ -392,3 +392,13 @@ def test_parking_restriction_polygon_hole_and_invalid_ring():
     geometry["coordinates"][0][0].pop()
     with pytest.raises(ValueError, match="unclosed_ring"):
         shared_bike._zone_contains(geometry, 0.5, 0.5)
+
+
+@pytest.mark.parametrize("ring", [
+    [[0, 0], [1, 1], [2, 2], [0, 0]],
+    [[0, 0], [1, 0], [1, 0], [0, 0]],
+    [[0, 0], [1, 1], [0, 1], [1, 0], [0, 0]],
+])
+def test_degenerate_geofence_ring_is_rejected(ring):
+    with pytest.raises(ValueError, match="degenerate_ring"):
+        shared_bike._ring_contains(ring, 0.2, 0.3)
