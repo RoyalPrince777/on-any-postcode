@@ -37,6 +37,20 @@ def test_two_independent_postgres_workers_cannot_claim_one_receipt():
                 conn.execute(statement)
             conn.commit()
 
+        def claim(_):
+            try:
+                EsimRepository(connect).claim_backend_receipt("backend-shared-receipt")
+                return "claimed"
+            except RuntimeError as exc:
+                if str(exc) == "backend_receipt_already_used":
+                    return "rejected"
+                raise
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+            assert sorted(pool.map(claim, range(2))) == ["claimed", "rejected"]
+        with pytest.raises(RuntimeError, match="backend_receipt_already_used"):
+            EsimRepository(connect).claim_backend_receipt("backend-shared-receipt")
+
         def item(request_id):
             return {
                 "request_id": request_id, "subject_id": "acceptance-only",

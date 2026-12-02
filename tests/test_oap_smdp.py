@@ -44,7 +44,7 @@ def test_smdp_boundary_fails_closed_without_secure_backend():
 
 
 def test_smdp_boundary_returns_only_non_secret_metadata():
-    boundary = OapSmdpDevelopmentBoundary(SafeBackend(), verifier=OapProfileReceiptVerifier(verification_key=KEY))
+    boundary = OapSmdpDevelopmentBoundary(SafeBackend(), verifier=OapProfileReceiptVerifier(verification_key=KEY), receipt_claim=lambda receipt_id: None)
     result = boundary.prepare(profile_ref="OAP-ESIM-000001", subject_id="founder")
     assert result == {
         "profile_ref": "OAP-ESIM-000001",
@@ -55,7 +55,7 @@ def test_smdp_boundary_returns_only_non_secret_metadata():
 
 
 def test_smdp_boundary_rejects_secret_material():
-    boundary = OapSmdpDevelopmentBoundary(LeakyBackend(), verifier=OapProfileReceiptVerifier(verification_key=KEY))
+    boundary = OapSmdpDevelopmentBoundary(LeakyBackend(), verifier=OapProfileReceiptVerifier(verification_key=KEY), receipt_claim=lambda receipt_id: None)
     try:
         boundary.prepare(profile_ref="OAP-ESIM-000001", subject_id="founder")
     except RuntimeError as exc:
@@ -75,6 +75,6 @@ def test_forged_receipt_rejected():
             result = super().prepare_profile(profile_ref=profile_ref, subject_id=subject_id)
             result["backend_receipt"]["signature"] = "0" * 64
             return result
-    boundary = OapSmdpDevelopmentBoundary(ForgedBackend(), verifier=OapProfileReceiptVerifier(verification_key=KEY))
+    boundary = OapSmdpDevelopmentBoundary(ForgedBackend(), verifier=OapProfileReceiptVerifier(verification_key=KEY), receipt_claim=lambda receipt_id: None)
     with pytest.raises(PermissionError, match="backend_receipt_signature_invalid"):
         boundary.prepare(profile_ref="p", subject_id="s")

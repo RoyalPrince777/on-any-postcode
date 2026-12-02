@@ -10,7 +10,7 @@ import json
 from collections.abc import Callable
 from typing import Any
 
-SCHEMA_VERSION = "0003_esim_single_use_evidence"
+SCHEMA_VERSION = "0004_esim_backend_receipt_claims"
 SCHEMA_STATEMENTS = (
     """CREATE TABLE IF NOT EXISTS oap_esim_requests (
         request_id TEXT PRIMARY KEY,
@@ -39,6 +39,10 @@ SCHEMA_STATEMENTS = (
     """CREATE TABLE IF NOT EXISTS oap_esim_evidence_claims (
         evidence_hash TEXT PRIMARY KEY,
         request_id TEXT NOT NULL REFERENCES oap_esim_requests(request_id) ON DELETE CASCADE,
+        claimed_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )""",
+    """CREATE TABLE IF NOT EXISTS oap_esim_backend_receipt_claims (
+        receipt_hash TEXT PRIMARY KEY,
         claimed_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
     )""",
     """CREATE INDEX IF NOT EXISTS ix_oap_esim_events_request
@@ -156,6 +160,26 @@ class EsimRepository:
                 connection.rollback()
                 raise
 
+    def claim_backend_receipt(self, receipt_id: str) -> None:
+        """Persist a globally single-use authenticated backend receipt."""
+        if not isinstance(receipt_id, str) or not receipt_id.strip():
+            raise ValueError("backend_receipt_id_required")
+        digest = hashlib.sha256(receipt_id.strip().encode("utf-8")).hexdigest()
+        with self._connect() as connection, connection.cursor() as cursor:
+            try:
+                cursor.execute(
+                    """INSERT INTO oap_esim_backend_receipt_claims (receipt_hash)
+                       VALUES (%s) ON CONFLICT (receipt_hash) DO NOTHING
+                       RETURNING receipt_hash""",
+                    (digest,),
+                )
+                if cursor.fetchone() is None:
+                    raise RuntimeError("backend_receipt_already_used")
+                connection.commit()
+            except Exception:
+                connection.rollback()
+                raise
+
     def get_request(self, request_id: str) -> dict[str, Any] | None:
         with self._connect() as connection, connection.cursor() as cursor:
             cursor.execute(
@@ -205,13 +229,13 @@ class EsimRepository:
 
 def schema_status(connect: Callable[[], Any]) -> dict[str, Any]:
     """Return redacted eSIM schema readiness without mutating the database."""
-    required = {"oap_esim_requests", "oap_esim_events", "oap_esim_evidence_claims"}
+    required = {"oap_esim_requests", "oap_esim_events", "oap_esim_evidence_claims", "oap_esim_backend_receipt_claims"}
     try:
         with connect(readonly=True) as connection:
             rows = connection.execute(
                 """SELECT table_name FROM information_schema.tables
                    WHERE table_schema = 'public'
-                     AND table_name IN ('oap_esim_requests','oap_esim_events','oap_esim_evidence_claims')"""
+                     AND table_name IN ('oap_esim_requests','oap_esim_events','oap_esim_evidence_claims','oap_esim_backend_receipt_claims')"""
             ).fetchall()
         tables = {str(row[0]) for row in rows}
         return {

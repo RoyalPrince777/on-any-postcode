@@ -27,9 +27,10 @@ class ProfileMetadata:
 
 
 class OapSmdpDevelopmentBoundary:
-    def __init__(self, backend: SecureProfileBackend | None = None, *, verifier: OapProfileReceiptVerifier | None = None) -> None:
+    def __init__(self, backend: SecureProfileBackend | None = None, *, verifier: OapProfileReceiptVerifier | None = None, receipt_claim: typing.Callable[[str], None] | None = None) -> None:
         self.backend = backend
         self.verifier = verifier
+        self.receipt_claim = receipt_claim
 
     def _validate_result(self, result: dict, *, confirmation: str, operation: str, profile_ref: str) -> str:
         forbidden = {
@@ -42,13 +43,19 @@ class OapSmdpDevelopmentBoundary:
             raise RuntimeError(f"{confirmation}_not_confirmed")
         if self.verifier is None:
             raise RuntimeError("backend_receipt_verifier_not_configured")
-        return self.verifier.verify(receipt=result["backend_receipt"], operation=operation, profile_ref=profile_ref)
+        receipt_id = self.verifier.verify(receipt=result["backend_receipt"], operation=operation, profile_ref=profile_ref)
+        if self.receipt_claim is None:
+            raise RuntimeError("backend_receipt_store_not_configured")
+        self.receipt_claim(receipt_id)
+        return receipt_id
 
     def _require_backend(self) -> SecureProfileBackend:
         if self.backend is None:
             raise RuntimeError("secure_profile_backend_not_configured")
         if self.verifier is None:
             raise RuntimeError("backend_receipt_verifier_not_configured")
+        if self.receipt_claim is None:
+            raise RuntimeError("backend_receipt_store_not_configured")
         return self.backend
 
     def prepare(self, *, profile_ref: str, subject_id: str) -> dict:
