@@ -170,7 +170,7 @@
 
   const pollPeer = async () => {
     const form = state.activeForm;
-    if (!form || state.polling) {
+    if (!form || state.polling || state.sessionInvalid) {
       return;
     }
     const peerId = recipientFor(form);
@@ -180,6 +180,10 @@
     state.polling = true;
     try {
       const receipts = await apiJson(`/linkup/messages/state?peer_id=${encodeURIComponent(peerId)}`);
+      if (state.sessionInvalid || state.activeForm !== form || recipientFor(form) !== peerId) {
+        state.polling = false;
+        return;
+      }
       const messages = receipts.messages || [];
       updateRenderedStates(messages);
       const local = localStatusFor(form);
@@ -197,6 +201,7 @@
       if (cursor.createdAt) query.set("after", cursor.createdAt);
       if (cursor.messageId) query.set("after_id", cursor.messageId);
       const delta = await apiJson(`/linkup/messages/incoming?${query.toString()}`);
+      if (state.sessionInvalid || state.activeForm !== form || recipientFor(form) !== peerId) return;
       const incoming = delta.messages || [];
       renderLiveLinks(form, incoming);
       if (incoming.length) {
@@ -216,6 +221,7 @@
   };
 
   const startPolling = (form) => {
+    if (state.sessionInvalid) return;
     state.activeForm = form;
     if (state.pollTimer) {
       window.clearInterval(state.pollTimer);
@@ -351,6 +357,7 @@
         }
         if (error.status === 401 || error.status === 403) {
           state.sessionInvalid = true;
+          window.clearInterval(state.pollTimer);
           state.pendingRetries.clear();
           state.ready = false;
           for (const active of state.sendControllers) active.abort();
@@ -363,9 +370,9 @@
       } else if (
         state.syncReady &&
         payload.client_message_id &&
-        (!navigator.onLine || code === "request_failed" || /^http_5/.test(code))
+        (!error.status || error.status >= 500 || error.status === 429)
       ) {
-        state.pendingRetries.set(payload.client_message_id, { form, payload });
+        state.pendingRetries.set(payload.client_message_id, { form, payload, autoRetry: true });
         showRetry(form, payload, "Offline or interrupted. Safe retry queued.");
       } else {
         state.pendingRetries.set(payload.client_message_id, { form, payload });
@@ -412,7 +419,7 @@
   window.addEventListener("online", () => {
     pollPeer();
     for (const [clientId, pending] of state.pendingRetries.entries()) {
-      if (!state.ready || state.sending.has(pending.form)) continue;
+      if (!state.ready || !pending.autoRetry || state.sending.has(pending.form)) continue;
       sendLink(pending.form, pending.payload);
     }
   });
