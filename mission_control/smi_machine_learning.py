@@ -320,6 +320,12 @@ class KMeans:
     """Unsupervised k-means clustering with k-means++ initialisation."""
 
     def __init__(self, n_clusters: int = 3, max_iter: int = 200, tolerance: float = 1e-5, random_state: int = 0):
+        if not isinstance(n_clusters, (int, np.integer)) or n_clusters < 1:
+            raise ValueError("n_clusters must be a positive integer")
+        if not isinstance(max_iter, (int, np.integer)) or max_iter < 1:
+            raise ValueError("max_iter must be a positive integer")
+        if not np.isfinite(tolerance) or tolerance < 0:
+            raise ValueError("tolerance must be finite and nonnegative")
         self.n_clusters = n_clusters
         self.max_iter = max_iter
         self.tolerance = tolerance
@@ -331,14 +337,15 @@ class KMeans:
             raise ValueError("n_clusters must be between 1 and the number of rows")
         rng = np.random.default_rng(self.random_state)
         centres = [X[rng.integers(len(X))]]
+        distance = np.full(len(X), np.inf)
         while len(centres) < self.n_clusters:
-            distance = np.min(np.sum((X[:, None, :] - np.asarray(centres)[None, :, :]) ** 2, axis=2), axis=1)
+            distance = np.minimum(distance, np.sum((X - centres[-1]) ** 2, axis=1))
             total = float(distance.sum())
             probabilities = distance / total if total else np.full(len(X), 1 / len(X))
             centres.append(X[rng.choice(len(X), p=probabilities)])
         centres = np.asarray(centres, dtype=float)
         for iteration in range(1, self.max_iter + 1):
-            labels = np.argmin(np.sum((X[:, None, :] - centres[None, :, :]) ** 2, axis=2), axis=1)
+            labels = self._nearest(X, centres)
             updated = np.asarray([X[labels == index].mean(axis=0) if np.any(labels == index) else centres[index] for index in range(self.n_clusters)])
             if np.max(np.abs(updated - centres)) <= self.tolerance:
                 centres = updated
@@ -352,7 +359,20 @@ class KMeans:
 
     def predict(self, X: np.ndarray) -> np.ndarray:
         X = _features(X)
-        return np.argmin(np.sum((X[:, None, :] - self.cluster_centers_[None, :, :]) ** 2, axis=2), axis=1)
+        return self._nearest(X, self.cluster_centers_)
+
+    @staticmethod
+    def _nearest(X: np.ndarray, centres: np.ndarray) -> np.ndarray:
+        labels = np.zeros(len(X), dtype=np.intp)
+        for start in range(0, len(X), 256):
+            block = X[start:start + 256]
+            best = np.full(len(block), np.inf)
+            for index, centre in enumerate(centres):
+                distance = np.sum((block - centre) ** 2, axis=1)
+                better = distance < best
+                labels[start:start + len(block)][better] = index
+                best[better] = distance[better]
+        return labels
 
     def fit_predict(self, X: np.ndarray) -> np.ndarray:
         return self.fit(X).labels_
