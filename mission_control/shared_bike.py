@@ -260,6 +260,51 @@ def _normalize_vehicle(
     }
 
 
+def _parking_zones(discovery_url, discovery, authorization):
+    """Return conservative operator zone evidence, never parking permission."""
+    unknown = {"state": "unknown", "parking_permission_verified": False}
+    entry = next((item for item in _feeds(discovery)
+                  if item.get("name") == "geofencing_zones"), None)
+    if entry is None:
+        return unknown
+    url = _validated_url(entry.get("url"))
+    if not url or (authorization and _origin(url) != _origin(discovery_url)):
+        return unknown
+    try:
+        payload = _fetch_json(url, authorization=authorization)
+    except SharedBikeUnavailable:
+        return unknown
+    if not _fresh(payload.get("last_updated"), time.time()):
+        return unknown
+    data = payload.get("data")
+    collection = data.get("geofencing_zones") if isinstance(data, dict) else None
+    if not isinstance(collection, dict) or collection.get("type") != "FeatureCollection":
+        return unknown
+    features = collection.get("features")
+    if not isinstance(features, list) or len(features) > 500:
+        return unknown
+    zones = []
+    for feature in features:
+        if not isinstance(feature, dict) or feature.get("type") != "Feature":
+            return unknown
+        geometry = feature.get("geometry")
+        properties = feature.get("properties")
+        if not isinstance(geometry, dict) or geometry.get("type") != "MultiPolygon":
+            return unknown
+        if not isinstance(properties, dict):
+            return unknown
+        rules = properties.get("rules")
+        if not isinstance(rules, list) or not all(isinstance(rule, dict) for rule in rules):
+            return unknown
+        # Keep the original geometry and rules as operator evidence, not a
+        # point-in-zone decision. Time windows and type precedence need evaluation.
+        zones.append({"geometry": geometry, "rules": rules,
+                      "name": str(properties.get("name") or "")[:120],
+                      "start": properties.get("start"), "end": properties.get("end")})
+    return {"state": "observed", "parking_permission_verified": False,
+            "last_updated": payload["last_updated"], "zones": zones}
+
+
 def nearby_mitcham(*, radius_km: object = DEFAULT_RADIUS_KM) -> dict[str, Any]:
     try:
         radius = float(radius_km)
@@ -330,6 +375,7 @@ def nearby_mitcham(*, radius_km: object = DEFAULT_RADIUS_KM) -> dict[str, Any]:
             operator_state[operator] = {
                 "connected": True,
                 "nearby_count": len(results) - before,
+                "parking_zones": _parking_zones(discovery_url, discovery, authorization),
                 "feed_type": "GBFS",
                 "authorized_access": bool(authorization),
             }
