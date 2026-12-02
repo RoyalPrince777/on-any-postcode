@@ -103,12 +103,17 @@ def test_public_link_ui_shows_app_shell_without_private_data(anonymous_client, t
     assert response.headers["Cache-Control"] == "no-store"
     assert response.headers["X-Content-Type-Options"] == "nosniff"
     assert 'aria-label="Link Up app"' in page
-    assert "PRIVATE CHAT · SIMPLE · LINKED" in page
+    assert "PUBLIC · CONNECT · CREATE" in page
     assert "Create My Card" in page
     assert "Optional for private features. Public Link Up needs no email, password or sign-in." in page
     assert "Simple private chat." in page
-    for removed in ("Discovery", "Spotlight", "Opportunities", "Nearby People", "Community Signals"):
-        assert removed not in page
+    for restored in ("Discovery", "Spotlight", "Opportunities", "Nearby People", "Community Signals"):
+        assert restored in page
+    assert "Nearby location discovery is unavailable here." in page
+    assert page.count("next=/linkup") == 5
+    assert "Open Messages" in page
+    assert "intent%3Dmessage" in page
+    assert anonymous_client.get("/linkup/messages/status").status_code in (401, 403)
     assert "Enter My World" not in page
     assert 'href="/my-card/create"' in page
     assert 'href="/auth"' not in page
@@ -265,10 +270,11 @@ def test_linkup_public_shell_uses_free_my_card_actions():
     assert "Enter My World" not in template
     assert "url_for('my_card_create_page')" in template
     assert "Create My Card" in template
-    assert "PRIVATE CHAT · SIMPLE · LINKED" in template
+    assert "PUBLIC · CONNECT · CREATE" in template
     assert "linkup-royal-home" in template
-    assert "linkup-royal-tools" not in template
-    assert "linkup-royal-bottom" not in template
+    public = template.split('<main class="linkup-shell"', 1)[0]
+    assert public.count('class="linkup-royal-tools"') == 1
+    assert public.count('class="linkup-royal-bottom"') == 1
 
 
 
@@ -292,6 +298,7 @@ def test_linkup_master_menu_is_only_linkups_ring_now_incoming_and_more():
     assert '>My Card</a>' in template
     assert '>Link Requests</a>' in template
     assert '>My Controls</a>' in template
+    private = template.split('<main class="linkup-shell"', 1)[1]
     for removed in (
         "linkup-royal-tools",
         "linkup-royal-bottom",
@@ -301,7 +308,7 @@ def test_linkup_master_menu_is_only_linkups_ring_now_incoming_and_more():
         "Nearby People",
         "Community Signals",
     ):
-        assert removed not in template
+        assert removed not in private
 
 
 def test_empty_linkup_chat_has_real_next_actions():
@@ -330,3 +337,30 @@ def test_my_emojis_are_private_chat_composer_language():
     assert 'aria-label="My Emojis"' in template
     assert 'title="My Emojis"' in template
     assert "My Emojis stay inside the private chat" in template
+
+
+def test_returning_linkup_member_skips_sign_in(anonymous_client, monkeypatch):
+    from mission_control import web_security
+
+    monkeypatch.setattr(
+        web_security, "current_authenticated_user",
+        lambda: {"id": "00000000-0000-0000-0000-000000000001",
+                 "name": "Returning member", "email": "member@example.test"},
+    )
+    response = anonymous_client.get(
+        "/enter-my-world", query_string={"next": "/linkup?intent=message"}
+    )
+    assert response.status_code == 302
+    assert response.headers["Location"] == "/linkup?intent=message"
+
+
+def test_expired_linkup_session_requires_sign_in(anonymous_client, monkeypatch):
+    from mission_control import web_security
+
+    monkeypatch.setattr(web_security, "current_authenticated_user", lambda: None)
+    response = anonymous_client.get(
+        "/enter-my-world", query_string={"next": "/linkup?intent=message"}
+    )
+    assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store"
+    assert anonymous_client.get("/linkup/messages/status").status_code in (401, 403)

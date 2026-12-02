@@ -14,6 +14,10 @@
     syncReady: false,
     activeForm: null,
     pollTimer: null,
+    polling: false,
+    sending: new Set(),
+    sendControllers: new Set(),
+    sessionInvalid: false,
     cursors: new Map(),
     pendingRetries: new Map(),
     renderedMessageIds: new Set(
@@ -166,15 +170,20 @@
 
   const pollPeer = async () => {
     const form = state.activeForm;
-    if (!form) {
+    if (!form || state.polling || state.sessionInvalid) {
       return;
     }
     const peerId = recipientFor(form);
     if (!peerId) {
       return;
     }
+    state.polling = true;
     try {
       const receipts = await apiJson(`/linkup/messages/state?peer_id=${encodeURIComponent(peerId)}`);
+      if (state.sessionInvalid || state.activeForm !== form || recipientFor(form) !== peerId) {
+        state.polling = false;
+        return;
+      }
       const messages = receipts.messages || [];
       updateRenderedStates(messages);
       const local = localStatusFor(form);
@@ -192,6 +201,7 @@
       if (cursor.createdAt) query.set("after", cursor.createdAt);
       if (cursor.messageId) query.set("after_id", cursor.messageId);
       const delta = await apiJson(`/linkup/messages/incoming?${query.toString()}`);
+      if (state.sessionInvalid || state.activeForm !== form || recipientFor(form) !== peerId) return;
       const incoming = delta.messages || [];
       renderLiveLinks(form, incoming);
       if (incoming.length) {
@@ -205,10 +215,13 @@
       }
     } catch (_error) {
       // Conversation remains usable if live delta sync temporarily degrades.
+    } finally {
+      state.polling = false;
     }
   };
 
   const startPolling = (form) => {
+    if (state.sessionInvalid) return;
     state.activeForm = form;
     if (state.pollTimer) {
       window.clearInterval(state.pollTimer);
@@ -220,7 +233,7 @@
   const ensureLocalReceipt = (form, payload, messageId) => {
     const panel = form.closest("[data-linkup-panel]");
     const host = panel?.querySelector(".linkup-messages");
-    if (!host || !messageId) {
+    if (!host || !messageId || state.renderedMessageIds.has(messageId)) {
       return;
     }
 
@@ -276,11 +289,15 @@
         showRetry(form, fixedPayload, "Link not ready. Retry when messaging is ready.");
         return;
       }
-      form.submit();
+      localStatusFor(form).textContent = "Messaging unavailable. Reload to check your secure session.";
       return;
     }
+    if (state.sending.has(form)) return;
     const textarea = bodyFor(form);
-    const payload = fixedPayload || {
+    const pending = [...state.pendingRetries.values()].find((entry) =>
+      entry.form === form && entry.payload.recipient_id === recipientFor(form) &&
+      entry.payload.body === (textarea?.value.trim() || ""));
+    const payload = fixedPayload || pending?.payload || {
       recipient_id: recipientFor(form),
       body: textarea?.value.trim() || "",
       ...(state.syncReady &&
@@ -292,6 +309,14 @@
     if (!payload.recipient_id || !payload.body) {
       return;
     }
+    if (!state.syncReady || !payload.client_message_id) {
+      localStatusFor(form).textContent = "Safe messaging unavailable. Your draft has been kept.";
+      return;
+    }
+    const controller = new AbortController();
+    const deadline = window.setTimeout(() => controller.abort(), 15000);
+    state.sendControllers.add(controller);
+    state.sending.add(form);
     const submit = form.querySelector('button[type="submit"]');
     const localStatus = localStatusFor(form);
     if (submit) {
@@ -302,13 +327,15 @@
       const result = await apiJson("/linkup/messages", {
         method: "POST",
         body: JSON.stringify(payload),
+        signal: controller.signal,
       });
+      if (state.sessionInvalid) return;
       if (result.state !== "landed" || !result.message_id) {
         const error = new Error("missing_landed_receipt");
         error.code = "missing_landed_receipt";
         throw error;
       }
-      if (textarea && !fixedPayload) {
+      if (textarea && textarea.value.trim() === payload.body) {
         textarea.value = "";
       }
       localStatus.textContent = "Landed";
@@ -316,6 +343,7 @@
       ensureLocalReceipt(form, payload, result.message_id);
       startPolling(form);
     } catch (error) {
+      if (state.sessionInvalid) return;
       const code = error.code || "link_not_landed";
       const message =
         code === "link_blocked"
@@ -323,23 +351,38 @@
           : code === "accepted_link_required"
             ? "Accepted Link required. Nothing landed."
             : "Link did not land.";
-      if (code === "link_blocked" || code === "accepted_link_required") {
+      if (error.status === 401 || error.status === 403 || code === "link_blocked" || code === "accepted_link_required") {
         // Permission denials are terminal, never queued or offered for replay.
         if (payload.client_message_id) {
           state.pendingRetries.delete(payload.client_message_id);
         }
-        localStatus.textContent = message;
+        if (error.status === 401 || error.status === 403) {
+          state.sessionInvalid = true;
+          window.clearInterval(state.pollTimer);
+          state.pendingRetries.clear();
+          state.ready = false;
+          for (const active of state.sendControllers) active.abort();
+          forms.forEach((composer) => {
+            localStatusFor(composer).textContent = "Session or permission changed. Reload and sign in before sending.";
+          });
+        } else {
+          localStatus.textContent = message;
+        }
       } else if (
         state.syncReady &&
         payload.client_message_id &&
-        (!navigator.onLine || code === "request_failed" || /^http_5/.test(code))
+        (!error.status || error.status >= 500 || error.status === 429)
       ) {
-        state.pendingRetries.set(payload.client_message_id, { form, payload });
+        state.pendingRetries.set(payload.client_message_id, { form, payload, autoRetry: true });
         showRetry(form, payload, "Offline or interrupted. Safe retry queued.");
       } else {
+        state.pendingRetries.set(payload.client_message_id, { form, payload });
         showRetry(form, payload, message);
       }
     } finally {
+      window.clearTimeout(deadline);
+      state.sendControllers.delete(controller);
+      state.sending.delete(form);
       if (submit) {
         submit.disabled = false;
       }
@@ -351,6 +394,8 @@
     localStatusFor(form);
     form.addEventListener("submit", (event) => {
       if (!state.ready) {
+        event.preventDefault();
+        localStatusFor(form).textContent = "Messaging unavailable. Reload to check your secure session.";
         return;
       }
       event.preventDefault();
@@ -376,7 +421,7 @@
   window.addEventListener("online", () => {
     pollPeer();
     for (const [clientId, pending] of state.pendingRetries.entries()) {
-      state.pendingRetries.delete(clientId);
+      if (!state.ready || !pending.autoRetry || state.sending.has(pending.form)) continue;
       sendLink(pending.form, pending.payload);
     }
   });
@@ -403,7 +448,7 @@
   });
   apiJson("/linkup/messages/status")
     .then((status) => {
-      state.ready = status.ready === true && status.first_party === true;
+      state.ready = !state.sessionInvalid && status.ready === true && status.first_party === true;
       state.activityReady = status.activity_ready === true;
       state.syncReady =
         status.idempotent_send === true && status.stable_cursor === true;

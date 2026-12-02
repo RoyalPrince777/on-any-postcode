@@ -60,7 +60,9 @@ def test_interrupted_retry_never_falls_back_to_changed_composer():
     readiness = guard.split("const textarea = bodyFor(form);", 1)[0]
     assert "if (fixedPayload) {" in readiness
     assert "showRetry(form, fixedPayload," in readiness
-    assert readiness.index("if (fixedPayload) {") < readiness.index("form.submit();")
+    assert "form.submit();" not in readiness
+    assert "return;" in readiness
+    assert "Messaging unavailable." in readiness
     assert "pending.payload" in script
     assert "localStorage" not in script
 
@@ -86,12 +88,16 @@ def test_explicit_sync_activation_commands_exist():
 
 def test_permission_denials_cannot_be_retried_or_queued_after_reconnect():
     script = Path("static/linkup_messages.js").read_text(encoding="utf-8")
-    denied = script.split('if (code === "link_blocked" || code === "accepted_link_required") {', 1)[1]
+    denied = script.split('if (error.status === 401 || error.status === 403 || code === "link_blocked" || code === "accepted_link_required") {', 1)[1]
     terminal = denied.split("} else if (", 1)[0]
     retry = denied.split("} else if (", 1)[1]
     assert "state.pendingRetries.delete(payload.client_message_id)" in terminal
     assert "localStatus.textContent = message;" in terminal
     assert "showRetry(" not in terminal
+    assert "state.pendingRetries.clear()" in terminal
+    assert "state.sessionInvalid = true" in terminal
+    assert "active.abort()" in terminal
+    assert "state.ready = false" in terminal
     assert "state.pendingRetries.set(payload.client_message_id" in retry
     assert "showRetry(form, payload, message)" in retry
     assert 'code === "link_blocked"' in script
@@ -122,3 +128,147 @@ def test_acceptance_receipt_does_not_fake_reconnect_proof():
     receipt = store.split("def message_acceptance_receipt(", 1)[1].split("def peer_messages_since(", 1)[0]
     assert '"reconnect_readback_capable": row[3] is not None' in receipt
     assert "reconnect_proven" not in receipt
+
+
+def test_recovery_receipt_is_scoped_to_authenticated_sender(monkeypatch):
+    from contextlib import contextmanager
+
+    from mission_control import product_store
+
+    owner = "00000000-0000-0000-0000-000000000001"
+    other = "00000000-0000-0000-0000-000000000002"
+    client_id = "00000000-0000-0000-0000-000000000003"
+    message_id = "00000000-0000-0000-0000-000000000004"
+
+    class Connection:
+        def execute(self, sql, params):
+            assert "WHERE sender_id=%s AND client_message_id=%s" in sql
+            assert "body" not in sql
+            self.row = (message_id, None) if params == (owner, client_id) else None
+            return self
+
+        def fetchone(self):
+            return self.row
+
+    @contextmanager
+    def connect(*, readonly):
+        assert readonly is True
+        yield Connection()
+
+    monkeypatch.setattr(product_store.postgres_db, "connect", connect)
+    assert product_store.recover_sent_message(owner, client_id) == {
+        "message_id": message_id, "state": "landed", "seen": False,
+    }
+    assert product_store.recover_sent_message(other, client_id) is None
+
+
+def test_recovery_endpoint_requires_authentication(anonymous_client):
+    response = anonymous_client.get(
+        "/linkup/messages/recovery/00000000-0000-0000-0000-000000000003"
+    )
+    assert response.status_code in (401, 403)
+
+
+def test_automatic_retry_and_stale_poll_guards():
+    script = Path("static/linkup_messages.js").read_text(encoding="utf-8")
+    online = script.split('window.addEventListener("online"', 1)[1].split('window.addEventListener("pagehide"', 1)[0]
+    assert "!pending.autoRetry" in online
+    assert script.count("autoRetry: true") == 1
+    assert "!error.status || error.status >= 500 || error.status === 429" in script
+    assert "if (!form || state.polling || state.sessionInvalid)" in script
+    assert script.count("state.activeForm !== form || recipientFor(form) !== peerId") == 2
+    assert "window.clearInterval(state.pollTimer)" in script
+
+
+def test_messaging_event_behaviour():
+    import subprocess
+
+    harness = r"""
+const assert = require("node:assert/strict");
+const vm = require("node:vm");
+const source = require("node:fs").readFileSync("static/linkup_messages.js", "utf8");
+async function scenario() {
+  const handlers = {}, events = {}, requests = [], rendered = [];
+  const node = () => ({
+    dataset: {}, appendChild() {}, replaceChildren() {},
+    setAttribute() {}, addEventListener() {}, querySelector() { return null; }
+  });
+  const status = node(), submit = node(), body = {value: "hello", addEventListener() {}};
+  const peer = {value: "peer", addEventListener() {}};
+  const host = {appendChild(item) { rendered.push(item); }};
+  const form = {
+    querySelector(q) {
+      if (q.includes("recipient_id")) return peer;
+      if (q.includes("textarea")) return body;
+      if (q.includes("submit")) return submit;
+      return status;
+    },
+    addEventListener(k, fn) { handlers[k] = fn; },
+    closest() { return {querySelector: () => host, querySelectorAll: () => []}; }
+  };
+  let outcome = 503, sequence = 0, deadline = null, cleared = 0;
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  const response = (status, data) => ({ok: status < 400, status, json: async () => data});
+  vm.runInNewContext(source, {
+    document: {
+      querySelector: () => null,
+      querySelectorAll: q => q.startsWith("form") ? [form] : [],
+      createElement: node
+    },
+    window: {addEventListener(k, fn) { events[k] = fn; }, setInterval: () => 1, clearInterval() {},
+      setTimeout(fn, ms) { assert.equal(ms, 15000); deadline = fn; return 1; },
+      clearTimeout() { deadline = null; cleared++; }},
+    Headers, AbortController, URLSearchParams, CSS: {escape: x => x},
+    navigator: {onLine: true}, crypto: {randomUUID: () => String(++sequence)},
+    fetch: async (path, options) => {
+      if (path.endsWith("/status")) return response(200, {
+        ready: true, first_party: true, idempotent_send: true, stable_cursor: true
+      });
+      if (options.method !== "POST") return response(200, {messages: []});
+      requests.push(JSON.parse(options.body));
+      if (outcome === 0) return new Promise((resolve, reject) => {
+        options.signal.addEventListener('abort', () => reject(new Error('aborted')), {once: true});
+      });
+      return response(outcome, outcome === 201 ? {state: "landed", message_id: "receipt"} : {});
+    }
+  });
+  await flush();
+  const send = () => handlers.submit({preventDefault() {}});
+  send(); send(); await flush();
+  assert.equal(requests.length, 1, "double tap");
+  send(); await flush();
+  assert.equal(requests[0].client_message_id, requests[1].client_message_id, "manual retry");
+  outcome = 201; events.online(); await flush();
+  assert.equal(requests.length, 3);
+  assert.equal(requests[2].client_message_id, requests[0].client_message_id, "online retry");
+  assert.equal(rendered.length, 1);
+  body.value = "new message"; outcome = 400; send(); await flush();
+  assert.notEqual(requests[3].client_message_id, requests[0].client_message_id);
+  events.online(); await flush();
+  assert.equal(requests.length, 4, "permanent failure not automatically retried");
+  body.value = 'stalled message'; outcome = 0; send(); await flush();
+  assert.equal(requests.length, 5);
+  assert.equal(submit.disabled, true);
+  assert.equal(typeof deadline, 'function');
+  deadline(); await flush();
+  assert.equal(submit.disabled, false);
+  assert.equal(deadline, null);
+  assert.equal(body.value, 'stalled message');
+  outcome = 201; send(); await flush();
+  assert.equal(requests.length, 6);
+  assert.equal(requests[4].client_message_id, requests[5].client_message_id);
+  assert.equal(body.value, '');
+  assert.equal(cleared, 6);
+  body.value = 'expired'; outcome = 401; send(); await flush();
+  events.online(); send(); await flush();
+  assert.equal(requests.length, 7, "expired session blocks further sends");
+}
+scenario().catch(error => { console.error(error); process.exitCode = 1; });
+"""
+    subprocess.run(["node", "-e", harness], check=True, timeout=30)
+
+
+def test_send_deadline_cleanup_contract():
+    script = Path("static/linkup_messages.js").read_text(encoding="utf-8")
+    assert "window.setTimeout(() => controller.abort(), 15000)" in script
+    assert "window.clearTimeout(deadline)" in script
