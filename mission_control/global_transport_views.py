@@ -391,7 +391,7 @@ _INSIDE_DOORS = {
     "operators": (
         "Operators", "Discover available transport information.",
         (
-            ("Shared bikes", "Mitcham discovery information", "/transport/shared-bikes/mitcham"),
+            ("Shared bikes", "Mitcham availability and operator links", "/transport/shared-bikes"),
             ("Provider status", "Technical availability data", "/transport/shared-bikes/status"),
         ),
     ),
@@ -1104,6 +1104,47 @@ def transport_readiness_page():
 @bp.get("/transport/execution-readiness")
 def transport_execution_readiness():
     return _no_store(jsonify(execution_readiness()))
+
+
+_SHARED_BIKE_PAGE = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shared bikes · OAP Global Transport</title>
+<style>
+body{background:#090909;color:#eee;font:16px system-ui;margin:0}
+main{max-width:760px;margin:auto;padding:16px}
+a{color:#efd06b;display:inline-block;padding:12px 0}
+article{border:1px solid #444;border-radius:12px;padding:14px;margin:12px 0}
+</style></head><body><main>
+<a href="/transport/operators">← Operators</a>
+<h1>Shared bikes · Mitcham</h1>
+<p>Operator availability only. Parking permission is not guaranteed.
+Booking and payment take place with the operator, not OAP.</p>
+{% for name, state in payload.operators.items() %}
+<p>{{ name|title }}: {{ 'Feed observed' if state.connected else 'Unavailable' }}</p>
+{% endfor %}
+{% for bike in payload.vehicles %}
+<article><h2>{{ bike.operator|title }} electric bike</h2>
+<p>{{ bike.distance_km }} km from Mitcham centre.
+Battery: {{ bike.battery_percent if bike.battery_percent is not none else 'Unknown' }}{% if bike.battery_percent is not none %}%{% endif %}</p>
+<p>Parking at bike location: {{ bike.parking_restriction|default('unknown')|title }}</p>
+{% if bike.rental_uri_web or bike.rental_uri_android or bike.rental_uri_ios %}
+{% for label, url in [('Web', bike.rental_uri_web), ('Android', bike.rental_uri_android), ('iOS', bike.rental_uri_ios)] %}
+{% if url %}<a href="{{ url }}" rel="noopener noreferrer" referrerpolicy="no-referrer">Open operator · {{ label }}</a>{% endif %}
+{% endfor %}
+{% else %}<p>Approved operator handoff unavailable.</p>{% endif %}
+</article>
+{% else %}<p>No verified available bikes returned. This does not prove no bikes exist.</p>{% endfor %}
+<a href="/transport/shared-bikes">Refresh availability</a>
+</main></body></html>"""
+
+
+@bp.get("/transport/shared-bikes")
+def transport_shared_bikes_page():
+    payload = operator_gateway.nearby_shared_bikes_mitcham(
+        radius_km=operator_gateway.DEFAULT_SHARED_BIKE_RADIUS_KM,
+    )
+    return _no_store(make_response(render_template_string(_SHARED_BIKE_PAGE, payload=payload)))
 
 
 @bp.get("/transport/shared-bikes/status")
