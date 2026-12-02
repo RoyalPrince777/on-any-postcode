@@ -111,6 +111,14 @@ def prove_transport(browser, viewport):
             href = items.nth(i).get_attribute("href")
             assert href and href.startswith("/"), (submenu, i, href)
 
+    page.goto(BASE + "/transport/operators", wait_until="domcontentloaded")
+    page.locator('a[href="/transport/shared-bikes"]').click()
+    expect(page.locator("h1")).to_have_text("Shared bikes · Mitcham")
+    expect(page.get_by_text("Booking and payment take place with the operator", exact=False)).to_be_visible()
+    assert_layout(page)
+    expect(page.get_by_role("link", name="Refresh availability")).to_be_visible()
+    assert page.locator("form").count() == 0
+
     # Human-facing Control Center must not dump JSON or hide an unknown gate.
     for route, title in (
         ("/transport/control-center/capabilities", "Capabilities"),
