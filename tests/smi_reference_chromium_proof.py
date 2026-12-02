@@ -13,6 +13,24 @@ from smi_chromium_recovery_proof import (
 from werkzeug.serving import make_server
 
 
+def check_status_navigation(page, base):
+    dimensions = page.locator(".smi21-panel")
+    rows = dimensions.get_by_role("listitem")
+    assert rows.count() == 21, "expected all 21 health readings"
+    assert len(set(rows.locator(".smi21-name").all_text_contents())) == 21
+    assert rows.locator(".smi21-state").count() == 21
+    assert dimensions.get_by_role("link").count() == 1
+    assert page.locator(".intel-list li strong").all_text_contents() == [
+        "SMI Character", "Movement Intelligence", "Learning Intelligence", "War Room",
+    ]
+    assert page.locator(".smi21-grid, .intel-list").locator(
+        "a, button, [tabindex]"
+    ).count() == 0, "status readings should add no keyboard stops"
+    dimensions.get_by_role("link", name="All Intelligence", exact=True).click()
+    assert page.url == base + "/mission/intelligence"
+    assert page.get_by_role("heading", level=1, name="All Intelligence").is_visible()
+
+
 def main():
     _prepare_app()
     session_name, session_value = _session_cookies()
@@ -59,6 +77,7 @@ def main():
                                 assert page.locator(".rail nav a").first.evaluate(
                                     "el => getComputedStyle(el).display === 'flex'"
                                 ), "desktop rail alignment"
+                            check_status_navigation(page, base)
                         else:
                             assert page.locator(".grid .tile").count() == 7
                             assert page.locator("#address").is_visible()

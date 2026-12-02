@@ -47,9 +47,12 @@
     .signal-top{display:flex;align-items:center;justify-content:space-between;gap:6px}.signal-top strong{font-size:.72rem}.signal-state{font-size:.58rem;font-weight:850;letter-spacing:.05em}
     .signal-summary{color:var(--muted);font-size:.62rem;line-height:1.35}
     .smi21-panel{margin-bottom:14px;padding:16px 18px}
-    .smi21-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
-    .smi21-card{min-width:0;padding:11px;border:1px solid var(--line);border-radius:14px;background:rgba(5,16,29,.72);display:grid;gap:6px}
-    .smi21-card.proven{border-color:rgba(82,231,147,.38)}.smi21-card.active{border-color:rgba(88,199,255,.34)}.smi21-card.blocked{border-color:rgba(255,118,118,.42);background:rgba(50,14,18,.34)}.smi21-card.unknown{border-color:rgba(255,207,112,.28)}
+    .smi21-panel .section-title{flex-wrap:wrap}
+    .smi21-panel .section-title strong{display:block}
+    .smi21-panel .section-title a{display:inline-flex;align-items:center;min-height:44px;color:var(--gold);text-decoration:underline;text-underline-offset:.2em}
+    .smi21-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;list-style:none;margin:0;padding:0}
+    .smi21-card{min-width:0;padding:6px 10px;border-inline-start:2px solid var(--line);display:grid;gap:6px}
+    .smi21-card.proven{border-color:rgba(82,231,147,.38)}.smi21-card.active{border-color:rgba(88,199,255,.34)}.smi21-card.blocked{border-color:rgba(255,118,118,.42)}.smi21-card.unknown{border-color:rgba(255,207,112,.28)}
     .smi21-family{font-size:.55rem;text-transform:uppercase;letter-spacing:.08em;color:var(--blue);font-weight:800}
     .smi21-name{font-size:.72rem;font-weight:800}.smi21-state{font-size:.58rem;font-weight:850;letter-spacing:.05em}.smi21-checks{color:var(--muted);font-size:.57rem;line-height:1.35}
     @media(max-width:1100px){.smi21-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
@@ -95,8 +98,9 @@
     .control:hover{border-color:rgba(88,199,255,.46);transform:translateY(-1px)}
     .control .ci{font-size:1.15rem}.control strong{font-size:.82rem}.control small{color:var(--muted);font-size:.65rem}
     .control-copy{display:grid;gap:5px}.control-function{color:#aebfd0;font-size:.67rem;line-height:1.35}.control-meta{display:flex;justify-content:space-between;gap:8px;color:#71899f;font-size:.6rem}
-    .intel-list{display:grid;gap:8px}
-    .intel{padding:13px 14px;border:1px solid var(--line);border-radius:15px;background:rgba(5,16,29,.68)}
+    .intel-list{list-style:none;margin:0;padding:0}
+    .intel{padding:10px 0}
+    .intel+.intel{border-top:1px solid var(--line)}
     .intel-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.intel-head strong{font-size:.8rem}.signal{font-size:.66rem;color:var(--violet)}
     .intel p{margin:6px 0 0;font-size:.68rem;color:var(--muted);line-height:1.4}
     .truth{margin-top:14px;padding:14px 16px;border-left:3px solid var(--gold);background:rgba(35,29,13,.42);border-radius:0 14px 14px 0;color:#d6c9a5;font-size:.72rem;line-height:1.5}
@@ -229,17 +233,20 @@
     </section>
 
     <section class="panel smi21-panel" aria-labelledby="smi21-title">
-      <div class="section-title"><strong id="smi21-title">🧠 SMI 21</strong><span>3 families · 7 dimensions each · canonical evidence state</span></div>
-      <div class="smi21-grid">
+      <div class="section-title">
+        <div><strong id="smi21-title">🧠 SMI 21</strong><span>3 families · 7 dimensions each · canonical evidence state</span></div>
+        <a href="/mission/intelligence">All Intelligence</a>
+      </div>
+      <ul class="smi21-grid" role="list">
         {% for dimension in command.smi_21_dimensions %}
-        <a class="smi21-card {{ dimension.state|lower }}" href="/mission/intelligence" aria-label="{{ dimension.name }} — {{ dimension.state }}">
+        <li class="smi21-card {{ dimension.state|lower }}">
           <span class="smi21-family">{{ dimension.family }}</span>
           <span class="smi21-name">{{ dimension.name }}</span>
           <span class="smi21-state">{{ dimension.state|upper }}</span>
           <span class="smi21-checks">{{ dimension.checks|join(' · ') }}</span>
-        </a>
+        </li>
         {% endfor %}
-      </div>
+      </ul>
     </section>
 
     <section class="panel card" aria-labelledby="captain-all-in-title">
@@ -281,12 +288,12 @@
 
       <aside class="panel card side">
         <div class="section-title"><strong>Intelligence alignment</strong><span>upgrade-only</span></div>
-        <div class="intel-list">
-          <a class="intel" href="{{ command.character.href }}"><div class="intel-head"><strong>SMI Character</strong><span class="signal">🟣 software model</span></div><p>{{ command.character.states|length }} governed states · movement bound to state · animation never counts as learning.</p></a>
-          <a class="intel" href="{{ command.movement.href }}"><div class="intel-head"><strong>Movement Intelligence</strong><span class="signal">{{ '🟣 model ready' if command.movement.architecture_ready else '⚪ unverified' }}</span></div><p>{{ command.movement.component_count }} components · {{ command.movement.mode_count }} movement modes · owned route intelligence.</p></a>
-          <a class="intel" href="{{ command.learning.href }}"><div class="intel-head"><strong>Learning Intelligence</strong><span class="signal">{{ '🟣 model defined' if command.learning.receipt_learning_defined else '⚪ unverified' }}</span></div><p>HRM + receipts + bounded behaviour learning. No self-authorised change.</p></a>
-          <a class="intel" href="/mission/war-room"><div class="intel-head"><strong>War Room</strong><span class="signal">{{ '🟣 software validation' if command.war_room.validation_passed else '⚪ unverified' }}</span></div><p>Challenge, evidence, recovery and Founder review without pretending simulation is proof.</p></a>
-        </div>
+        <ul class="intel-list" role="list">
+          <li class="intel"><div class="intel-head"><strong>SMI Character</strong><span class="signal">🟣 software model</span></div><p>{{ command.character.states|length }} governed states · movement bound to state · animation never counts as learning.</p></li>
+          <li class="intel"><div class="intel-head"><strong>Movement Intelligence</strong><span class="signal">{{ '🟣 model ready' if command.movement.architecture_ready else '⚪ unverified' }}</span></div><p>{{ command.movement.component_count }} components · {{ command.movement.mode_count }} movement modes · owned route intelligence.</p></li>
+          <li class="intel"><div class="intel-head"><strong>Learning Intelligence</strong><span class="signal">{{ '🟣 model defined' if command.learning.receipt_learning_defined else '⚪ unverified' }}</span></div><p>HRM + receipts + bounded behaviour learning. No self-authorised change.</p></li>
+          <li class="intel"><div class="intel-head"><strong>War Room</strong><span class="signal">{{ '🟣 software validation' if command.war_room.validation_passed else '⚪ unverified' }}</span></div><p>Challenge, evidence, recovery and Founder review without pretending simulation is proof.</p></li>
+        </ul>
       </aside>
     </section>
 
