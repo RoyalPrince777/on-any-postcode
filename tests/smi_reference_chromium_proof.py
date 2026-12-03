@@ -66,7 +66,14 @@ def main():
                             assert page.locator(".artwork-note").is_visible()
                             assert "not live evidence" in page.locator(".artwork-note").inner_text()
                             assert page.locator(".portrait").evaluate("el => el.clientWidth >= 250")
-                            assert page.locator(".primary-actions a").is_visible()
+                            talk = page.locator(".rail nav").first.get_by_role("link", name="Talk to SMI", exact=True)
+                            assert talk.is_visible(), "canonical conversation control missing"
+                            assert talk.get_attribute("href") == "/mission/ollama"
+                            assert page.locator(".primary-actions a").count() == 0, "duplicate conversation control"
+                            talk.click()
+                            assert page.url == base + "/mission/ollama"
+                            page.go_back(wait_until="load")
+                            assert page.url == base + route
                             assert page.locator(".rail nav").first.is_visible()
                             assert page.locator(".portrait").get_attribute("href") == "/mission/ollama"
                             page.locator(".world-menu summary").click()

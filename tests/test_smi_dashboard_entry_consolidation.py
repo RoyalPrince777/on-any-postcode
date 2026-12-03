@@ -1,5 +1,6 @@
 from pathlib import Path
 
+
 def test_smi_conversation_entry_preserves_character_and_menu():
     source = (Path(__file__).resolve().parents[1] / "mission_control/templates/smi_command_dashboard.html").read_text()
     assert 'class="portrait" href="{{ command.sovereign_ui.primary_route }}"' in source
