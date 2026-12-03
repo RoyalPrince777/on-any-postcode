@@ -195,9 +195,7 @@
           <div class="kicker">SMI · Character · Intelligence · Control</div>
           <h2>Your intelligence, visible without the noise.</h2>
           <p>Mission first. Character state, learning, movement, memory, protection, War Room, recovery and proof stay one tap away. Deep diagnostics remain available without crowding the front surface.</p>
-          <div class="primary-actions">
-            <a class="btn primary" href="{{ command.sovereign_ui.primary_route }}">🧠 Talk to SMI</a>
-          </div>
+          
         </div>
       </article>
 
@@ -310,6 +308,7 @@
   if (!state || !detail || !refresh) return;
   const label = (ready) => ready ? 'READY' : 'BLOCKED';
   async function check() {
+    if (refresh.disabled) return;
     refresh.disabled = true;
     refresh.textContent = 'Checking…';
     try {
@@ -338,7 +337,7 @@
   }
   refresh.addEventListener('click', check);
   check();
-  window.setInterval(check, 15000);
+  window.setInterval(() => { if (!document.hidden) check(); }, 15000);
 })();
 </script>
 </body>
