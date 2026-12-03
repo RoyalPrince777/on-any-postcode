@@ -71,23 +71,51 @@ def _stop(signum: int, frame: object) -> None:
     STOP = True
 
 
+def _restart_delay(failures: int) -> int:
+    return min(120, 3 * (2 ** min(failures, 6)))
+
+
 def run() -> int:
     _required()
     signal.signal(signal.SIGINT, _stop)
     signal.signal(signal.SIGTERM, _stop)
     organism = inference = None
+    failures = {"organism": 0, "inference": 0}
+    started = {}
     try:
         organism = _spawn_organism()
         inference = _spawn_inference()
+        started = {"organism": time.monotonic(), "inference": time.monotonic()}
         _write_state(organism, inference)
         print(json.dumps({"event": "home_node_started", "platform": sys.platform, "revision": REVISION}), flush=True)
         while not STOP:
             if organism.poll() is not None:
-                time.sleep(3)
+                if time.monotonic() - started["organism"] >= 300:
+                    failures["organism"] = 0
+                delay = _restart_delay(failures["organism"])
+                failures["organism"] += 1
+                print(json.dumps({"event": "organism_restart_backoff", "seconds": delay}), flush=True)
+                for _ in range(delay):
+                    if STOP:
+                        break
+                    time.sleep(1)
+                if STOP:
+                    break
                 organism = _spawn_organism()
+                started["organism"] = time.monotonic()
             if inference.poll() is not None:
-                time.sleep(3)
+                if time.monotonic() - started["inference"] >= 300:
+                    failures["inference"] = 0
+                delay = _restart_delay(failures["inference"])
+                failures["inference"] += 1
+                for _ in range(delay):
+                    if STOP:
+                        break
+                    time.sleep(1)
+                if STOP:
+                    break
                 inference = _spawn_inference()
+                started["inference"] = time.monotonic()
             _write_state(organism, inference)
             time.sleep(2)
     finally:
