@@ -437,3 +437,47 @@ def test_job_completion_preserves_authoritative_type_and_attempt(monkeypatch):
     )
     assert captured[0]["metadata"]["job_type"] == "RUNTIME_HEARTBEAT"
     assert captured[0]["metadata"]["attempts"] == 2
+
+
+def test_ant_admission_rejects_unbounded_and_unauthorized_work(monkeypatch):
+    monkeypatch.setenv("OAP_AUTONOMY_LEVEL", "A3")
+    store = organism_runtime.PostgresRuntimeStore()
+    with pytest.raises(ValueError):
+        store.enqueue_ant_workload("mission", ("RUNTIME_HEARTBEAT",) * 8)
+    with pytest.raises(PermissionError):
+        store.enqueue_ant_workload("mission", ("deploy",))
+    monkeypatch.setenv("OAP_AUTONOMY_LEVEL", "A2")
+    with pytest.raises(PermissionError):
+        store.enqueue_ant_workload("mission", ("RUNTIME_HEARTBEAT",))
+
+
+def test_ant_batch_uses_existing_transaction_and_stable_keys(monkeypatch):
+    from contextlib import nullcontext
+
+    class Connection:
+        commits = 0
+
+        def commit(self):
+            self.commits += 1
+
+    connection = Connection()
+    calls = []
+
+    def enqueue(conn, action, payload, key, priority, attempts):
+        assert conn is connection
+        calls.append((action, payload, key, priority, attempts))
+        return key
+
+    monkeypatch.setenv("OAP_AUTONOMY_LEVEL", "A3")
+    monkeypatch.setattr(organism_runtime.postgres_db, "connect",
+                        lambda: nullcontext(connection))
+    store = organism_runtime.PostgresRuntimeStore()
+    monkeypatch.setattr(store, "_enqueue_in_connection", enqueue)
+    actions = ("RUNTIME_HEARTBEAT", "RUNTIME_HEALTH_PROBE")
+    assert store.enqueue_ant_workload("mission", actions) == (
+        store.enqueue_ant_workload("mission", actions)
+    )
+    assert calls[:2] == calls[2:]
+    assert calls[0][2] != calls[1][2]
+    assert all(call[4] == 3 for call in calls)
+    assert connection.commits == 2
