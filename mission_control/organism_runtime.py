@@ -454,12 +454,29 @@ class PostgresRuntimeStore:
             if worker_state is None or str(worker_state[0]) != "ACTIVE":
                 connection.commit()
                 return None
+            # Serialize ANT admission to the running pool across workers.
+            connection.execute("SELECT pg_advisory_xact_lock(777, 1413)")
             row = connection.execute(
                 """WITH candidate AS (
                      SELECT job_id FROM oap_runtime_jobs
                      WHERE state IN ('QUEUED','RETRY')
                        AND available_at <= CURRENT_TIMESTAMP
                        AND attempts < max_attempts
+                       AND (NOT (payload ? 'ant_mission') OR (
+                         (SELECT COUNT(*) FROM oap_runtime_jobs active
+                          WHERE active.state='RUNNING'
+                            AND active.payload ? 'ant_mission') < 3
+                         AND NOT EXISTS (
+                           SELECT 1 FROM oap_runtime_jobs predecessor
+                           WHERE predecessor.payload->>'ant_mission' =
+                                 oap_runtime_jobs.payload->>'ant_mission'
+                             AND predecessor.payload->>'ant_batch' =
+                                 oap_runtime_jobs.payload->>'ant_batch'
+                             AND predecessor.payload->>'ant_index' <
+                                 oap_runtime_jobs.payload->>'ant_index'
+                             AND predecessor.state <> 'SUCCEEDED'
+                         )
+                       ))
                      ORDER BY priority,created_at
                      FOR UPDATE SKIP LOCKED LIMIT 1
                    )
