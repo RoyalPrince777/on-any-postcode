@@ -299,6 +299,9 @@ def run() -> int:
                     continue
             if now - last_recovery >= recovery_seconds:
                 recovered = store.recover_stale()
+                blocked = store.recover_ant_dependencies()
+                if blocked:
+                    _log("ant_dependencies_dead_lettered", count=blocked)
                 if recovered:
                     _log("runtime_stale_leases_recovered", count=recovered)
                 last_recovery = now
