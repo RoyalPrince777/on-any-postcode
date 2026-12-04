@@ -670,6 +670,43 @@ class PostgresRuntimeStore:
             "human_authority_final": True,
         }
 
+    def recover_ant_dependencies(self, *, limit: int = 50) -> int:
+        """Dead-letter blocked ANT successors using the existing receipt store."""
+        with postgres_db.connect() as connection:
+            rows = connection.execute(
+                """SELECT j.job_id,j.job_type,j.payload,j.attempts
+                   FROM oap_runtime_jobs j
+                   WHERE j.state IN ('QUEUED','RETRY')
+                     AND j.payload ? 'ant_mission'
+                     AND EXISTS (
+                       SELECT 1 FROM oap_runtime_jobs p
+                       WHERE p.payload->>'ant_mission'=j.payload->>'ant_mission'
+                         AND p.payload->>'ant_batch'=j.payload->>'ant_batch'
+                         AND p.payload->>'ant_index'<j.payload->>'ant_index'
+                         AND p.state='DEAD_LETTER')
+                   ORDER BY j.created_at FOR UPDATE OF j SKIP LOCKED LIMIT %s""",
+                (min(200, max(1, int(limit))),),
+            ).fetchall()
+            for job_id, job_type, payload, attempts in rows:
+                connection.execute(
+                    """UPDATE oap_runtime_jobs SET state='DEAD_LETTER',
+                       last_error_code='ant_dependency_failed',
+                       completed_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP
+                       WHERE job_id=%s""", (job_id,),
+                )
+                connection.execute(
+                    """INSERT INTO oap_runtime_dead_letters
+                       (job_id,job_type,attempts,error_code,payload_digest)
+                       VALUES (%s,%s,%s,'ant_dependency_failed',%s)
+                       ON CONFLICT (job_id) DO NOTHING""",
+                    (job_id, job_type, attempts, payload_digest(_json_object(payload))),
+                )
+                self._receipt(connection, str(job_id), "runtime-recovery",
+                              "ANT_DEPENDENCY_FAILED", "DEAD_LETTER",
+                              {"attempts": int(attempts)})
+            connection.commit()
+            return len(rows)
+
     def recover_stale(self, *, limit: int = 50) -> int:
         """Release expired leases so crashed-worker jobs can be retried or dead-lettered."""
         recovered = 0
