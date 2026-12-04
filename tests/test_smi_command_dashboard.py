@@ -260,10 +260,20 @@ def test_dashboard_consolidates_repeated_actions_without_losing_controls(client)
 
 def test_smi_hero_has_one_primary_action_and_current_page_marker(client):
     page = client.get("/mission/smi").get_data(as_text=True)
-    hero = page.split('<div class="primary-actions">', 1)[1].split("</div>", 1)[0]
-    assert hero.count("<a ") == 1
-    assert 'href="/mission/ollama"' in hero
-    assert "Talk to SMI" in hero
+    hero = page.split('<section class="hero">', 1)[1].split("</section>", 1)[0]
+    assert hero.count('href="/mission/ollama"') == 1
+    assert 'class="portrait"' in hero
     assert 'href="/mission/smi" aria-current="page"' in page
     assert 'href="/mission/war-room"' in page
     assert 'href="/mission/agents"' in page
+
+
+def test_nested_internal_menus_preserve_routes_and_consolidate_war_room(client):
+    page = client.get("/mission/smi").get_data(as_text=True)
+    menu = page.split('<nav aria-label="SMI internal menus"', 1)[1].split("</nav>", 1)[0]
+    assert menu.count('<details class="internal-menu">') == 4
+    assert menu.count('href="/mission/war-room"') == 1
+    for control in smi_command_dashboard.status()["sovereign_ui"]["essential_controls"]:
+        assert control["label"] in menu
+        assert control["href"] in menu
+    assert 'id="inference-refresh"' in page
