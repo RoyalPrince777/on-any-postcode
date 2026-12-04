@@ -330,6 +330,35 @@ class PostgresRuntimeStore:
             connection.commit()
             return job_id
 
+    def enqueue_ant_workload(self, mission_id: str, actions: tuple[str, ...]) -> tuple[str, ...]:
+        """Atomically queue a bounded ANT batch of existing maintenance actions.
+
+        No new action authority, scheduler, schema or external execution.
+        Each batch is idempotent and limited to seven existing jobs.
+        """
+        from .autonomy_levels import evaluate_runtime_job
+
+        if not isinstance(mission_id, str) or not mission_id or len(mission_id) > 80:
+            raise ValueError("invalid ANT mission identity")
+        if not isinstance(actions, tuple) or not 1 <= len(actions) <= 7:
+            raise ValueError("ANT workload must contain one to seven actions")
+        normalized = tuple(_job_type(action) for action in actions)
+        if not all(evaluate_runtime_job(action)["allowed"] for action in normalized):
+            raise PermissionError("ANT workload outside existing autonomy policy")
+        mission_key = payload_digest(mission_id)
+        batch_digest = payload_digest(normalized)
+        with postgres_db.connect() as connection:
+            jobs = []
+            for index, action in enumerate(normalized):
+                jobs.append(self._enqueue_in_connection(
+                    connection, action,
+                    {"ant_mission": mission_key, "ant_batch": batch_digest,
+                     "ant_index": index},
+                    f"ant:{mission_key}:{index}", 100, 3,
+                ))
+            connection.commit()
+            return tuple(jobs)
+
     def heartbeat(
         self,
         worker_id: str,
