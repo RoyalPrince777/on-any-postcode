@@ -15,6 +15,7 @@ import re
 import threading
 from collections.abc import Callable, Iterator
 
+from oap.contracts import ContextWindowError
 from oap.smi.canonical_memory import status as canonical_memory_status
 from oap.smi.memory_orchestrator import compose_text_memory
 from oap.smi.memory_orchestrator import status as governed_memory_status
@@ -718,6 +719,12 @@ def chat_events(
                 "control_id": cancellation_token.control_id,
                 "human_authority_final": True,
                 "execution_authority_expanded": False,
+            })
+        except ContextWindowError:
+            emit({
+                "type": "error",
+                "code": "context_window_exceeded",
+                "message": "The local model context limit was exceeded. No answer was recorded and no cloud fallback was attempted.",
             })
         except (TypeError, ValueError) as exc:
             code = "rate_limited" if str(exc) == "chat_rate_limit" else "invalid_request"

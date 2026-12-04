@@ -139,6 +139,10 @@ def submit_inference(
 
     with _LOCK:
         _JOBS.pop(job.job_id, None)
+    if job.error == "ContextWindowError":
+        from oap.contracts import ContextWindowError
+
+        raise ContextWindowError("local_context_window_exceeded")
     if job.error:
         raise RuntimeError(job.error)
     text = str(job.result or "").strip()
