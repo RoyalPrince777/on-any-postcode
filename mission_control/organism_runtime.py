@@ -345,6 +345,15 @@ class PostgresRuntimeStore:
         normalized = tuple(_job_type(action) for action in actions)
         if not all(evaluate_runtime_job(action)["allowed"] for action in normalized):
             raise PermissionError("ANT workload outside existing autonomy policy")
+        from oap.smi.queen_bee_swarm import SwarmTask, plan_swarm
+
+        plan = plan_swarm(tuple(
+            SwarmTask(task_id=str(index), home_family="runtime",
+                      requested_by="ANT", capability=action,
+                      depends_on=(str(index - 1),) if index else ())
+            for index, action in enumerate(normalized)
+        ), distributed_work=True)
+        normalized = tuple(task.capability for task in plan.assignments)
         mission_key = payload_digest(mission_id)
         batch_digest = payload_digest(normalized)
         with postgres_db.connect() as connection:
