@@ -137,6 +137,7 @@
     }
     .artwork-note{position:relative;z-index:3;color:var(--muted);font-size:.72rem;text-align:center;padding:6px}
     @media(max-width:760px){.portrait{width:100%;height:auto;aspect-ratio:4/3}.state-orb{position:relative;bottom:auto;margin-top:8px;text-align:center}.mission-copy h2{font-size:1.45rem}}
+    .internal-menus{display:grid;gap:8px}.internal-menu{border:1px solid var(--line);border-radius:14px;padding:0 10px}.internal-menu summary{cursor:pointer;min-height:44px;padding:12px 4px;color:var(--gold);font-weight:750}.internal-menu summary:focus-visible{outline:2px solid var(--gold)}.internal-menu .control-grid{grid-template-columns:repeat(2,minmax(0,1fr));padding-bottom:10px}.internal-menu:last-child .control-grid{grid-template-columns:1fr}.internal-menu .control-copy{margin-top:6px}
 </style>
 </head>
 <body>
@@ -270,8 +271,21 @@
     <section class="grid">
       <article class="panel card wide">
         <div class="section-title"><strong>Essential controls</strong><span>clear function · real route · named owner</span></div>
-        <div class="control-grid">
-          {% for control in command.sovereign_ui.essential_controls %}
+        {% set groups = [('Intelligence', ['smi_chat', 'intelligence']), ('Organism & Learning', ['memory', 'learning']), ('Movement', ['movement']), ('War Room & Protection', ['war_room', 'protection', 'recovery', 'founder_final'])] %}
+        <nav aria-label="SMI internal menus" class="internal-menus">
+          {% for title, ids in groups %}
+          <details class="internal-menu">
+            <summary>{{ title }}</summary>
+            <div class="control-grid">
+              {% for control in command.sovereign_ui.essential_controls if control.id in ids %}
+              {% if control.id == 'war_room' %}
+              <a class="control" href="{{ control.href }}" aria-label="War Room, Protection, Recovery and Founder Final">
+                <span class="ci">{{ control.icon }}</span>
+                {% for item in command.sovereign_ui.essential_controls if item.id in ids %}
+                <span class="control-copy"><strong>{{ item.label }}</strong><span class="control-function">{{ item.function }}</span><span class="control-meta">{{ item.owner }}</span></span>
+                {% endfor %}
+              </a>
+              {% elif control.id not in ['protection', 'recovery', 'founder_final'] %}
           <a class="control" href="{{ control.href }}" aria-label="{{ control.label }} — {{ control.function }}">
             <span class="ci">{{ control.icon }}</span>
             <span class="control-copy">
@@ -280,8 +294,12 @@
             </span>
             <span class="control-meta"><span>{{ control.owner }}</span><span>{{ control.route_label }}</span></span>
           </a>
+              {% endif %}
+              {% endfor %}
+            </div>
+          </details>
           {% endfor %}
-        </div>
+        </nav>
       </article>
 
       <aside class="panel card side">
