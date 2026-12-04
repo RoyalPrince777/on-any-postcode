@@ -284,7 +284,7 @@
                 {% endfor %}
               </a>
               {% elif control.id not in ['protection', 'recovery', 'founder_final'] %}
-          <a class="control" href="{{ control.href }}" aria-label="{{ control.label }} — {{ control.function }}">
+          <a class="control" {% if control.id == 'intelligence' and control.href == '/mission/agents' %}href="/mission/agents"{% elif control.id == 'movement' and control.href == '/movement' %}href="/movement"{% else %}href="{{ control.href }}"{% endif %} aria-label="{{ control.label }} — {{ control.function }}">
             <span class="ci">{{ control.icon }}</span>
             <span class="control-copy">
               <strong>{{ control.label }}</strong>
