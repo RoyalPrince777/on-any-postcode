@@ -334,3 +334,17 @@ def test_os_challenge_preserve_pair_is_connected_without_authority():
     route = smi_auto.dynamic_anatomy_command("SMI upgrade OS", ("architecture",))
     assert route["challenge_preserve"] == contract
     assert route["execution_granted"] is False
+
+
+def test_family_intelligence_projection_preserves_governance():
+    from mission_control.smi_auto import route_divisions
+    result = route_divisions(["strategy", "engineering", "strategy"], thinking="7", mission="code architecture")
+    family = result["family_intelligence"]
+    assert family["mission_lead"] == result["divisions"][0]["lead"]
+    assert len(family["division_members"]) == len(set(family["division_members"]))
+    assert family["requested_thinking_depth"] == 7
+    assert family["operational_rating"] is None
+    assert family["execution_granted"] is False
+    assert result["agents_executed"] is False
+    assert result["mission_protocol_keeper"]["required"] is True
+    assert result["guardian_required"] and result["hrm_proof_required"]
