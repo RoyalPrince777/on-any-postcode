@@ -464,7 +464,7 @@ class PostgresRuntimeStore:
                 connection.commit()
                 return None
             # Serialize ANT admission to the running pool across workers.
-            connection.execute("SELECT pg_advisory_xact_lock(777, 1413)")
+            connection.execute("SELECT pg_advisory_xact_lock(%s, %s)", (777, 1413))
             row = connection.execute(
                 """WITH candidate AS (
                      SELECT job_id FROM oap_runtime_jobs
