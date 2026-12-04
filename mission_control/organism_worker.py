@@ -339,7 +339,18 @@ def run() -> int:
                 continue
 
             try:
+                started = time.monotonic_ns()
                 result = handler(job)
+                if "ant_mission" in job.payload:
+                    result = {**result, "ant_workload": {
+                        "mission": job.payload["ant_mission"],
+                        "batch": job.payload.get("ant_batch"),
+                        "index": job.payload.get("ant_index"),
+                        "elapsed_ns": time.monotonic_ns() - started,
+                        "attempt": job.attempts,
+                        "revision": revision,
+                        "worker": worker_id,
+                    }}
                 if result.get("consequential_action") is not False:
                     raise PermissionError("runtime handler crossed authority boundary")
                 store.complete(job, worker_id, result)
