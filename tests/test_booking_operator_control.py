@@ -70,7 +70,7 @@ def test_booking_control_primary_lane_is_direct_and_photo_ready():
 def test_booking_control_public_links_escape_private_gateway():
     page = _template()
 
-    public_origin = "https://on-any-postcode.onrender.com"
+    public_origin = "https://onanypostcode.global"
     assert f'href="{public_origin}/travel/direct"' in page
     assert f'href="{public_origin}/travel/api/catalogue"' in page
     assert f'href="{public_origin}/travel/partner/api/offers"' not in page

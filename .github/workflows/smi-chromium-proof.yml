@@ -11,6 +11,9 @@ on:
       - "mission_control/all_in_ai_views.py"
       - "tests/all_in_ai_chromium_proof.py"
       - "tests/smi_chromium_recovery_proof.py"
+      - "tests/smi_reference_chromium_proof.py"
+      - "mission_control/templates/smi_command_dashboard.html"
+      - "templates/koradaso_internet.html"
       - ".github/workflows/smi-chromium-proof.yml"
 
 permissions:
@@ -34,3 +37,12 @@ jobs:
         run: python tests/smi_chromium_recovery_proof.py
       - name: Prove authenticated ALL IN Mission Keeper browser controls
         run: python tests/all_in_ai_chromium_proof.py
+      - name: Render SMI and KORADASO reference routes
+        run: python tests/smi_reference_chromium_proof.py
+      - name: Preserve reference screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smi-reference-viewport-proof
+          path: visual-proof/
+          if-no-files-found: warn

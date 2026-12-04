@@ -32,7 +32,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 public final class MainActivity extends ComponentActivity {
-    private static final String OAP_ORIGIN = "https://on-any-postcode.onrender.com";
+    private static final String OAP_ORIGIN = "https://onanypostcode.global";
     private WebView webView;
     private OapEngineView engineView;
     private EngineDocumentClient engineClient;
@@ -45,6 +45,7 @@ public final class MainActivity extends ComponentActivity {
     private String engineSourcePath;
     private EditText omnibox;
     private Button backButton;
+    private Button forwardButton;
     private final List<String> engineHistory = new ArrayList<>();
     private int engineHistoryIndex = -1;
 
@@ -64,6 +65,11 @@ public final class MainActivity extends ComponentActivity {
 
         backButton = navButton("‹");
         Button homeButton = navButton("OAP");
+        forwardButton = navButton("›");
+        forwardButton.setContentDescription("Forward");
+        backButton.setContentDescription("Back");
+        Button reloadButton = navButton("↻");
+        reloadButton.setContentDescription("Reload");
 
         omnibox = new EditText(this);
         omnibox.setSingleLine(true);
@@ -79,6 +85,8 @@ public final class MainActivity extends ComponentActivity {
         );
 
         toolbar.addView(backButton);
+        toolbar.addView(forwardButton);
+        toolbar.addView(reloadButton);
         toolbar.addView(homeButton);
         toolbar.addView(
                 omnibox,
@@ -186,9 +194,11 @@ public final class MainActivity extends ComponentActivity {
                         && certified.getHost() != null
                         && certified.getHost().equalsIgnoreCase(origin.getHost())
                         && origin.getPort() == -1
-                        && "/world".equals(origin.getPath());
+                        && ("/world".equals(origin.getPath()) || "/koradaso".equals(origin.getPath()));
                 if (!fromWorld || message == null
-                        || !message.startsWith("OPEN WEB — Leave OAP World and visit ")) {
+                        || !("/world".equals(origin.getPath())
+                        ? message.startsWith("OPEN WEB — Leave OAP World and visit ")
+                        : message.startsWith("OPEN WEB — ") && message.endsWith(" is outside OAP. Continue?"))) {
                     result.cancel();
                     return true;
                 }
@@ -224,6 +234,21 @@ public final class MainActivity extends ComponentActivity {
                 openFirstPartyPath(engineHistory.get(engineHistoryIndex), false);
             } else if (!engineActive && webView.canGoBack()) {
                 webView.goBack();
+            }
+        });
+        forwardButton.setOnClickListener(v -> {
+            if (engineActive && engineHistoryIndex + 1 < engineHistory.size()) {
+                engineHistoryIndex++;
+                openFirstPartyPath(engineHistory.get(engineHistoryIndex), false);
+            } else if (!engineActive && webView.canGoForward()) {
+                webView.goForward();
+            }
+        });
+        reloadButton.setOnClickListener(v -> {
+            if (engineActive && engineSourcePath != null) {
+                openFirstPartyPath(engineSourcePath, false);
+            } else if (!engineActive) {
+                webView.reload();
             }
         });
         homeButton.setOnClickListener(v -> openFirstPartyPath("/world"));
@@ -459,9 +484,11 @@ public final class MainActivity extends ComponentActivity {
     private void refreshNavigationState() {
         if (engineActive) {
             backButton.setEnabled(engineHistoryIndex > 0);
+            forwardButton.setEnabled(engineHistoryIndex + 1 < engineHistory.size());
             return;
         }
         backButton.setEnabled(webView != null && webView.canGoBack());
+        forwardButton.setEnabled(webView != null && webView.canGoForward());
     }
 
     @Override

@@ -30,8 +30,21 @@ def main():
                 response = page.goto(BASE + "/world?source=oap-os")
                 assert response is not None and response.status == 200
                 expect(page.locator("#world-query")).to_be_visible()
-                expect(page.locator('nav[aria-label="Quick destinations"] a')).to_have_count(4)
-                assert page.locator('a[href="/the-spot"]').count() > 0
+                expect(page.locator('nav[aria-label="Quick destinations"] a')).to_have_count(0)
+                for destination in ("/the-spot", "/the-link", "/arena", "/my-world", "/travel", "/world/local-market", "/oap-map", "/eats", "/pay/bank"):
+                    link = page.locator(f'a[href="{destination}"]')
+                    expect(link).to_have_count(1)
+                    expect(link).to_be_visible()
+                page.locator('a[href="/world/local-market"]').click()
+                expect(page).to_have_url(BASE + "/world/local-market")
+                expect(page.get_by_role("heading", name="YOUR LOCAL MARKETPLACE.")).to_be_visible()
+                expect(page.locator('nav[aria-label="Commerce navigation"] a')).to_have_count(4)
+                expect(page.locator('a[href="/oap-map"]')).to_be_visible()
+                page.goto(BASE + "/world?source=oap-os")
+                page.locator('a[href="/the-spot"]').click()
+                expect(page).to_have_url(BASE + "/the-spot")
+                expect(page.locator('a[href="/the-spot/arena"]').first).to_be_visible()
+                page.goto(BASE + "/world?source=oap-os")
 
                 page.locator("#world-query").fill("javascript:alert(1)")
                 page.get_by_role("button", name="Open").click()

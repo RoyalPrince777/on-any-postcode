@@ -26,12 +26,12 @@ def test_native_engine_history_records_only_after_valid_engine_document():
     assert fetch_index < show_index < record_index
 
 
-def test_native_engine_back_navigation_uses_history_without_forward_toolbar():
+def test_native_engine_back_navigation_preserves_history_with_forward_toolbar():
     source = MAIN.read_text(encoding="utf-8")
     assert "if (engineActive && engineHistoryIndex > 0)" in source
     assert "engineHistoryIndex--;" in source
     assert "backButton.setEnabled(engineHistoryIndex > 0)" in source
-    assert "forwardButton" not in source
+    assert "forwardButton.setEnabled(engineHistoryIndex + 1 < engineHistory.size())" in source
     assert "while (engineHistory.size() > engineHistoryIndex + 1)" in source
 
 
@@ -42,3 +42,13 @@ def test_engine_document_client_suppresses_stale_callbacks_with_generation_token
     assert "if (generation.get() == requestGeneration)" in source
     assert "postFallback(callback, sourcePath, requestGeneration)" in source
     assert "generation.incrementAndGet();" in source
+
+
+def test_android_forward_and_reload_reuse_existing_history():
+    from pathlib import Path
+    source = (Path(__file__).resolve().parents[1] / "android/oapworld/src/main/java/com/onanypostcode/oapworld/MainActivity.java").read_text(encoding="utf-8")
+    assert "engineHistoryIndex++;" in source
+    assert "webView.goForward();" in source
+    assert "openFirstPartyPath(engineSourcePath, false);" in source
+    assert "webView.reload();" in source
+    assert 'forwardButton.setContentDescription("Forward")' in source
