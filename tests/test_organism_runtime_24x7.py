@@ -366,6 +366,10 @@ def test_claim_serializes_with_isolation_before_selecting_eligible_work(
                 assert "FOR UPDATE" in sql
                 assert params == ("worker-one",)
                 return Rows((worker_state,) if worker_state else None)
+            if len(calls) == 2:
+                assert sql == "SELECT pg_advisory_xact_lock(%s, %s)"
+                assert params == (777, 1413)
+                return Rows(None)
             assert "attempts < max_attempts" in sql
             assert "FOR UPDATE SKIP LOCKED" in sql
             return Rows(None)
@@ -379,7 +383,7 @@ def test_claim_serializes_with_isolation_before_selecting_eligible_work(
 
     monkeypatch.setattr(organism_runtime.postgres_db, "connect", connect)
     assert organism_runtime.PostgresRuntimeStore().claim("worker-one") is None
-    assert len(calls) == (2 if worker_state == "ACTIVE" else 1)
+    assert len(calls) == (3 if worker_state == "ACTIVE" else 1)
 
 
 def test_runtime_audit_provenance_cannot_be_overridden_by_handler_metadata():
