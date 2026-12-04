@@ -172,7 +172,26 @@ def route_divisions(divisions: object, *, thinking: object = "AUTO", mission: ob
     if any(lens not in intelligence_lenses.FULL_LENS_IDS for lens in lenses):
         raise ValueError("unregistered_smi_lens")
     checks = ai_behaviour.review_checks_for(str(depth))
+    # One mission-level projection over existing division and alliance selectors.
+    # Requested depth is not an earned rating or execution authority.
+    from oap.smi.alliance_selection import select_alliance
+    alliance = select_alliance("TECHNICAL", str(mission or "")[:2000],
+                               distributed_work=False)
+    members = tuple(dict.fromkeys(
+        name for team in teams for name in (team["lead"], *team["support"])
+    ))
     return {
+        "family_intelligence": {
+            "mission_lead": teams[0]["lead"],
+            "lead_authority": "advisory_only",
+            "division_members": members,
+            "recommended_specialists": alliance.specialists,
+            "unassigned_capabilities": alliance.unassigned_capabilities,
+            "requested_thinking_depth": depth,
+            "operational_rating": None,
+            "execution_granted": False,
+            "founder_final": True,
+        },
         "divisions": tuple(teams),
         "mission_protocol_keeper": mission_protocol_keeper(),
         "specialist_recommendation": recommend_matrix_mouse(mission),
