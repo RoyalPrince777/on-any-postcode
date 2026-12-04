@@ -204,3 +204,16 @@ def test_dynamic_is_nested_in_existing_read_only_organism(client):
     assert not result["approval_granted"]
     assert result["mission_protocol_keeper"]["required"]
     assert client.post("/mission/organism").status_code == 405
+
+
+def test_dynamic_controls_reuse_governed_route(client):
+    page = client.get("/mission/organism").get_data(as_text=True)
+    assert page.count('id="dynamic-selection"') == 1
+    assert page.count('name="division"') == 7
+    assert 'id="dynamic-thinking"' in page
+    assert 'id="dynamic-mission"' in page
+    assert '/mission/war-room/divisions/route' in page
+    assert 'X-OAP-CSRF' in page
+    assert 'plan.execution_granted !== false' in page
+    assert 'output.textContent' in page
+    assert client.post("/mission/war-room/divisions/route", json={"divisions": ["engineering"]}).status_code == 403
