@@ -1491,6 +1491,9 @@ def organism_anatomy():
         render_template(
             "organism.html",
             anatomy=organism.get_public_anatomy(),
+            dynamic=smi_auto.route_divisions(
+                [row[0] for row in smi_auto.DYNAMIC_DIVISIONS], thinking="AUTO"
+            ),
         )
     )
     return _no_store(response)
