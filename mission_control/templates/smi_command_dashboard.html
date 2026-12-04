@@ -271,15 +271,15 @@
         <div class="section-title"><strong>Essential controls</strong><span>clear function · real route · named owner</span></div>
         {% set groups = [('Intelligence', ['smi_chat', 'intelligence']), ('Organism & Learning', ['memory', 'learning']), ('Movement', ['movement']), ('War Room & Protection', ['war_room', 'protection', 'recovery', 'founder_final'])] %}
         <nav aria-label="SMI internal menus" class="internal-menus">
-          {% for title, ids in groups %}
+          {% for group_title, ids in groups %}
           <details class="internal-menu">
-            <summary>{{ title }}</summary>
+            <summary>{{ group_title }}</summary>
             <div class="control-grid">
-              {% for control in command.sovereign_ui.essential_controls if control.id in ids %}
+              {% for control in command.sovereign_ui.essential_controls if control['id'] in ids %}
               {% if control.id == 'war_room' %}
               <a class="control" href="{{ control.href }}" aria-label="War Room, Protection, Recovery and Founder Final">
                 <span class="ci">{{ control.icon }}</span>
-                {% for item in command.sovereign_ui.essential_controls if item.id in ids %}
+                {% for item in command.sovereign_ui.essential_controls if item['id'] in ids %}
                 <span class="control-copy"><strong>{{ item.label }}</strong><span class="control-function">{{ item.function }}</span><span class="control-meta">{{ item.owner }}</span></span>
                 {% endfor %}
               </a>
