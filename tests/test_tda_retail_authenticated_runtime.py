@@ -116,3 +116,32 @@ def test_tda_known_redmi_hud_is_responsive_and_removes_dead_setting(tmp_path, mo
         assert b".joystick" in css.data
         assert b".actions" in css.data
     assert (private / "index.html").read_text(encoding="utf-8") == original
+
+
+def test_tda_majestic_loader_preserves_controls_and_waits_for_ready(tmp_path, monkeypatch):
+    private, _ = _fixture_assets(tmp_path)
+    original = (
+        "<html><head></head><body><button id='menuBtn'>MENU</button>"
+        "<script>window.TDA={paused:true};"
+        "const assets=['game.js'];"
+        "window.dispatchEvent(new Event('tda:ready'));</script></body></html>"
+    )
+    (private / "index.html").write_text(original, encoding="utf-8")
+    monkeypatch.setenv("OAP_TDA_ASSET_DIR", str(private))
+    client = app.test_client()
+    with patch.object(web_security, "current_authenticated_user", return_value=object()), patch.object(
+        web_security, "private_authority_allowed", return_value=True
+    ):
+        response = client.get("/mission/tda/")
+        assert response.status_code == 200
+        page = response.get_data(as_text=True)
+        assert page.count('window.addEventListener("tda:ready"') == 1
+        assert page.count('/mission/tda/retail-overlay.js') == 1
+        assert page.index('window.addEventListener("tda:ready"') < page.index("window.TDA={paused:true")
+        assert '{once:true}' in page
+        assert 'mobile-controls.css' not in page
+        assert "<button id='menuBtn'>MENU</button>" in page
+        assert response.headers["Cache-Control"] == "private, no-store"
+    with patch.object(web_security, "current_authenticated_user", return_value=None):
+        assert client.get("/mission/tda/").status_code == 404
+    assert (private / "index.html").read_text(encoding="utf-8") == original
