@@ -10,9 +10,8 @@ import time
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
-from uuid import UUID
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from . import (
     autonomy_levels,
@@ -213,8 +212,8 @@ def _engineering_acceptance_job(job: RuntimeJob) -> dict[str, Any]:
     """One queued offline test mission; never edits source or approves release."""
     import re
 
-    from .offline_engineering_acceptance import run_local_acceptance
     from .engineering_dispatch import OFFLINE_TEST_SCOPE
+    from .offline_engineering_acceptance import run_local_acceptance
 
     if os.environ.get("OAP_LOCAL_MODE", "").strip().lower() not in {"true", "1", "yes"}:
         raise PermissionError("first_party_local_mode_required")
