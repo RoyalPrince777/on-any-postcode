@@ -28,7 +28,7 @@ def status() -> dict[str, Any]:
         try:
             probe = oap_inference_gateway.probe_local()
         except Exception:  # noqa: BLE001 - unavailable model stays unverified.
-            pass
+            probe = {"reachable": False, "model_available": False}
 
     listed = (
         local_mode
