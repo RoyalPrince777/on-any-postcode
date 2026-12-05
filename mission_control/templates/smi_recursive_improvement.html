@@ -25,6 +25,9 @@
     <article class="card"><strong>{{ cycle.weaknesses|length }}</strong><small>evidence weaknesses</small></article>
     <article class="card"><strong>{{ cycle.proof.smi_gates_green }}/{{ cycle.proof.smi_gates_total }}</strong><small>SMI runtime gates</small></article>
     <article class="card"><strong>{{ 'PROVEN' if cycle.proof.continuous_cycle_proven else 'UNPROVEN' }}</strong><small>continuous worker cycle</small></article>
+    {% set checkpoint = cycle.proof.get("recovery_checkpoint", {}) %}
+    <article class="card"><strong>{{ "OBSERVED" if checkpoint.get("observed_cadence") is sameas true else "UNKNOWN" }}</strong><small>21-second recovery cadence · {{ checkpoint.get("sample_count", 0) }}/7 samples · not full-organism proof</small></article>
+    <article class="card"><strong>{{ "VERIFIED" if cycle.proof.get("bounded_job_receipt_verified") is sameas true else "UNKNOWN" }}</strong><small>bounded maintenance receipt · not engineering proof</small></article>
     <article class="card"><strong>LOCKED</strong><small>independent apply and deploy</small></article>
   </section>
 
@@ -42,6 +45,42 @@
       <div class="truth">The observed evidence produced no improvement target. Observation continues; no change is invented.</div>
     {% endif %}
   </section>
+
+  {% if cycle.get("mandatory_recovery") %}
+  <section class="section" aria-labelledby="mandatory-recovery-title">
+    <p class="eyebrow">SMI Commander · Truth Over Everything</p>
+    <h2 id="mandatory-recovery-title">Mandatory Recovery</h2>
+    <p class="muted">Standing source review. Native execution, repairs and publication are not certified by this view.</p>
+    <details><summary>Seven permanent priorities</summary><div class="grid">
+      {% for item in cycle.mandatory_recovery.priorities %}
+      <article class="card target"><strong>{{ item.priority }}</strong><p>{{ item.finding }}</p><small>Runtime: {{ item.runtime_status }}</small></article>
+      {% endfor %}
+    </div></details>
+    {% if cycle.get("recovery_review_targets") %}
+    <details><summary>Evidence-led next actions</summary><div class="grid">
+    {% for target in cycle.recovery_review_targets %}
+      <article class="card target"><strong>{{ target.id.replace('_', ' ')|title }}</strong><small>{{ target.kind }}</small><p>{{ target.next_action }}</p><small>Challenge: {{ target.challenge }} · Preserve: {{ target.preserve }} · not verified</small></article>
+    {% endfor %}
+    </div></details>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  {% if cycle.get("agent_review") %}
+  {% set review = cycle.agent_review %}
+  <section class="section" aria-labelledby="agent-review-title">
+    <p class="eyebrow">Canonical roster · Commander protocol</p><h2 id="agent-review-title">Agent evolution review</h2>
+    {% if review.available %}
+      <p class="muted">{{ review.agent_count }} registered review targets. Runtime performance and upgrades remain unverified.</p>
+      {% if review.human_intelligence_criteria %}<details><summary>Human Intelligence · review criteria for every agent</summary><div class="grid">
+      {% for criterion in review.human_intelligence_criteria %}<article class="card"><strong>{{ criterion.id.replace('_', ' ')|title }}</strong><p>{{ criterion.criterion }}</p><small>{{ criterion.status }} · evidence required</small></article>{% endfor %}
+      </div></details>{% endif %}
+      <details><summary>Review all registered agents</summary><div class="grid">
+      {% for agent in review.agents %}<article class="card"><strong>{{ agent.name }}</strong><small>{{ agent.agent_id }} · {{ agent.role }}</small><p>{{ agent.upgrade_status }}</p><small>Runtime: {{ agent.runtime_evidence_status }}</small>{% for target in agent.source_review_targets %}<p>{{ target }}</p>{% endfor %}</article>{% endfor %}
+      </div></details>
+    {% else %}<p class="muted">Canonical registry unavailable or invalid. No review coverage claimed.</p>{% endif %}
+  </section>
+  {% endif %}
 
   <section class="section" aria-labelledby="proof-title">
     <p class="eyebrow">No fake green</p><h2 id="proof-title">Promotion proof</h2>
