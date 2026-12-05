@@ -547,6 +547,17 @@ def tda_private_game(asset="index.html"):
                                 # Register before the first frame; do not inject legacy control CSS.
                                 master_loader = "window.TDA={paused:true" in page and "'tda:ready'" in page and "'game.js'" in page
                                 if master_loader and page.count("</head>") == 1:
+                                    # Preserve every control and live HUD field; hide redundant labels only.
+                                    clean_hud = (
+                                        '<style id="tda-clean-hud">'
+                                        '#hud > b,#menu-progress{display:none}'
+                                        '#game-toast:empty{display:none}'
+                                        '</style>'
+                                    )
+                                    page = page.replace("</head>", clean_hud + "</head>", 1)
+                                    page = page.replace('<title>TDA: LONDON</title>',
+                                                        '<title>TDA: LONDON — SECTION 12</title>', 1)
+
                                     bootstrap = (
                                         '<script>window.addEventListener("tda:ready",function(){'
                                         'var s=document.createElement("script");'
