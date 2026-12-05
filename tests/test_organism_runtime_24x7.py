@@ -12,6 +12,7 @@ def test_runtime_job_allowlist_cannot_be_used_as_execution_bypass():
     assert organism_runtime.ALLOWED_JOB_TYPES == {
         "RUNTIME_HEARTBEAT",
         "RUNTIME_HEALTH_PROBE",
+        "ENGINEERING_ACCEPTANCE",
     }
     with pytest.raises(PermissionError, match="not allow-listed"):
         organism_runtime._job_type("promote_evolution_candidate")
