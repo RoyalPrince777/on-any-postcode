@@ -79,3 +79,100 @@ def dispatch(mission: EngineeringMission, *, commander_reviewed: bool = False,
             "human_authority_final": True,
         }
     raise ValueError("unsupported_engineering_dispatch_mode")
+
+def queue_offline_acceptance(*, identity_id: str, test_spec: str) -> str:
+    """Queue one explicitly Founder-requested, non-writing native test job.
+
+    This uses the existing PostgreSQL queue and audit receipts. It cannot
+    execute arbitrary shell commands, select a workspace or grant approvals.
+    """
+    import hashlib
+    import os
+    import re
+    import subprocess
+    from pathlib import Path
+    from uuid import UUID
+
+    from .organism_runtime import PostgresRuntimeStore
+
+    if os.environ.get("OAP_LOCAL_MODE", "").strip().lower() not in {"true", "1", "yes"}:
+        raise PermissionError("first_party_local_mode_required")
+    identity = str(UUID(str(identity_id)))
+    if not isinstance(test_spec, str):
+        raise ValueError("invalid_test_selection")
+    tests = tuple(line.strip() for line in test_spec.splitlines() if line.strip())
+    if not 1 <= len(tests) <= 6 or len(set(tests)) != len(tests):
+        raise ValueError("invalid_bounded_test_selection")
+    root = Path(__file__).resolve().parents[1]
+    if not (root / ".git").is_dir():
+        raise PermissionError("canonical_repository_not_available")
+    for name in tests:
+        if not re.fullmatch(r"tests/test_[a-z0-9_]{1,90}\.py", name):
+            raise ValueError("test_not_allowlisted")
+        selected = (root / name).resolve(strict=True)
+        if not selected.is_file() or not selected.is_relative_to(root / "tests"):
+            raise PermissionError("test_outside_canonical_workspace")
+
+    def git(*args: str) -> str:
+        return subprocess.run(
+            ["git", *args], cwd=root, capture_output=True, text=True,
+            timeout=10, check=True,
+        ).stdout.strip()
+
+    revision = git("rev-parse", "HEAD")
+    if not re.fullmatch(r"[0-9a-f]{40}", revision):
+        raise PermissionError("exact_revision_unavailable")
+    if git("status", "--porcelain", "--untracked-files=normal"):
+        raise PermissionError("local_work_present_no_overwrite")
+    digest = hashlib.sha256("\n".join(tests).encode("utf-8")).hexdigest()
+    key = f"smi-offline-acceptance:{identity}:{revision}:{digest}"
+    return PostgresRuntimeStore().enqueue(
+        "ENGINEERING_ACCEPTANCE",
+        {"source": "organiser", "identity_id": identity,
+         "revision": revision, "tests": list(tests)},
+        idempotency_key=key,
+        max_attempts=1, priority=80,
+    )
+
+
+def offline_acceptance_status(*, identity_id: str, job_id: str) -> dict[str, object]:
+    """Owner-scoped read of durable native receipts; unknown is never Green."""
+    import json
+    from uuid import UUID
+
+    from . import postgres_db
+
+    identity = str(UUID(str(identity_id)))
+    job = str(UUID(str(job_id)))
+    with postgres_db.connect(readonly=True) as connection:
+        row = connection.execute(
+            """SELECT j.state, j.last_error_code, evidence.detail
+               FROM oap_runtime_jobs j
+               LEFT JOIN LATERAL (
+                   SELECT r.detail FROM oap_runtime_receipts r
+                   WHERE r.job_id=j.job_id AND r.event_type='JOB_SUCCEEDED'
+                   ORDER BY r.created_at DESC LIMIT 1
+               ) evidence ON TRUE
+               WHERE j.job_id=%s AND j.job_type='ENGINEERING_ACCEPTANCE'
+                 AND j.payload->>'identity_id'=%s""",
+            (job, identity),
+        ).fetchone()
+    if row is None:
+        raise PermissionError("job_not_found_for_owner")
+    evidence = row[2] if isinstance(row[2], dict) else (
+        json.loads(row[2]) if isinstance(row[2], str) else {}
+    )
+    execution = evidence.get("acceptance", {})
+    if not isinstance(execution, dict):
+        execution = {}
+    return {
+        "job_id": job,
+        "queue_state": str(row[0]),
+        "error_code": str(row[1] or ""),
+        "test_status": str(execution.get("status", "Unknown")),
+        "revision": str(execution.get("revision", "Unknown")),
+        "independent_verification": False,
+        "engineering_source_written": False,
+        "production_approved": False,
+        "human_authority_final": True,
+    }
