@@ -72,6 +72,7 @@
         <span class="mc-lock-badge mc-lock-badge--amber">Founder controlled</span>
       </div>
       <p class="org-boundary">One exact-revision local test job, with PostgreSQL receipts. No source writes, deployments, auto-approvals, cloud dependency or duplicate worker. Guardian, HRM and Commander release gates remain closed.</p>
+      <p class="org-boundary" data-native-acceptance-gate="{{ 'requestable' if native_acceptance_capability.request_allowed else 'locked' }}"><strong>Native execution gate:</strong> {{ native_acceptance_capability.reason }}</p>
       <form class="org-form" method="post" action="{{ url_for('smi_organiser.queue_engineering_acceptance') }}">
         <input type="hidden" name="csrf_token" value="{{ oap_csrf_token }}">
         <label>Existing repository tests — one per line
@@ -79,7 +80,7 @@
 tests/test_offline_engineering_acceptance.py</textarea>
         </label>
         <label class="org-check"><input type="checkbox" name="authorise_tests" required>Authorize these exact local tests; no source changes or deployment</label>
-        <button type="submit">Run bounded native acceptance</button>
+        <button type="submit" {% if not native_acceptance_capability.request_allowed %}disabled aria-disabled="true" title="Only available inside the approved local Git workspace"{% endif %}>{{ 'Run bounded native acceptance' if native_acceptance_capability.request_allowed else 'Native acceptance locked' }}</button>
       </form>
       <p class="org-boundary">
         <strong>Native job Truth Mode:</strong> {{ engineering_receipt.queue_state }} · tests {{ engineering_receipt.test_status }}
