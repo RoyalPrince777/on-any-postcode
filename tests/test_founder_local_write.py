@@ -27,7 +27,7 @@ def _git(root: Path, *args: str) -> str:
     return subprocess.run(
         ["git", *args], cwd=root, check=True, text=True,
         capture_output=True, timeout=10,
-    ).stdout.strip()
+    ).stdout.rstrip("\n")
 
 
 @pytest.fixture
