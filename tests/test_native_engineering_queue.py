@@ -14,7 +14,7 @@ def _job(*, attempts=1, max_attempts=1, source="organiser"):
         job_type="ENGINEERING_ACCEPTANCE",
         payload={"source": source, "identity_id": IDENTITY,
                  "revision": "a" * 40,
-                 "tests": ["tests/test_engineering_dispatch.py"]},
+                 "tests": ["tests/test_engineering_dispatch.py", "tests/test_offline_engineering_acceptance.py"]},
         attempts=attempts,
         max_attempts=max_attempts,
         idempotency_key="acceptance-test",
@@ -31,7 +31,7 @@ def test_queue_denies_cloud_environment_before_db(monkeypatch):
 
 def test_queue_rejects_arbitrary_test_path(monkeypatch):
     monkeypatch.setenv("OAP_LOCAL_MODE", "true")
-    with pytest.raises(ValueError, match="test_not_allowlisted"):
+    with pytest.raises(PermissionError, match="engineering_scope_not_preapproved"):
         engineering_dispatch.queue_offline_acceptance(
             identity_id=IDENTITY, test_spec="../unsafe.py",
         )
@@ -48,7 +48,7 @@ def test_native_worker_runs_bounded_acceptance_without_source_authority(monkeypa
     monkeypatch.setattr(offline_engineering_acceptance, "run_local_acceptance", fake_acceptance)
     result = organism_worker._engineering_acceptance_job(_job())
     assert captured["timeout_seconds"] == 15
-    assert captured["tests"] == ("tests/test_engineering_dispatch.py",)
+    assert captured["tests"] == ("tests/test_engineering_dispatch.py", "tests/test_offline_engineering_acceptance.py")
     assert result["acceptance"]["status"] == "passed"
     assert result["engineering_execution_verified"] is False
     assert result["source_modified"] is False if "source_modified" in result else result["engineering_source_written"] is False
