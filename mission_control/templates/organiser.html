@@ -82,10 +82,13 @@ tests/test_offline_engineering_acceptance.py</textarea>
         <button type="submit">Run bounded native acceptance</button>
       </form>
       <p class="org-boundary">
-        <strong>Truth Mode:</strong> {{ engineering_receipt.queue_state }} · tests {{ engineering_receipt.test_status }}
+        <strong>Native job Truth Mode:</strong> {{ engineering_receipt.queue_state }} · tests {{ engineering_receipt.test_status }}
         · independent Commander verification: not established
         · engineering source written: no · production approved: no.
         {% if engineering_receipt.job_id %} Job receipt {{ engineering_receipt.job_id }}.{% endif %}
+        {% if engineering_receipt.revision %} Revision {{ engineering_receipt.revision }}.{% endif %}
+        {% if engineering_receipt.error_code %} Failure code {{ engineering_receipt.error_code }}.{% endif %}
+        <strong>Boundary:</strong> a passed test job does not verify the 21 governance checks or the physical device.
       </p>
     </section>
 
