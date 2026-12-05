@@ -8,7 +8,6 @@ from flask import Blueprint, make_response, redirect, render_template, request, 
 from . import (
     connectivity_briefs,
     engineering_dispatch,
-    engineering_dispatch,
     organiser_schedules,
     public_store,
     smi_archive,
