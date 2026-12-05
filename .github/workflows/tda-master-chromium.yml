@@ -1,0 +1,98 @@
+name: TDA actual master Chromium acceptance
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/tda-master-chromium.yml'
+      - 'app.py'
+      - 'static/tda_mitcham_retail.js'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  actual-master:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Require private master artifact provenance
+        env:
+          MASTER_RUN: ${{ vars.TDA_MASTER_ARTIFACT_RUN_ID }}
+        run: |
+          test -n "$MASTER_RUN" || { echo 'BLOCKED: approved private master artifact run ID missing'; exit 1; }
+      - uses: actions/download-artifact@v4
+        with:
+          name: tda-private-master
+          run-id: ${{ vars.TDA_MASTER_ARTIFACT_RUN_ID }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/tda-input
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install Chromium
+        run: |
+          pip install playwright==1.51.0
+          python -m playwright install --with-deps chromium
+      - name: Render actual master and exercise gameplay
+        env:
+          INPUT: ${{ runner.temp }}/tda-input
+        run: |
+          python - <<'PY'
+          import hashlib, os, zipfile, tempfile, threading, math
+          from pathlib import Path
+          from functools import partial
+          from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
+          from playwright.sync_api import sync_playwright, expect
+          archive = Path(os.environ['INPUT']) / 'TDA_LONDON_FULL_MASTER.zip'
+          assert hashlib.sha256(archive.read_bytes()).hexdigest() == '3d0485d33aa63bb083f932f956147d3b5816a3d4dd7b37f2652ff4ac062b2fd6', 'Master digest mismatch'
+          with tempfile.TemporaryDirectory() as tmp:
+              with zipfile.ZipFile(archive) as z:
+                  prefix = 'TDA_Majestic_Consolidated/source/static/tda_london/'
+                  for name in ('index.html','vendor/babylon.js','movement.js','map_data.js','mitcham.js','physics.js','game.js'):
+                      target = Path(tmp) / name
+                      target.parent.mkdir(parents=True, exist_ok=True)
+                      target.write_bytes(z.read(prefix + name))
+              server = ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,directory=tmp))
+              threading.Thread(target=server.serve_forever,daemon=True).start()
+              origin = f'http://127.0.0.1:{server.server_port}'
+              try:
+                  with sync_playwright() as p:
+                      browser = p.chromium.launch(args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+                      page = browser.new_page(viewport={'width': 844,'height':390},has_touch=True)
+                      errors = []
+                      page.on('pageerror',lambda e: errors.append(str(e)))
+                      page.route('**/*',lambda route: route.continue_() if route.request.url.startswith(origin+'/') else route.abort())
+                      page.goto(origin+'/index.html')
+                      page.wait_for_function('window.TDA?.firstFrame === true',timeout=90000)
+                      expect(page.locator('#menu')).to_be_visible()
+                      page.locator('#free').click()
+                      expect(page.locator('#menu')).to_be_hidden()
+                      page.wait_for_function('window.TDA.paused === false')
+                      pos = "() => {const s=BABYLON.EngineStore.LastCreatedScene;const h=s.getTransformNodeByName('hero');return [h.position.x,h.position.z]}"
+                      before = page.evaluate(pos)
+                      page.keyboard.down('w')
+                      page.wait_for_timeout(1800)
+                      page.keyboard.up('w')
+                      after = page.evaluate(pos)
+                      assert math.dist(before,after)>0.05, (before,after)
+                      page.locator('#map-toggle').click()
+                      expect(page.locator('#map-panel')).to_be_visible()
+                      page.locator('#map-close').click()
+                      page.locator('#reset').click()
+                      page.evaluate("window.dispatchEvent(new Event('tda:save'))")
+                      saved = page.evaluate("JSON.parse(localStorage.getItem('mtown_3d_expanded_v1_recovered_geography'))")
+                      assert saved and len(saved['hero']) == 2
+                      assert not errors, errors
+                      page.screenshot(path='tda-actual-gameplay.png')
+                      print('TDA actual master: first frame, free roam movement, map, recovery and local save passed')
+                      browser.close()
+              finally:
+                  server.shutdown()
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tda-browser-evidence
+          path: tda-actual-gameplay.png
+          if-no-files-found: ignore
