@@ -4,5 +4,5 @@
 
 {$OAP_DOMAIN} {
     encode zstd gzip
-    reverse_proxy world:10000
+    reverse_proxy world:{$OAP_INTERNAL_PORT}
 }
