@@ -901,8 +901,14 @@ refreshOps();
     }
 
     async function runStudioTool(toolId,button){
+      const projectShell=toolId==="scene_builder"?window.OAP_SMI_PENDING_PROJECT_SHELL:null;
+      window.OAP_SMI_PENDING_PROJECT_SHELL=null;
       const prompt=input.value.trim();
       const sourceImage=(typeof selectedImage!=="undefined"&&selectedImage)?selectedImage:"";
+      if(projectShell&&!sourceImage){
+        setStatus("PROJECT SHELL needs the approved OAP character reference attached in SMI. No render submitted.");
+        return;
+      }
       if((toolId==="imagine"||toolId==="scene_builder")&&!prompt){
         setStatus("Add a written brief first.");
         input.focus();
@@ -921,6 +927,13 @@ refreshOps();
       const chip=q(".connector-state",button);
       if(chip)chip.textContent="Running";
       try{
+        if(toolId==="scene_builder"||toolId==="bring_alive"){
+          const readinessResponse=await fetch(cfg.studioStatusUrl,{credentials:"same-origin",cache:"no-store"});
+          const readiness=await readinessResponse.json().catch(()=>({}));
+          if(!readinessResponse.ok||readiness?.generation_backend_proven!==true){
+            throw new Error("OAP Studio video renderer unavailable or unconfigured. No generation was submitted.");
+          }
+        }
         const response=await fetch(cfg.studioGenerateUrl,{
           method:"POST",
           credentials:"same-origin",
@@ -933,6 +946,11 @@ refreshOps();
             prompt:prompt||(toolId==="bring_alive"?"Bring this image alive with natural cinematic motion.":""),
             source_image_data:sourceImage,
             character_lock:Boolean(window.OAP_SMI_CHARACTER_LOCK),
+            ...(projectShell?{
+              character_lock:true,
+              video_size:projectShell.video_size,
+              video_seconds:projectShell.video_seconds
+            }:{}),
             conversation_id:conversationId||"",
             studio_request_id:(globalThis.crypto?.randomUUID?.()||"")
           })
@@ -971,7 +989,9 @@ refreshOps();
         }
         menu.classList.remove("show");
         plus.setAttribute("aria-expanded","false");
-        setStatus(toolName+" complete/current state recorded · Human Authority final");
+        setStatus(artifact.kind==="video_job"&&!artifact.artifact_proven
+          ?toolName+" job submitted · final MP4 unverified"
+          :toolName+" result recorded · Human Authority final");
       }catch(error){
         addCard("OAP Studio",error?.message||"Studio generation unavailable","red");
         if(chip){chip.textContent="Blocked";chip.classList.add("attention");}
@@ -980,6 +1000,32 @@ refreshOps();
         button.disabled=false;
       }
     }
+
+    // Explicit Founder commands reuse the canonical Studio runner.
+    // Normal conversation does not start generation or create another Factory.
+    function isExplicitFactoryVideoCommand(value){
+      const command=String(value||"").trim();
+      return /^(?:🎬\s*)?SMI\s*[—–:-]\s*EXECUTE\s+OAP\s+FACTORY\s+VIDEO\s+GENERATION\b/i.test(command)
+        || /^\/(?:oap-factory|studio)\s+(?:video|scene)\s+\S/i.test(command);
+    }
+    document.addEventListener("submit",event=>{
+      if(event.target?.id!=="chat-form")return;
+      if(!isExplicitFactoryVideoCommand(input.value))return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      const form=event.target;
+      if(form.dataset.oapFactoryPending==="1"){
+        setStatus("OAP Factory job request already in progress");
+        return;
+      }
+      form.dataset.oapFactoryPending="1";
+      const trigger=document.createElement("button");
+      trigger.type="button";
+      trigger.dataset.proofAction="studio-scene-builder";
+      const sourceImage=(typeof selectedImage!=="undefined"&&selectedImage)?selectedImage:"";
+      runStudioTool(sourceImage?"bring_alive":"scene_builder",trigger)
+        .finally(()=>{delete form.dataset.oapFactoryPending;});
+    },true);
 
     const inspectTargets={
       "function-health":["Function Health",cfg.functionHealthUrl],
@@ -1099,5 +1145,55 @@ refreshOps();
   }else{
     bootControlSurfaceV2();
   }
-})();
 
+/* SMI automatic reviewer + evidence-vote surface.
+ * Uses only the completed governed result returned by the server.
+ * It never invents reviewer votes client-side.
+ */
+window.addEventListener('oap-smi-complete',event=>{
+  const result=event?.detail||{};
+  const review=result.auto_review;
+  if(!review||review.automatic!==true||!Array.isArray(review.votes))return;
+  const messages=document.getElementById('messages');
+  if(!messages)return;
+
+  const card=document.createElement('div');
+  card.className='msg receipt-card smi-auto-review-card';
+  card.dataset.smiAutoReview='true';
+
+  const title=document.createElement('strong');
+  title.textContent='🧠 SMI AUTO · Evidence Vote Board';
+  const meta=document.createElement('span');
+  meta.className='receipt-meta';
+  const roles=Array.isArray(result.active_reviewers)?result.active_reviewers:[];
+  meta.textContent=(roles.length?roles.join(' · '):'Automatic review')+' · Human Authority final';
+  card.append(title,meta);
+
+  const grid=document.createElement('div');
+  grid.className='receipt-grid';
+  review.votes.forEach(item=>{
+    const pill=document.createElement('div');
+    pill.className='receipt-pill';
+    pill.dataset.vote=String(item.vote||'CONDITIONAL');
+    const name=document.createElement('b');
+    name.textContent=String(item.reviewer||'Reviewer');
+    const vote=document.createElement('span');
+    const signal=item.vote==='PASS'?'🟢':item.vote==='FAIL'?'🔴':'🟣';
+    vote.textContent=signal+' '+String(item.vote||'CONDITIONAL');
+    const lens=document.createElement('small');
+    lens.textContent=String(item.lens||item.reason||'Governed evidence review');
+    pill.append(name,vote,lens);
+    grid.append(pill);
+  });
+  card.append(grid);
+
+  const summary=document.createElement('div');
+  summary.className='receipt-meta';
+  const counts=review.summary||{};
+  summary.textContent='PASS '+String(counts.PASS||0)+' · FAIL '+String(counts.FAIL||0)+' · CONDITIONAL '+String(counts.CONDITIONAL||0)+' · Votes advise only; they grant no authority.';
+  card.append(summary);
+
+  messages.append(card);
+  messages.scrollTop=messages.scrollHeight;
+});
+})();

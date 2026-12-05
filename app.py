@@ -655,8 +655,22 @@ def public_studio_chat():
 
 
 @app.get("/")
+def root_front_door():
+    return redirect("/world", code=302)
+
+
+@app.get("/koradaso")
+def koradaso_internet_home():
+    """First-party KORADASO browser start page; no access or release grants."""
+    response = make_response(render_template("koradaso_internet.html"))
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 @app.get("/world")
 def home():
+    if request.args.get("source") == "oap-os":
+        return render_template("world.html")
     public = _load_public_snapshot()
     market_products = []
     featured_shops = []
@@ -700,8 +714,9 @@ def home():
 
 
 @app.get("/sell")
+@web_security.login_required()
 def public_sell_front_door():
-    return redirect("/the-spot/market#sell", code=302)
+    return redirect("/the-spot/market?mine=1#sell", code=302)
 
 
 @app.get("/basket")
@@ -712,7 +727,7 @@ def public_basket_front_door():
 @app.get("/orders")
 @web_security.login_required()
 def public_orders_front_door():
-    return redirect("/the-spot/market#orders", code=302)
+    return redirect("/the-spot/market?mine=1#orders", code=302)
 
 
 @app.get("/shop/<shop_slug>")
@@ -2539,6 +2554,36 @@ def oap_tv_media_front_door():
     )
 
 
+@app.get("/events")
+def oap_events_front_door():
+    """Public OAP Events door: canonical discovery surface."""
+
+    return redirect(
+        url_for("spot_capability_front_door", capability_slug="events"),
+        code=302,
+    )
+
+
+@app.get("/events/mine")
+def oap_events_mine_front_door():
+    """Personal Events door without inventing booking state."""
+
+    return redirect(
+        url_for("spot_capability_front_door", capability_slug="events", view="mine"),
+        code=302,
+    )
+
+
+@app.get("/events/organise")
+def oap_events_organise_front_door():
+    """The Plug organiser door; persistent organiser actions remain separately gated."""
+
+    return redirect(
+        url_for("spot_capability_front_door", capability_slug="events", view="organise"),
+        code=302,
+    )
+
+
 @app.get("/the-spot")
 def the_spot_front_door():
     """Render the public postcode-community product without internal details."""
@@ -2584,6 +2629,7 @@ def spot_capability_front_door(capability_slug):
             "market_products": [],
             "market_reviews": {},
             "market_supplier_projection": {},
+            "my_pod_products": [],
             "signal_posts": [],
             "room_messages": [],
             "sika": None,
@@ -2662,8 +2708,16 @@ def spot_capability_front_door(capability_slug):
                         context["merchant_certified"] = bool(
                             merchant_status.get("merchant")
                         )
+                        if context["merchant_certified"]:
+                            context["my_pod_products"] = (
+                                market_supplier_network.STORE.owner_pod_products(
+                                    seller_identity_id=str(user["id"])
+                                )
+                            )
                     except certification.CertificationUnavailable:
                         context["merchant_certification_unavailable"] = True
+                    except market_supplier_network.SupplierNetworkUnavailable:
+                        context["private_unavailable"] = True
                 if workspace_id:
                     context["workspace"] = workspaces.get(workspace_id)
                     context["workspace_records"] = workspaces.list_records(
@@ -2709,6 +2763,9 @@ def the_link_front_door():
 @app.get("/linkup")
 def linkup_front_door():
     """Open LinkUp inside The Link."""
+
+    if str(request.args.get("intent") or "").strip().casefold() == "ptt":
+        return redirect("/ptt")
 
     user = None
     dashboard = None
@@ -2929,7 +2986,7 @@ def linkup_front_door():
     seven_star_gate = linkup.linkup_seven_star_status(link_runtime)
 
     raw_linkup_intent = str(request.args.get("intent") or "").strip().casefold()
-    linkup_intent = raw_linkup_intent if raw_linkup_intent in {"message", "link-call", "ptt"} else ""
+    linkup_intent = raw_linkup_intent if raw_linkup_intent in {"message", "link-call"} else ""
 
     response = make_response(
         render_template(
@@ -3102,7 +3159,7 @@ def market_listing_create():
         market_supplier_network.SupplierNetworkUnavailable,
     ):
         return jsonify(error={"code": "market_unavailable"}), 503
-    return redirect(url_for("spot_capability_front_door", capability_slug="market"))
+    return redirect("/the-spot/market?mine=1#sell", code=302)
 
 
 @app.post("/sika/contributions")

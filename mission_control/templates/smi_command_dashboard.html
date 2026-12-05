@@ -39,6 +39,22 @@
     .chip.green{border-color:rgba(82,231,147,.38);color:#9ff2bf}
     .chip.gold{border-color:rgba(226,189,105,.42);color:#f3d68d}
     .hero{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(310px,.75fr);gap:14px}
+    .important-signals{margin-bottom:14px;padding:16px 18px}
+    .signal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+    .signal-card{min-width:0;padding:12px;border:1px solid var(--line);border-radius:15px;background:rgba(5,16,29,.72);display:grid;gap:8px}
+    .signal-card.ready{border-color:rgba(82,231,147,.34)}.signal-card.blocked{border-color:rgba(255,118,118,.42);background:rgba(50,14,18,.34)}.signal-card.review{border-color:rgba(255,207,112,.32)}.signal-card.final{border-color:rgba(226,189,105,.4)}
+    .signal-top{display:flex;align-items:center;justify-content:space-between;gap:6px}.signal-top strong{font-size:.72rem}.signal-state{font-size:.58rem;font-weight:850;letter-spacing:.05em}
+    .signal-summary{color:var(--muted);font-size:.62rem;line-height:1.35}
+    .smi21-panel{margin-bottom:14px;padding:16px 18px}
+    .smi21-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+    .smi21-card{min-width:0;padding:11px;border:1px solid var(--line);border-radius:14px;background:rgba(5,16,29,.72);display:grid;gap:6px}
+    .smi21-card.proven{border-color:rgba(82,231,147,.38)}.smi21-card.active{border-color:rgba(88,199,255,.34)}.smi21-card.blocked{border-color:rgba(255,118,118,.42);background:rgba(50,14,18,.34)}.smi21-card.unknown{border-color:rgba(255,207,112,.28)}
+    .smi21-family{font-size:.55rem;text-transform:uppercase;letter-spacing:.08em;color:var(--blue);font-weight:800}
+    .smi21-name{font-size:.72rem;font-weight:800}.smi21-state{font-size:.58rem;font-weight:850;letter-spacing:.05em}.smi21-checks{color:var(--muted);font-size:.57rem;line-height:1.35}
+    @media(max-width:1100px){.smi21-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+    @media(max-width:760px){.smi21-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    @media(max-width:1100px){.signal-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+    @media(max-width:760px){.signal-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
     .panel{border:1px solid var(--line);background:linear-gradient(180deg,rgba(7,20,37,.86),rgba(4,12,24,.84));border-radius:24px;box-shadow:0 18px 60px rgba(0,0,0,.28),inset 0 0 0 1px rgba(255,255,255,.015);backdrop-filter:blur(16px)}
     .presence{min-height:470px;position:relative;overflow:hidden;padding:22px;display:grid;grid-template-columns:minmax(230px,.8fr) minmax(0,1.2fr);align-items:center}
     .presence::before{content:"";position:absolute;inset:0;background:
@@ -47,8 +63,8 @@
     .portrait-wrap{position:relative;display:grid;place-items:center;min-height:400px}
     .rings,.rings::before,.rings::after{position:absolute;border:1px solid rgba(88,199,255,.18);border-radius:50%;content:""}
     .rings{width:290px;height:290px}.rings::before{inset:24px;border-color:rgba(169,124,255,.24)}.rings::after{inset:53px;border-color:rgba(226,189,105,.28)}
-    .portrait{width:210px;height:330px;border-radius:38px;background:#071421 url('/static/oap/smi_global_intelligence_command_centre.png') center 16% / auto 620px no-repeat;border:1px solid rgba(84,180,255,.28);box-shadow:0 0 50px rgba(45,174,255,.14);position:relative;z-index:2}
-    .state-orb{position:absolute;bottom:28px;z-index:4;padding:8px 12px;border-radius:999px;border:1px solid rgba(82,231,147,.4);background:rgba(4,18,25,.92);color:#9ff2bf;font-size:.72rem;font-weight:800}
+    .portrait{width:min(100%,310px);height:390px;border-radius:38px;background:#071421;display:grid;place-items:center;overflow:hidden;border:1px solid rgba(84,180,255,.28);box-shadow:0 0 50px rgba(45,174,255,.14);position:relative;z-index:2}
+    .portrait img{width:100%;height:100%;object-fit:contain;object-position:center;display:block}\n    .state-orb{position:absolute;bottom:28px;z-index:4;padding:8px 12px;border-radius:999px;border:1px solid rgba(82,231,147,.4);background:rgba(4,18,25,.92);color:#9ff2bf;font-size:.72rem;font-weight:800}
     .mission-copy{position:relative;z-index:2;padding:14px}
     .mission-copy .kicker{font-size:.69rem;color:var(--gold);letter-spacing:.14em;text-transform:uppercase;font-weight:800}
     .mission-copy h2{font-size:clamp(2rem,4.7vw,4.6rem);line-height:.96;margin:10px 0 14px;letter-spacing:-.05em;max-width:800px}
@@ -82,12 +98,21 @@
     .intel-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.intel-head strong{font-size:.8rem}.signal{font-size:.66rem;color:#9ff2bf}
     .intel p{margin:6px 0 0;font-size:.68rem;color:var(--muted);line-height:1.4}
     .truth{margin-top:14px;padding:14px 16px;border-left:3px solid var(--gold);background:rgba(35,29,13,.42);border-radius:0 14px 14px 0;color:#d6c9a5;font-size:.72rem;line-height:1.5}
+
+    .inference-panel{margin-top:14px;padding:16px 18px}
+    .inference-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:14px}
+    .inference-state{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:13px;border:1px solid rgba(255,118,118,.34);background:rgba(50,14,18,.42);color:#ffadad;white-space:nowrap}
+    .inference-state.ready{border-color:rgba(82,231,147,.38);background:rgba(9,43,27,.38);color:#9ff2bf}
+    .inference-state .dot{font-size:.72rem}
+    .inference-copy{display:grid;gap:4px}.inference-copy span{color:var(--muted);font-size:.7rem;line-height:1.4}
+    .inference-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+    @media(max-width:760px){.inference-row{grid-template-columns:1fr}.inference-actions{justify-content:flex-start}}
     .footer{margin-top:14px;color:#6f8598;font-size:.65rem;text-align:center}
     @media(max-width:1050px){
       .hero{grid-template-columns:1fr}.presence{min-height:420px}.wide,.side{grid-column:span 12}.control-grid{grid-template-columns:repeat(4,1fr)}
     }
     @media(max-width:760px){
-      .shell{grid-template-columns:1fr}.rail{position:fixed;left:0;right:0;bottom:0;top:auto;width:auto;height:70px;flex-direction:row;padding:6px 8px;border-right:0;border-top:1px solid var(--line);overflow-x:auto}.crest{display:none}.rail nav{display:flex;gap:6px;margin:0}.rail a{min-width:68px;min-height:56px}.rail .final{margin:0}.main{padding:12px 10px 88px}.topbar{align-items:flex-start}.scope{max-width:48%}.hero{gap:10px}.presence{grid-template-columns:1fr;min-height:0;padding:14px}.portrait-wrap{min-height:280px}.portrait{width:160px;height:250px;background-size:auto 475px}.rings{width:220px;height:220px}.mission-copy{padding:8px}.mission-copy h2{font-size:2.4rem}.overview{padding:14px}.control-grid{grid-template-columns:repeat(2,1fr)}.stars{grid-template-columns:repeat(4,1fr)}.grid{gap:10px}.card{padding:14px}
+      .shell{grid-template-columns:1fr}.rail{position:fixed;left:0;right:0;bottom:0;top:auto;width:auto;height:70px;flex-direction:row;padding:6px 8px;border-right:0;border-top:1px solid var(--line);overflow-x:auto}.crest{display:none}.rail nav{display:flex;gap:6px;margin:0}.rail a{min-width:68px;min-height:56px}.rail .final{margin:0}.main{padding:12px 10px 88px}.topbar{align-items:flex-start}.scope{max-width:48%}.hero{gap:10px}.presence{grid-template-columns:1fr;min-height:0;padding:14px}.portrait-wrap{min-height:280px}.portrait{width:min(100%,240px);height:310px}.rings{width:220px;height:220px}.mission-copy{padding:8px}.mission-copy h2{font-size:2.4rem}.overview{padding:14px}.control-grid{grid-template-columns:repeat(2,1fr)}.stars{grid-template-columns:repeat(4,1fr)}.grid{gap:10px}.card{padding:14px}
     }
   </style>
 </head>
@@ -120,12 +145,38 @@
       </div>
     </header>
 
+    <section class="panel important-signals" aria-labelledby="important-signals-title">
+      <div class="section-title"><strong id="important-signals-title">🚨 Important Signals</strong><span>what matters first · live evidence only</span></div>
+      <div class="signal-grid">
+        {% for signal in command.important_signals %}
+        <a class="signal-card {{ signal.state|lower }}" href="{{ signal.href }}" aria-label="{{ signal.label }} — {{ signal.state }}">
+          <div class="signal-top"><strong>{{ signal.label }}</strong><span class="signal-state">{{ signal.state }}</span></div>
+          <div class="signal-summary">{{ signal.summary }}</div>
+        </a>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section class="panel smi21-panel" aria-labelledby="smi21-title">
+      <div class="section-title"><strong id="smi21-title">🧠 SMI 21</strong><span>3 families · 7 dimensions each · canonical evidence state</span></div>
+      <div class="smi21-grid">
+        {% for dimension in command.smi_21_dimensions %}
+        <a class="smi21-card {{ dimension.state|lower }}" href="/mission/intelligence" aria-label="{{ dimension.name }} — {{ dimension.state }}">
+          <span class="smi21-family">{{ dimension.family }}</span>
+          <span class="smi21-name">{{ dimension.name }}</span>
+          <span class="smi21-state">{{ dimension.state|upper }}</span>
+          <span class="smi21-checks">{{ dimension.checks|join(' · ') }}</span>
+        </a>
+        {% endfor %}
+      </div>
+    </section>
+
     <section class="hero">
       <article class="presence panel">
         <div class="portrait-wrap" aria-label="SMI Character">
           <div class="rings" aria-hidden="true"></div>
-          <div class="portrait" role="img" aria-label="Approved SMI character"></div>
-          <span class="state-orb">● READY · STATE-DRIVEN MOTION</span>
+          <div class="portrait"><img src="/static/oap/smi_global_intelligence_command_centre.png" alt="Existing SMI intelligence command centre artwork; full-body character asset not yet verified" loading="eager" decoding="async"></div>
+          <span class="state-orb">● CHARACTER DISPLAY · LIVE MOTION UNVERIFIED</span>
         </div>
         <div class="mission-copy">
           <div class="kicker">SMI · Character · Intelligence · Control</div>
@@ -142,8 +193,8 @@
       <aside class="overview panel">
         <div class="section-title"><strong>Mission to 100</strong><span>software evidence</span></div>
         <div class="score">
-          <div class="dial"><b>100%</b></div>
-          <div><strong>Software model ready</strong><small>{{ command.mission_to_100.signal_count }} signals · {{ command.mission_to_100.major_dimension_count }} dimensions · {{ command.mission_to_100.reviewer_count }} evidence reviewers. 777 remains an evidence seal, not decoration.</small></div>
+          <div class="dial"><b>—</b></div>
+          <div><strong>Mission completion unverified</strong><small>{{ command.mission_to_100.signal_count }} signals · {{ command.mission_to_100.major_dimension_count }} dimensions · {{ command.mission_to_100.reviewer_count }} evidence reviewers. 777 remains an evidence seal, not decoration.</small></div>
         </div>
         <div class="stars" aria-label="Seven evidence stars">
           <span class="star">★ Law</span><span class="star">★ Truth</span><span class="star">★ Build</span><span class="star">★ Security</span><span class="star">★ Recovery</span><span class="star">★ E2E</span><span class="star">★ Final</span>
@@ -154,8 +205,33 @@
           <div class="stat"><b>{{ command.brain.count }}</b><span>SMI brain count</span></div>
           <div class="stat"><b>{{ command.intelligence.worlds }}</b><span>Intelligence worlds</span></div>
         </div>
-        <div class="truth"><strong>Truth Mode:</strong> this page scores the approved software model only. Live/external runtime is intentionally excluded from this surface and cannot silently affect the software score.</div>
+        <div class="truth"><strong>Truth Mode:</strong> this page describes the approved software model, not verified mission completion. Live/external runtime is intentionally excluded from this surface and cannot silently affect the software score.</div>
       </aside>
+    </section>
+
+    <section class="panel card" aria-labelledby="captain-all-in-title">
+      <div class="section-title"><strong id="captain-all-in-title">🧭 SMI × Captain ALL IN</strong><span>One command surface · evidence before Green</span></div>
+      <p style="color:var(--muted);line-height:1.5;margin:0 0 12px">SMI directs intelligence priorities. Captain ALL IN coordinates authorised work; specialist roles do not imply independently running agents. Founder Final remains human-controlled.</p>
+      <div class="primary-actions" style="margin-top:0">
+        <a class="btn primary" href="{{ command.sovereign_ui.primary_route }}" aria-label="Talk to SMI about Captain ALL IN coordination">🧠 Talk to SMI</a>
+        <a class="btn" href="/mission/agents" aria-label="Open intelligence and specialist roles">◈ Specialists</a>
+        <a class="btn war" href="/mission/war-room" aria-label="Review evidence and Founder Final decisions">⚔ Evidence &amp; Founder Final</a>
+      </div>
+    </section>
+
+    <section class="panel card inference-panel" aria-live="polite" aria-labelledby="inference-title">
+      <div class="section-title"><strong id="inference-title">SMI Inference</strong><span id="inference-checked">Checking live readiness…</span></div>
+      <div class="inference-row">
+        <div class="inference-state" id="inference-state"><span class="dot">●</span><strong>Checking</strong></div>
+        <div class="inference-copy">
+          <strong id="inference-title-text">First-party inference</strong>
+          <span id="inference-detail">Checking local OAP inference and OAP Core worker.</span>
+        </div>
+        <div class="inference-actions">
+          <button class="btn" id="inference-refresh" type="button">↻ Check backend</button>
+          <a class="btn primary" href="{{ command.sovereign_ui.primary_route }}">🧠 Talk to SMI</a>
+        </div>
+      </div>
     </section>
 
     <section class="grid">
@@ -189,5 +265,46 @@
     <p class="footer">ONE WORLD · ONE FRONT DOOR · MANY SYSTEMS INSIDE · SMI remains one brain.</p>
   </main>
 </div>
+
+<script>
+(() => {
+  const state = document.getElementById('inference-state');
+  const detail = document.getElementById('inference-detail');
+  const checked = document.getElementById('inference-checked');
+  const refresh = document.getElementById('inference-refresh');
+  if (!state || !detail || !refresh) return;
+  const label = (ready) => ready ? 'READY' : 'BLOCKED';
+  async function check() {
+    refresh.disabled = true;
+    refresh.textContent = 'Checking…';
+    try {
+      const response = await fetch('/mission/smi/status', {credentials:'same-origin', cache:'no-store'});
+      if (!response.ok) throw new Error('status_http_' + response.status);
+      const payload = await response.json();
+      const inf = payload.inference || {};
+      const ready = inf.first_party_ready === true;
+      state.classList.toggle('ready', ready);
+      state.innerHTML = '<span class="dot">●</span><strong>' + label(ready) + '</strong>';
+      detail.textContent = ready
+        ? 'OAP-owned inference is available through local runtime or the OAP Core worker.'
+        : (inf.worker_recently_seen || inf.durable_worker_fresh)
+          ? 'OAP Core is configured; inference readiness is still being established.'
+          : 'OAP Core worker is not currently connected. Start the OAP Core worker to restore SMI inference.';
+      checked.textContent = 'Checked ' + new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+    } catch (error) {
+      state.classList.remove('ready');
+      state.innerHTML = '<span class="dot">●</span><strong>UNKNOWN</strong>';
+      detail.textContent = 'Dashboard status could not be read. Retry from this surface.';
+      checked.textContent = 'Status unavailable';
+    } finally {
+      refresh.disabled = false;
+      refresh.textContent = '↻ Check backend';
+    }
+  }
+  refresh.addEventListener('click', check);
+  check();
+  window.setInterval(check, 15000);
+})();
+</script>
 </body>
 </html>

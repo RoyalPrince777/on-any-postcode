@@ -20,6 +20,7 @@ from . import (
     mail_mailbox,
     mail_outbound,
     movement_intelligence,
+    oap_inference_gateway,
     personal_telecom,
     prince_sovereign_bank,
     sika_account_engine,
@@ -28,6 +29,8 @@ from . import (
     sika_payment_orchestrator,
     sika_production_evidence_store,
     smi_73_signal_field,
+    smi_chat_runtime,
+    smi_library_mission,
     war_room,
 )
 
@@ -78,10 +81,77 @@ def status() -> dict[str, Any]:
     mailbox = mail_mailbox.status()
     movement = movement_intelligence.movement_intelligence_status()
     mission_field = smi_73_signal_field.definition_status()
+    inference = oap_inference_gateway.status(probe=True)
+    smi_health = smi_chat_runtime.health()
+    mission_evaluation = smi_health.get("mission_to_100") or {}
+
+    smi_21_dimensions = tuple(
+        {
+            "id": dimension,
+            "name": dimension.replace("_", " ").title(),
+            "family": family.replace("_", " ").title(),
+            "state": str((mission_evaluation.get("dimensions") or {}).get(dimension, "unknown")),
+            "checks": tuple(checks),
+        }
+        for family, family_dimensions in smi_73_signal_field.DIMENSION_FAMILIES
+        for dimension, checks in family_dimensions
+    )
 
     war_summary = war_status.get("summary") or {}
     war_validation = war_status.get("validation") or {}
     autonomy = brain_status.get("autonomy") or {}
+
+    important_signals = (
+        {
+            "id": "inference",
+            "label": "SMI Inference",
+            "state": "READY" if inference.get("first_party_inference_ready") else "BLOCKED",
+            "summary": "First-party inference path and Home Node worker readiness.",
+            "href": "/mission/ollama",
+        },
+        {
+            "id": "signal_field",
+            "label": "73 Signal Field",
+            "state": "READY" if mission_field.get("signal_count") == 73 else "REVIEW",
+            "summary": "Canonical SMI signal field definition and truth boundary.",
+            "href": "/mission/intelligence",
+        },
+        {
+            "id": "runtime",
+            "label": "Runtime",
+            "state": "READY" if runtime.get("universal_runtime_green") else "REVIEW",
+            "summary": "Bounded runtime evidence remains separate from live claims.",
+            "href": "/mission/war-room",
+        },
+        {
+            "id": "war_room",
+            "label": "War Room",
+            "state": "READY" if war_validation.get("passed") else "REVIEW",
+            "summary": "Challenge, evidence, recovery and Founder review.",
+            "href": "/mission/war-room",
+        },
+        {
+            "id": "movement",
+            "label": "Movement",
+            "state": "READY" if movement.get("architecture_passed") else "REVIEW",
+            "summary": "Movement architecture and owned route intelligence.",
+            "href": "/movement",
+        },
+        {
+            "id": "learning",
+            "label": "Learning",
+            "state": "READY" if any(part.get("id") == "learn" for part in ai_behaviour_protocol.AI_BEHAVIOUR_PARTS) else "REVIEW",
+            "summary": "Bounded learning with receipts; no self-authorised change.",
+            "href": "/mission/improvement",
+        },
+        {
+            "id": "human_authority",
+            "label": "Human Authority",
+            "state": "FINAL",
+            "summary": "SMI cannot approve itself; Founder Final remains human.",
+            "href": "/mission/war-room",
+        },
+    )
 
     return {
         "component": "SMI Founder Command Dashboard",
@@ -117,6 +187,19 @@ def status() -> dict[str, Any]:
             "runtime_verified": int(war_summary.get("runtime_verified") or 0),
             "operationally_certified": int(war_summary.get("operationally_certified") or 0),
         },
+        "inference": {
+            "first_party_ready": bool(inference.get("first_party_inference_ready")),
+            "local_reachable": bool((inference.get("home_node") or {}).get("reachable")),
+            "local_model_available": bool((inference.get("home_node") or {}).get("model_available")),
+            "local_reason": str((inference.get("home_node") or {}).get("reason") or ""),
+            "bridge_configured": bool((inference.get("home_node_bridge") or {}).get("configured")),
+            "worker_recently_seen": bool((inference.get("home_node_bridge") or {}).get("worker_recently_seen")),
+            "durable_worker_fresh": bool((inference.get("home_node_bridge") or {}).get("durable_worker_fresh")),
+            "fallback_configured": bool(inference.get("compatibility_fallback_configured")),
+            "truth": "FIRST_PARTY_READY" if inference.get("first_party_inference_ready") else "FIRST_PARTY_BLOCKED",
+        },
+        "important_signals": important_signals,
+        "smi_21_dimensions": smi_21_dimensions,
         "risk_router": risk,
         "bank": {
             "name": bank_identity.get("name"),
@@ -174,7 +257,7 @@ def status() -> dict[str, Any]:
                 "id": "interaction",
                 "name": "Interaction",
                 "href": "/linkup",
-                "summary": "Phone, Walkie-Talkie, Messages, My Line and OAP Mail. Full inbox/receive Mail remains a build gap.",
+                "summary": "Phone, PTT, Messages, My Line and OAP Mail. Full inbox/receive Mail remains a build gap.",
             },
             {
                 "id": "control",
@@ -205,7 +288,7 @@ def status() -> dict[str, Any]:
             "phone": {"href": "/linkup?intent=link-call", "built": True},
             "incoming": {"href": "/linkup/incoming", "built": True},
             "recents": {"href": "/linkup/calls/recents", "built": True},
-            "walkie_talkie": {"href": "/linkup?intent=ptt", "built": True},
+            "walkie_talkie": {"href": "/ptt", "built": True},
             "messages": {"href": "/linkup?intent=message", "built": True},
             "contacts": {"href": "/linkup", "built": True},
             "my_line": {"href": "/my-line", "built": True},
@@ -312,6 +395,7 @@ def status() -> dict[str, Any]:
                 },
             ),
         },
+        "library_mission": smi_library_mission.status(),
         "mission_to_100": {
             "signal_count": mission_field.get("signal_count"),
             "major_dimension_count": mission_field.get("major_dimension_count"),

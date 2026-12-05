@@ -9,7 +9,7 @@ def test_smi_command_dashboard_composes_canonical_sources():
     assert command["component"] == "SMI Founder Command Dashboard"
     assert command["brain"]["count"] == 1
     assert command["brain"]["regions"] == 14
-    assert command["brain"]["lenses"] == 26
+    assert command["brain"]["lenses"] == 28
     assert command["intelligence"]["worlds"] == 7
     assert command["intelligence"]["agents"] == 78
     assert command["bank"]["software_controls_present"] is True
@@ -136,7 +136,7 @@ def test_smi_home_cockpit_is_low_noise_and_route_backed():
         "brain", "graphs", "monitors", "signals", "incoming", "nexus"
     ]
     assert command["interaction"]["phone"]["href"] == "/linkup?intent=link-call"
-    assert command["interaction"]["walkie_talkie"]["href"] == "/linkup?intent=ptt"
+    assert command["interaction"]["walkie_talkie"]["href"] == "/ptt"
     assert command["interaction"]["messages"]["href"] == "/linkup?intent=message"
     assert command["interaction"]["my_line"]["href"] == "/my-line"
 
@@ -201,3 +201,32 @@ def test_smi_home_renders_clear_control_functions_and_founder_final_route(client
     assert 'href="/mission/improvement"' in page
     assert 'href="/mission/organism"' in page
     assert "clear function · real route · named owner" in page
+
+
+def test_smi_command_dashboard_exposes_truthful_inference_readiness():
+    command = smi_command_dashboard.status()
+    inference = command["inference"]
+    assert set(inference) == {
+        "first_party_ready", "local_reachable", "local_model_available",
+        "local_reason", "bridge_configured", "worker_recently_seen",
+        "durable_worker_fresh", "fallback_configured", "truth",
+    }
+    assert inference["truth"] in {"FIRST_PARTY_READY", "FIRST_PARTY_BLOCKED"}
+
+
+def test_smi_command_dashboard_front_surface_has_backend_controls(client):
+    page = client.get("/mission/smi").get_data(as_text=True)
+    assert "SMI Inference" in page
+    assert "Check backend" in page
+    assert "Talk to SMI" in page
+    assert "Start the OAP Core worker" in page
+
+
+
+def test_smi_command_dashboard_puts_important_signals_first():
+    command = smi_command_dashboard.status()
+    signals = command["important_signals"]
+    assert len(signals) == 7
+    assert signals[0]["id"] == "inference"
+    assert signals[0]["label"] == "SMI Inference"
+    assert signals[-1]["id"] == "human_authority"
