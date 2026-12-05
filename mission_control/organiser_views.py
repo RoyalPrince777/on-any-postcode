@@ -9,6 +9,7 @@ from . import (
     connectivity_briefs,
     engineering_dispatch,
     native_truth21,
+    offline_native_capabilities,
     organiser_schedules,
     public_store,
     smi_archive,
@@ -92,6 +93,7 @@ def _page(*, error: str = "", form: dict[str, object] | None = None, status: int
             conversation_history=conversation_history,
             engineering_receipt=engineering_receipt,
             native_acceptance_capability=engineering_dispatch.offline_acceptance_capability(),
+            offline_native=offline_native_capabilities.status(),
             native_truth21=native_truth21.project_native_truth21(
                 engineering_receipt=engineering_receipt,
             ),
