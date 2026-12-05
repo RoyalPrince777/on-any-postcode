@@ -530,7 +530,23 @@ def tda_private_game(asset="index.html"):
                                 response.direct_passthrough = False
                                 page = response.get_data(as_text=True)
                                 marker = '<script src="game.js"></script>'
-                                if page.count(marker) == 1 and page.count("</body>") == 1:
+                                # Majestic loads its own assets sequentially and owns its controls.
+                                # Register before the first frame; do not inject legacy control CSS.
+                                master_loader = "window.TDA={paused:true" in page and "'tda:ready'" in page and "'game.js'" in page
+                                if master_loader and page.count("</head>") == 1:
+                                    bootstrap = (
+                                        '<script>window.addEventListener("tda:ready",function(){'
+                                        'var s=document.createElement("script");'
+                                        's.src="/mission/tda/retail-overlay.js";'
+                                        'document.head.appendChild(s);'
+                                        '},{once:true});</script>'
+                                    )
+                                    if bootstrap not in page:
+                                        page = page.replace("</head>", bootstrap + "</head>", 1)
+                                    response.set_data(page)
+                                    response.headers.pop("ETag", None)
+                                    response.headers.pop("Last-Modified", None)
+                                elif page.count(marker) == 1 and page.count("</body>") == 1:
                                     script = '<script src="/mission/tda/retail-overlay.js"></script>'
                                     styles = '<link rel="stylesheet" href="/mission/tda/mobile-controls.css">'
                                     if script not in page:
