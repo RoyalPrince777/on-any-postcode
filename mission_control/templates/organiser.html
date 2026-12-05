@@ -89,6 +89,36 @@ tests/test_offline_engineering_acceptance.py</textarea>
       </p>
     </section>
 
+
+    <section class="mc-panel" id="native-truth-21" aria-labelledby="native-truth21-heading">
+      <div class="mc-section-heading">
+        <div><p class="mc-eyebrow">SMI CC · existing HRM 7-7-7 contract</p><h2 id="native-truth21-heading">Truth Mode · 21 native governance checks</h2></div>
+        <span class="mc-lock-badge">Founder private · evidence only</span>
+      </div>
+      <p class="org-boundary">These are 21 canonical Mind, Body and Soul checks, <strong>not 21 proven independent worker processes</strong>. A source file, CI success, agent name or green UI icon is not native proof. Each check requires a matched exact-revision receipt plus independent Commander, Guardian and HRM acceptance before Verified.</p>
+      <div class="org-meta" aria-label="21 check summary">
+        <span>Verified: {{ native_truth21.counts.Verified }} / 21</span>
+        <span>Incomplete: {{ native_truth21.counts.Incomplete }}</span>
+        <span>Failed: {{ native_truth21.counts.Failed }}</span>
+        <span>Unknown: {{ native_truth21.counts.Unknown }}</span>
+        <span>Existing engineering job result: {{ native_truth21.engineering_test_status }}</span>
+      </div>
+      <div class="org-grid" role="list" aria-label="Native 21 evidence status">
+        {% for check in native_truth21.checks %}
+          <article class="org-card" role="listitem" data-native-check="{{ check.id }}">
+            <div class="org-meta">{{ "%02d"|format(loop.index) }} · {{ check.plane }}</div>
+            <h3>{{ check.name }}</h3>
+            <p class="org-state {{ 'org-state--green' if check.status == 'Verified' else 'org-state--locked' }}">{{ {'Verified':'🟢','Incomplete':'🟣','Failed':'🔴','Unknown':'⚪'}[check.status] }} {{ check.status }}</p>
+            <div class="org-meta">
+              {% if check.evidence_ref %}<span>Evidence reference: {{ check.evidence_ref }}</span>
+              {% else %}<span>No verified check-specific runtime receipt</span>{% endif %}
+            </div>
+          </article>
+        {% endfor %}
+      </div>
+      <p class="org-boundary">The 21 checks are read-only Truth Mode. They do not dispatch agents, grant A5 authority, execute code or certify port 5000, the Redmi A5, offline operation, or production readiness. Founder Final.</p>
+    </section>
+
     <section class="mc-panel" id="council">
       <div class="mc-section-heading"><div><p class="mc-eyebrow">Distinct review roles</p><h2>SMI Council</h2></div><span class="mc-lock-badge">Founder Final</span></div>
       <div class="org-grid">
