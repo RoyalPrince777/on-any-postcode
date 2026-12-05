@@ -206,3 +206,31 @@ def test_organiser_selected_job_does_not_fallback_to_someone_elses_latest(monkey
     ).get_data(as_text=True)
     assert "Unknown" in page
     assert "job_not_found_for_owner" not in page
+
+
+def test_organiser_disables_native_execution_without_local_checkout(monkeypatch):
+    monkeypatch.setenv("OAP_LOCAL_MODE", "false")
+    page = _client(monkeypatch).get("/mission/organiser").get_data(as_text=True)
+    assert 'data-native-acceptance-gate="locked"' in page
+    assert 'disabled aria-disabled="true"' in page
+    assert "Native acceptance locked" in page
+    assert "Verified: 0 / 21" in page
+
+
+def test_local_native_acceptance_request_control_is_not_worker_certification(monkeypatch, tmp_path):
+    from mission_control import engineering_dispatch
+
+    (tmp_path / ".git").mkdir()
+    monkeypatch.setattr(
+        engineering_dispatch, "__file__",
+        str(tmp_path / "mission_control" / "engineering_dispatch.py"),
+    )
+    monkeypatch.setenv("OAP_LOCAL_MODE", "true")
+    gate = engineering_dispatch.offline_acceptance_capability()
+    assert gate["request_allowed"] is True
+    assert gate["worker_verified"] is False
+    page = _client(monkeypatch).get("/mission/organiser").get_data(as_text=True)
+    assert 'data-native-acceptance-gate="requestable"' in page
+    assert "Run bounded native acceptance" in page
+    assert 'disabled aria-disabled="true"' not in page
+    assert "Verified: 0 / 21" in page
