@@ -164,3 +164,45 @@ def test_organiser_exposes_21_native_truth_gates_without_fake_green(monkeypatch)
     assert "Unknown: 21" in page
     assert "not 21 proven independent worker processes" in page
     assert response.headers["Cache-Control"] == "no-store"
+
+
+def test_organiser_shows_latest_owned_native_failure_without_false_21_green(monkeypatch):
+    from mission_control import engineering_dispatch
+
+    client = _client(monkeypatch)
+    seen = []
+    def latest(*, identity_id):
+        seen.append(identity_id)
+        return {
+            "job_id": "22222222-2222-4222-8222-222222222222",
+            "queue_state": "DEAD_LETTER",
+            "test_status": "Failed",
+            "error_code": "engineeringgateerror",
+            "revision": "a" * 40,
+            "independent_verification": False,
+        }
+    monkeypatch.setattr(engineering_dispatch, "latest_offline_acceptance_status", latest)
+    page = client.get("/mission/organiser").get_data(as_text=True)
+    assert seen == ["11111111-1111-4111-8111-111111111111"]
+    assert "Native job Truth Mode:" in page
+    assert "DEAD_LETTER" in page
+    assert "Failure code engineeringgateerror" in page
+    assert "Verified: 0 / 21" in page
+    assert "Unknown: 21" in page
+
+
+def test_organiser_selected_job_does_not_fallback_to_someone_elses_latest(monkeypatch):
+    from mission_control import engineering_dispatch
+
+    client = _client(monkeypatch)
+    def denied(**kwargs):
+        raise PermissionError("job_not_found_for_owner")
+    def no_latest(**kwargs):
+        raise AssertionError("selected failed lookup must not fall back")
+    monkeypatch.setattr(engineering_dispatch, "offline_acceptance_status", denied)
+    monkeypatch.setattr(engineering_dispatch, "latest_offline_acceptance_status", no_latest)
+    page = client.get(
+        "/mission/organiser?engineering_job=22222222-2222-4222-8222-222222222222"
+    ).get_data(as_text=True)
+    assert "Unknown" in page
+    assert "job_not_found_for_owner" not in page
