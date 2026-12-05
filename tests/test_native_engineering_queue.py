@@ -202,3 +202,76 @@ def test_owner_scoped_engineering_receipt_requires_real_matching_worker_evidence
     assert result["receipt_revision_matched"] is (expected_status == "passed")
     assert result["independent_verification"] is False
     assert result["production_approved"] is False
+
+
+def test_latest_owner_scoped_native_job_uses_existing_receipt(monkeypatch):
+    from contextlib import contextmanager
+
+    from mission_control import postgres_db
+
+    seen = []
+    job_id = "22222222-2222-4222-8222-222222222222"
+
+    class Connection:
+        def execute(self, statement, values):
+            assert "job_type='ENGINEERING_ACCEPTANCE'" in statement
+            assert "payload->>'identity_id'=%s" in statement
+            assert "ORDER BY created_at DESC" in statement
+            assert values == (IDENTITY,)
+            seen.append("owner_query")
+            return self
+
+        def fetchone(self):
+            return (job_id,)
+
+    @contextmanager
+    def connect(*, readonly=False):
+        assert readonly
+        yield Connection()
+
+    monkeypatch.setattr(postgres_db, "connect", connect)
+    monkeypatch.setattr(
+        engineering_dispatch,
+        "offline_acceptance_status",
+        lambda *, identity_id, job_id: {
+            "queue_state": "DEAD_LETTER",
+            "test_status": "Failed",
+            "job_id": job_id,
+            "owner": identity_id,
+        },
+    )
+    result = engineering_dispatch.latest_offline_acceptance_status(
+        identity_id=IDENTITY,
+    )
+    assert seen == ["owner_query"]
+    assert result["owner"] == IDENTITY
+    assert result["job_id"] == job_id
+    assert result["test_status"] == "Failed"
+
+
+def test_missing_native_job_is_unknown_not_green(monkeypatch):
+    from contextlib import contextmanager
+
+    from mission_control import postgres_db
+
+    class Connection:
+        def execute(self, statement, values):
+            assert values == (IDENTITY,)
+            return self
+
+        def fetchone(self):
+            return None
+
+    @contextmanager
+    def connect(*, readonly=False):
+        assert readonly
+        yield Connection()
+
+    monkeypatch.setattr(postgres_db, "connect", connect)
+    assert engineering_dispatch.latest_offline_acceptance_status(
+        identity_id=IDENTITY,
+    ) == {
+        "queue_state": "Unknown",
+        "test_status": "Unknown",
+        "independent_verification": False,
+    }
