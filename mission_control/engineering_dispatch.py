@@ -171,8 +171,10 @@ def offline_acceptance_status(*, identity_id: str, job_id: str) -> dict[str, obj
     evidence = row[3] if isinstance(row[3], dict) else (
         json.loads(row[3]) if isinstance(row[3], str) else {}
     )
-    execution = evidence.get("acceptance", {}) if isinstance(evidence, dict) else {}
-    native_task = evidence.get("native_task", {}) if isinstance(evidence, dict) else {}
+    if not isinstance(evidence, dict):
+        evidence = {}
+    execution = evidence.get("acceptance", {})
+    native_task = evidence.get("native_task", {})
     if not isinstance(execution, dict):
         execution = {}
     if not isinstance(native_task, dict):
