@@ -1,6 +1,6 @@
 """Native offline path must expose capability evidence without fake Green."""
 
-from mission_control import offline_native_capabilities, oap_inference_gateway
+from mission_control import oap_inference_gateway, offline_native_capabilities
 
 
 def _local_gate(monkeypatch, *, allowed=False):
