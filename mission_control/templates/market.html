@@ -1,5 +1,4 @@
 <!doctype html>
-<!-- OAP Market exact-head governed proof marker: dedicated surface -->
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -8,17 +7,15 @@
   <title>OAP Market</title>
   <link rel="stylesheet" href="{{ url_for('public_stylesheet') }}">
   <style>
-    .market-shell{display:grid;gap:18px}
-    .market-hero{display:grid;gap:10px}
+    .market-shell{display:grid;gap:18px;max-width:1240px;margin:0 auto}
+    .market-hero{display:grid;gap:10px;padding:clamp(20px,4vw,38px);border-radius:22px}
     .market-hero h1{margin:0}
     .market-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center}
     .market-toolbar input{min-width:0}
-    .market-chip-row{display:flex;gap:8px;flex-wrap:wrap}
-    .market-chip{display:inline-flex;align-items:center;padding:8px 11px;border:1px solid var(--mc-line);border-radius:999px;text-decoration:none;color:var(--mc-text);background:var(--mc-panel-soft)}
-    .market-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
-    .market-card{display:grid;gap:10px;padding:16px;border:1px solid var(--mc-line);border-radius:18px;background:var(--mc-panel-soft)}
+    .market-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:16px}
+    .market-card{display:grid;gap:12px;padding:20px;min-width:0;border:1px solid var(--mc-line);border-radius:18px;background:var(--mc-panel-soft)}
     .market-card h2,.market-card h3,.market-card p{margin:0}
-    .market-price{font-size:1.2rem;font-weight:800}
+    .market-price{font-size:1.2rem;font-weight:800;font-variant-numeric:tabular-nums}
     .market-meta{font-size:.9rem;color:var(--mc-muted)}
     .market-actions{display:flex;gap:8px;flex-wrap:wrap}
     .market-notice{padding:12px 14px;border:1px solid rgba(215,183,89,.25);border-radius:14px;background:rgba(33,27,11,.45)}
@@ -32,6 +29,10 @@
     .market-status{font-weight:800}
     .market-danger{border-color:rgba(255,100,100,.45)}
     .market-hidden{display:none!important}
+    .market-hero h2{font-size:clamp(1.5rem,3vw,2.3rem);letter-spacing:-.035em}
+    .market-card h3{font-size:1.12rem;line-height:1.3}
+    .market-card:focus-within{outline:2px solid var(--mc-line);outline-offset:2px}
+    
     @media(max-width:720px){
       .market-toolbar{grid-template-columns:1fr}
       .market-toolbar .mc-secondary-link,.market-toolbar .mc-primary{width:100%;justify-content:center}
@@ -44,29 +45,34 @@
   <header class="mc-workspace-header">
     <div>
       <p class="mc-eyebrow">OAP World / Market</p>
-      <h1>Market</h1>
+      <h1>OAP Market</h1>
       <p>{{ capability.purpose }}</p><p>Discover local products and Certified merchants.</p>
     </div>
     <div class="mc-header-actions">
       <a class="mc-secondary-link" href="{{ url_for('the_spot_front_door') }}">The Spot</a>
       {% if mine_view %}
-      <a class="mc-secondary-link" href="{{ request.path }}">Public Market</a>
+      <a class="mc-secondary-link" href="{{ request.path }}">View Public Market</a>
       {% elif auth_user %}
       <a class="mc-secondary-link" href="{{ request.path }}?mine=1">My Market</a>
       {% else %}
-      <a class="mc-secondary-link" href="{{ url_for('auth_page', next=request.path) }}">Enter My World</a>
+      <a class="mc-secondary-link" href="{{ url_for('auth_page', next=(request.path ~ '?mine=1') if request.args.get('mine') == '1' else request.path) }}">Enter My World</a>
       {% endif %}
     </div>
   </header>
 
   <main class="mc-workspace market-shell">
+    <nav class="mc-panel market-actions" aria-label="Market menu">
+      <a class="mc-secondary-link" href="#market-browse-title">Search</a>
+      <a class="mc-secondary-link" href="#market-listings-title">Products</a>
+      <a class="mc-secondary-link" href="#basket">Basket</a>
+    </nav>
     {% if mine_view %}
     <section class="mc-panel market-notice" aria-label="My Market private view">
       <strong>My Market</strong> · Your private order and merchant controls. Public shoppers do not see this management view.
       <div class="market-actions" style="margin-top:10px">
         <a class="mc-secondary-link" href="#orders">My Orders</a>
+        <a class="mc-secondary-link" href="#my-pod-store">My POD Store</a>
         <a class="mc-secondary-link" href="#sell">Sell on OAP</a>
-        <a class="mc-secondary-link" href="{{ request.path }}">View Public Market</a>
       </div>
     </section>
     {% endif %}
@@ -74,22 +80,17 @@
       <p class="mc-eyebrow">{{ 'My Market · Orders · Seller' if mine_view else 'Browse · Local · Trusted' }}</p>
       <h2 id="market-browse-title">{{ 'Your Market workspace' if mine_view else 'Find what you need' }}</h2>
       <form class="market-toolbar" method="get" action="{{ request.path }}">
+        {% if mine_view %}<input type="hidden" name="mine" value="1">{% endif %}
         <label class="sr-only" for="market-search">Search Market</label>
-        <input id="market-search" name="q" value="{{ request.args.get('q','') }}" placeholder="Search products, sellers or places">
+        <input id="market-search" name="q" value="{{ request.args.get('q','') }}" placeholder="Search products and shops">
         <button class="mc-primary" type="submit">Search</button>
-        <a class="mc-secondary-link" href="{{ request.path }}">Clear</a>
+        <a class="mc-secondary-link" href="{{ request.path }}{{ '?mine=1' if mine_view else '' }}">Clear</a>
       </form>
-      <div class="market-chip-row" aria-label="Market shortcuts">
-        <span class="market-chip">📍 Local</span>
-        <span class="market-chip">🏪 Businesses</span>
-        <span class="market-chip">🛍️ Products</span>
-        <span class="market-chip">⭐ Reviews</span>
-      </div>
     </section>
 
     <section class="mc-panel" aria-labelledby="market-listings-title">
       <div class="market-actions">
-        <h2 id="market-listings-title">Listings</h2>
+        <h2 id="market-listings-title">Shop products</h2>
       </div>
       {% set query = request.args.get('q','')|lower|trim %}
       {% set visible = namespace(count=0) %}
@@ -109,13 +110,13 @@
             <p class="market-meta">{{ product.seller }}</p>
             {% if supplier.get('made_to_order') %}
             <p class="market-meta">🧵 Made to order · {{ supplier.get('garment_type') or 'garment' }}</p>
-            <p class="market-meta">Fulfilment setup · {{ supplier.get('fulfilment_state') }}</p>
+            {% if mine_view %}<p class="market-meta">Fulfilment setup · {{ supplier.get('fulfilment_state') }}</p>{% endif %}
             {% if supplier.get('sizes') %}<p class="market-meta">Sizes · {{ supplier.get('sizes')|join(', ') }}</p>{% endif %}
             {% if supplier.get('colors') %}<p class="market-meta">Colours · {{ supplier.get('colors')|join(', ') }}</p>{% endif %}
             {% endif %}
             <p class="market-meta">{% if rs.get('count') %}⭐ {{ rs.get('average') }}/5 · {{ rs.get('count') }} review{{ '' if rs.get('count') == 1 else 's' }}{% else %}No reviews yet{% endif %}</p>
             <div class="market-actions">
-              <a class="mc-secondary-link" href="{{ request.path }}?product={{ product.product_id }}">View item</a>
+              <a class="mc-secondary-link" href="{{ request.path }}?product={{ product.product_id }}{{ '&mine=1' if mine_view else '' }}">View item</a>
               {% if supplier and not supplier.get('order_intent_allowed') %}
               <span class="market-notice">Ordering unavailable for this item.</span>
               {% elif auth_user %}
@@ -173,6 +174,7 @@
         <button id="market-clear-basket" class="mc-secondary-link" type="button">Clear Basket</button>
       </div>
       <p id="market-checkout-status" class="market-meta" role="status" aria-live="polite"></p>
+      {% if mine_view %}<p class="market-meta"><a href="{{ request.path }}?mine=1#orders">My Orders · verify an outstanding request before retrying</a></p>{% endif %}
       {% else %}
       <p class="market-notice">Browsing is public. Enter My World only when you want to create an order.</p>
       {% endif %}
@@ -280,12 +282,15 @@
     {% endif %}
 
   </main>
+  {% if auth_user %}
   <script>
   (() => {
     const authenticated = {{ 'true' if auth_user else 'false' }};
     if (!authenticated) return;
     const csrf = {{ oap_csrf_token|tojson }};
-    const keyName = 'oap-market-basket-v1';
+    // Keep basket and retry keys separate for each signed-in identity. Do not
+    // migrate the old unscoped basket: it may belong to another account.
+    const keyName = 'oap-market-basket-v2:' + {{ (auth_user['id'] if auth_user else '')|tojson }};
     const basketList = document.getElementById('market-basket-list');
     const status = document.getElementById('market-checkout-status');
     const ordersList = document.getElementById('market-order-list');
@@ -295,6 +300,9 @@
     const recovery = document.getElementById('market-recovery');
     const stopButton = document.getElementById('market-stop-transaction');
     let activeTransactionId = null;
+    let orderDetailRequestId = 0;
+    let ordersRequestId = 0;
+    let checkoutInProgress = false;
 
     const loadBasket = () => {
       try {
@@ -320,13 +328,22 @@
         row.querySelector('.market-meta').textContent = money(item.currency, item.price);
         const qty = row.querySelector('input');
         qty.value = item.quantity;
+        qty.disabled = checkoutInProgress || Boolean(item.order_attempted);
+        row.querySelector('button').disabled = checkoutInProgress || Boolean(item.order_attempted);
+        if (item.order_attempted) {
+          row.querySelector('.market-meta').textContent += ' · Order request sent; review your order history or retry unchanged';
+        }
         qty.addEventListener('change', () => {
           const next = loadBasket();
+          if (checkoutInProgress || !next[index] || next[index].order_attempted) return;
           next[index].quantity = Math.min(99, Math.max(1, Number(qty.value) || 1));
+          next[index].idempotency_key = null;
           saveBasket(next); renderBasket();
         });
         row.querySelector('button').addEventListener('click', () => {
-          const next = loadBasket(); next.splice(index, 1); saveBasket(next); renderBasket();
+          const next = loadBasket();
+          if (checkoutInProgress || !next[index] || next[index].order_attempted) return;
+          next.splice(index, 1); saveBasket(next); renderBasket();
         });
         basketList.appendChild(row);
       });
@@ -334,9 +351,18 @@
 
     document.querySelectorAll('.market-add').forEach(button => {
       button.addEventListener('click', () => {
+        if (checkoutInProgress) return;
         const basket = loadBasket();
         const found = basket.find(item => item.product_id === button.dataset.productId);
-        if (found) found.quantity = Math.min(99, found.quantity + 1);
+        if (found?.order_attempted) {
+          status.textContent = 'This product has an outstanding order request. Review your order history or retry unchanged.';
+          return;
+        }
+        if (!found && basket.length >= 20) {
+          status.textContent = 'Basket limit reached (20 products). Remove an item before adding another.';
+          return;
+        }
+        if (found) { found.quantity = Math.min(99, found.quantity + 1); found.idempotency_key = null; }
         else basket.push({
           product_id: button.dataset.productId,
           name: button.dataset.name,
@@ -350,7 +376,10 @@
     });
 
     document.getElementById('market-clear-basket')?.addEventListener('click', () => {
-      saveBasket([]); renderBasket(); status.textContent = 'Basket cleared.';
+      if (checkoutInProgress) return;
+      const pending = loadBasket().filter(item => item.order_attempted);
+      saveBasket(pending); renderBasket();
+      status.textContent = pending.length ? 'Unsubmitted items cleared. Outstanding order requests retained for safe retry.' : 'Basket cleared.';
     });
 
     async function jsonFetch(url, options = {}) {
@@ -360,20 +389,59 @@
         headers['X-OAP-CSRF'] = csrf;
       }
       const response = await fetch(url, Object.assign({}, options, {headers}));
-      const payload = await response.json().catch(() => ({}));
+      let payload;
+      try {
+        payload = await response.json();
+      } catch (_) {
+        throw new Error('Market API returned an invalid response. Verify the request before retrying.');
+      }
       if (!response.ok) throw new Error(payload?.error?.message || payload?.error?.code || 'Request failed');
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+        throw new Error('Market API returned an unexpected response. Verify the request before retrying.');
+      }
       return payload;
     }
 
+    const checkoutButton = document.getElementById('market-checkout');
     document.getElementById('market-checkout')?.addEventListener('click', async () => {
+      if (checkoutButton.disabled || checkoutInProgress) return;
       const basket = loadBasket();
       if (!basket.length) { status.textContent = 'Basket is empty.'; return; }
+      // Persist each key before contacting the server. A lost response must not
+      // generate a fresh order identifier when the buyer retries.
+      // Order retries require a stable, unpredictable key. Never fall back to
+      // Math.random or send an order without browser cryptographic randomness.
+      const secureKey = () => {
+        if (!globalThis.crypto?.getRandomValues) throw new Error('Secure order identifiers are unavailable in this browser.');
+        const bytes = new Uint8Array(16);
+        globalThis.crypto.getRandomValues(bytes);
+        return 'market-' + Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+      };
+      try {
+        basket.forEach(item => {
+          if (!item.idempotency_key) item.idempotency_key = secureKey();
+        });
+      } catch (error) {
+        status.textContent = error.message;
+        return;
+      }
+      saveBasket(basket);
+      checkoutInProgress = true;
+      checkoutButton.disabled = true;
+      document.getElementById('market-clear-basket').disabled = true;
+      renderBasket();
       status.textContent = 'Creating order…';
-      const created = [];
+      let created = 0;
       try {
         for (const item of basket) {
-          const key = 'market-' + item.product_id + '-' + Date.now() + '-' + created.length;
-          const result = await jsonFetch('/mission/organs/market/orders', {
+          const pendingBeforeSend = loadBasket();
+          const active = pendingBeforeSend.find(line => line.product_id === item.product_id && line.idempotency_key === item.idempotency_key);
+          if (!active) throw new Error('Basket changed while ordering; review your order history before retrying.');
+          active.order_attempted = true;
+          saveBasket(pendingBeforeSend);
+          renderBasket();
+          const key = item.idempotency_key;
+          await jsonFetch('/mission/organs/market/orders', {
             method:'POST',
             body:JSON.stringify({
               product_id:item.product_id,
@@ -381,21 +449,37 @@
               idempotency_key:key
             })
           });
-          created.push(result);
+          created += 1;
+          // An acknowledged order must not remain in the basket after a later failure.
+          const pending = loadBasket();
+          const index = pending.findIndex(line => line.product_id === item.product_id);
+          if (index !== -1) {
+            pending.splice(index, 1);
+            saveBasket(pending);
+            renderBasket();
+          }
         }
-        saveBasket([]); renderBasket();
-        status.textContent = created.length + ' order' + (created.length === 1 ? '' : 's') + ' created.';
+        status.textContent = created + ' order' + (created === 1 ? '' : 's') + ' created.';
         await refreshOrders();
       } catch (error) {
-        status.textContent = 'Order could not be created: ' + error.message;
+        status.textContent = created
+          ? created + ' order' + (created === 1 ? '' : 's') + ' created; remaining items kept in basket. ' + {{ ('Check My Orders before retrying.' if mine_view else 'Check order history before retrying.')|tojson }} + ' ' + error.message
+          : 'Order could not be created. ' + {{ ('Check My Orders before retrying:' if mine_view else 'Check order history before retrying:')|tojson }} + ' ' + error.message;
+      } finally {
+        checkoutInProgress = false;
+        checkoutButton.disabled = false;
+        document.getElementById('market-clear-basket').disabled = false;
+        renderBasket();
       }
     });
 
     async function refreshOrders() {
       if (!ordersList) return;
+      const requestId = ++ordersRequestId;
       ordersList.innerHTML = '<div class="market-empty">Loading…</div>';
       try {
         const data = await jsonFetch('/mission/organs/market/orders');
+        if (requestId !== ordersRequestId) return;
         const txByOrder = new Map((data.transactions || []).map(tx => [tx.order_id, tx]));
         ordersList.innerHTML = '';
         if (!(data.orders || []).length) {
@@ -414,24 +498,35 @@
           ordersList.appendChild(row);
         });
       } catch (error) {
-        ordersList.innerHTML = '<div class="market-empty">Orders unavailable: ' + error.message + '</div>';
+        if (requestId !== ordersRequestId) return;
+        // Error text may originate from a server response. Never parse it as HTML.
+        const notice = document.createElement('div');
+        notice.className = 'market-empty';
+        notice.textContent = 'Orders unavailable: ' + error.message;
+        ordersList.replaceChildren(notice);
       }
     }
 
     async function showOrder(orderId, transactionId) {
+      // A failed or superseded detail request must never leave STOP targeting
+      // a previously selected transaction.
+      const requestId = ++orderDetailRequestId;
+      activeTransactionId = null;
+      stopButton.disabled = true;
+      summary.textContent = 'Loading order…';
+      timeline.replaceChildren();
+      recovery.textContent = '';
+      detail.classList.remove('market-hidden');
       try {
         const order = await jsonFetch('/mission/organs/market/orders/' + encodeURIComponent(orderId));
+        if (requestId !== orderDetailRequestId) return;
         summary.textContent = 'Order ' + order.order_id.slice(0,8) + ' · ' + order.state + ' · ' + order.currency + ' ' + (order.subtotal_minor / 100).toFixed(2);
-        timeline.innerHTML = '';
-        activeTransactionId = transactionId || null;
         if (!transactionId) {
           timeline.innerHTML = '<div class="market-empty">No additional order details are available.</div>';
-          recovery.textContent = '';
-          stopButton.disabled = true;
-          detail.classList.remove('market-hidden');
           return;
         }
         const tx = await jsonFetch('/mission/organs/market/transactions/' + encodeURIComponent(transactionId));
+        if (requestId !== orderDetailRequestId) return;
         (tx.events || []).forEach(event => {
           const row = document.createElement('div');
           row.className = 'market-timeline-row';
@@ -441,26 +536,32 @@
         if (!(tx.events || []).length) timeline.innerHTML = '<div class="market-empty">No transaction events recorded yet.</div>';
         const r = tx.recovery || {};
         recovery.textContent = 'Status: ' + r.state;
+        activeTransactionId = transactionId;
         stopButton.disabled = tx.transaction.stop_state === 'STOPPED';
-        detail.classList.remove('market-hidden');
       } catch (error) {
+        if (requestId !== orderDetailRequestId) return;
+        activeTransactionId = null;
+        stopButton.disabled = true;
         summary.textContent = 'Order detail unavailable: ' + error.message;
-        detail.classList.remove('market-hidden');
       }
     }
 
     stopButton?.addEventListener('click', async () => {
-      if (!activeTransactionId) return;
+      if (!activeTransactionId || stopButton.disabled) return;
+      const transactionId = activeTransactionId;
+      stopButton.disabled = true;
       try {
-        await jsonFetch('/mission/organs/market/transactions/' + encodeURIComponent(activeTransactionId) + '/stop', {
+        await jsonFetch('/mission/organs/market/transactions/' + encodeURIComponent(transactionId) + '/stop', {
           method:'POST', body:'{}'
         });
         await refreshOrders();
-        const tx = await jsonFetch('/mission/organs/market/transactions/' + encodeURIComponent(activeTransactionId));
-        recovery.textContent = 'Transaction stopped.';
-        stopButton.disabled = true;
+        if (activeTransactionId === transactionId) {
+          recovery.textContent = 'Transaction stopped.';
+        }
       } catch (error) {
-        recovery.textContent = 'Could not stop transaction: ' + error.message;
+        if (activeTransactionId === transactionId) {
+          recovery.textContent = 'Could not stop transaction. Refresh this order before retrying: ' + error.message;
+        }
       }
     });
 
@@ -507,5 +608,6 @@
     if (ordersList) refreshOrders();
   })();
   </script>
+  {% endif %}
 </body>
 </html>

@@ -13,16 +13,17 @@ services:
     environment:
       OAP_DOMAIN: ${OAP_DOMAIN:?Set OAP_DOMAIN to your verified domain}
       OAP_TLS_EMAIL: ${OAP_TLS_EMAIL:?Set valid TLS contact email}
+      OAP_INTERNAL_PORT: "${OAP_INTERNAL_PORT:-10000}"
     depends_on:
       - world
   world:
     image: ${OAP_RUNTIME_IMAGE:?Set exact verified GHCR digest}
     restart: unless-stopped
     expose:
-      - "10000"
+      - "${OAP_INTERNAL_PORT:-10000}"
     environment:
       OAP_RUNTIME_TARGET: app:app
-      PORT: "10000"
+      PORT: "${OAP_INTERNAL_PORT:-10000}"
       OAP_AUTH_REQUIRED: "true"
       OAP_PUBLIC_ORIGIN: https://${OAP_DOMAIN:?Set OAP_DOMAIN}
       OAP_PRIMARY_DATABASE_URL: ${OAP_PRIMARY_DATABASE_URL:?Set first-party database secret locally}
