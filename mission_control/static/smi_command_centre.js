@@ -262,10 +262,7 @@
   if(candidate.protocol==="https:")publicOrigin=candidate.origin;
  }catch(_){}
  const publicRoutes=[
-  ["🌍 Enter OAP World","/"],
-  ["📍 The Spot","/the-spot"],
-  ["🔗 Link Up","/linkup"],
-  ["🗺️ OAP World / Place","/on-any-place"]
+  ["🌍 Enter OAP World","/world"]
  ];
  const publicHeading=document.createElement("strong");
  publicHeading.className="smi-world-menu-heading";
