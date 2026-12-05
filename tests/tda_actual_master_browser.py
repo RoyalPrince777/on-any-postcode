@@ -1,8 +1,15 @@
-import hashlib, os, zipfile, tempfile, threading, math
-from pathlib import Path
+import hashlib
+import math
+import os
+import tempfile
+import threading
+import zipfile
 from functools import partial
-from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
-from playwright.sync_api import sync_playwright, expect
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
 archive = Path.home() / '.oap/private/tda/TDA_LONDON_FULL_MASTER.zip'
 assert hashlib.sha256(archive.read_bytes()).hexdigest() == '3d0485d33aa63bb083f932f956147d3b5816a3d4dd7b37f2652ff4ac062b2fd6', 'Master digest mismatch'
 with tempfile.TemporaryDirectory() as tmp:
