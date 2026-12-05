@@ -1,4 +1,5 @@
 """Zero Fake Green checks for canonical SMI Mind/Body/Soul Truth Mode."""
+
 from mission_control.native_truth21 import project_native_truth21
 
 
