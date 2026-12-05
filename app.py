@@ -466,6 +466,8 @@ LOCATION_LEVELS = (
 _mc_init(app)
 
 
+@app.get("/arena/tda-london")
+@app.get("/arena/tda-london/")
 @app.get("/mission/tda")
 def tda_entry():
     return redirect("/mission/tda/")
@@ -525,6 +527,17 @@ def tda_private_game(asset="index.html"):
                             response = make_response("", 404)
                         else:
                             response = send_from_directory(str(private_root), asset, max_age=0)
+                            if asset == "manifest.webmanifest" and response.status_code == 200:
+                                import json
+                                response.direct_passthrough = False
+                                manifest = json.loads(response.get_data(as_text=True))
+                                manifest["name"] = "TDA: LONDON — SECTION 12"
+                                manifest["short_name"] = "TDA: LONDON"
+                                manifest["start_url"] = "/mission/tda/"
+                                manifest["scope"] = "/mission/tda/"
+                                response.set_data(json.dumps(manifest, ensure_ascii=False))
+                                response.headers.pop("ETag", None)
+                                response.headers.pop("Last-Modified", None)
                             if asset == "index.html" and response.status_code == 200:
                                 # No disk writes, no changing saved controls or gameplay.
                                 response.direct_passthrough = False
