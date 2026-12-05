@@ -229,7 +229,7 @@ def _engineering_acceptance_job(job: RuntimeJob) -> dict[str, Any]:
         raise PermissionError("exact_revision_required")
     if not isinstance(tests, list) or not 1 <= len(tests) <= 6 or len(set(map(str, tests))) != len(tests):
         raise PermissionError("bounded_tests_required")
-    if any(not isinstance(item, str) or not re.fullmatch(r"tests/test_[a-z0-9_]{1,90}\\.py", item) for item in tests):
+    if any(not isinstance(item, str) or not re.fullmatch(r"tests/test_[a-z0-9_]{1,90}\.py", item) for item in tests):
         raise PermissionError("unapproved_test_path")
     workspace = Path(__file__).resolve().parents[1]
     acceptance = run_local_acceptance(
