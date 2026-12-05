@@ -188,7 +188,7 @@ class FounderLocalWriteAdapter:
                 raise LocalWriteBlocked("revision_changed_during_tests")
             if _git(root, "status", "--porcelain", "--untracked-files=normal") != f" M {path}":
                 raise LocalWriteBlocked("unexpected_workspace_changes_during_tests")
-        except BaseException:
+        except BaseException:  # noqa: BLE001 - atomic rollback even on interrupted test.
             # Never overwrite a concurrent edit. The immutable backup remains
             # available for Founder/Commander-assisted recovery.
             if changed and target.is_file() and target.read_bytes() == new_bytes:
