@@ -85,6 +85,34 @@ def dispatch(mission: EngineeringMission, *, commander_reviewed: bool = False,
         }
     raise ValueError("unsupported_engineering_dispatch_mode")
 
+
+def offline_acceptance_capability() -> dict[str, object]:
+    """Truthful request-button boundary, not native worker health evidence.
+
+    A first-party VPS container without a clean local checkout is deliberately
+    not an authorized host for arbitrary test execution.
+    """
+    import os
+    from pathlib import Path
+
+    local_mode = os.environ.get("OAP_LOCAL_MODE", "").strip().lower() in {
+        "true", "1", "yes",
+    }
+    canonical_checkout = (Path(__file__).resolve().parents[1] / ".git").is_dir()
+    if not local_mode:
+        reason = "Local-only tests are locked on this server; no approved checkout or worker execution is implied."
+    elif not canonical_checkout:
+        reason = "Canonical local Git checkout is unavailable; tests remain locked."
+    else:
+        reason = "Local request permitted; actual worker and PostgreSQL execution still require receipts."
+    return {
+        "request_allowed": bool(local_mode and canonical_checkout),
+        "reason": reason,
+        "worker_verified": False,
+        "human_authority_final": True,
+    }
+
+
 def queue_offline_acceptance(*, identity_id: str, test_spec: str) -> str:
     """Queue one explicitly Founder-requested, non-writing native test job.
 
