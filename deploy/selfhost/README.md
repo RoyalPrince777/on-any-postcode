@@ -15,3 +15,43 @@ Prepare an untracked local `.env` alongside `compose.yaml` with `OAP_DOMAIN`, `O
 Check configuration with `docker compose config --quiet` before `docker compose up -d`, then independently check DNS/TLS, `/healthz`, and genuine Founder authentication. Run no database migration automatically. This package does **not** start SMI gateway: it stays private and requires a separate reviewed, authenticated ingress design.
 
 Fail closed: do not alter IONOS records or declare Green Gate until the real VPS address, TLS and protected endpoint response are confirmed.
+
+## Optional private SMI gateway (port 5000, source prepared; not deployed)
+
+This is an **overlay on the existing World deployment**, not a second SMI brain.
+`compose.smi.yaml` starts the existing `smi_gateway:app` using the **same exact
+runtime image** as `world`. The gateway binds port 5000 **inside the Docker
+network only**; Caddy terminates HTTPS for the separately verified private
+`OAP_SMI_DOMAIN` and passes requests to `smi:5000`.
+The public World hostname and its `world:10000` path remain unchanged.
+The existing SMI allowlist and Founder-only app route authentication apply.
+
+**Activation prerequisites (do not place secrets in Git):**
+- Independently verified Linux VPS, World DNS, SMI hostname DNS and TLS.
+- A published and pullable reviewed exact image digest. Passing PR image CI
+  builds a test image only; it does **not** publish a production image.
+- Secure local environment: `OAP_SMI_DOMAIN`, `OAP_SMI_GATEWAY_SECRET`
+  (at least 32 random bytes, same on both apps), `OAP_SESSION_SECRET`,
+  `NEON_AUTH_BASE_URL`, verified `OAP_HUMAN_AUTHORITY_ID`, and existing
+  application/database secrets. Maintain the existing supported auth contract;
+  do not substitute test credentials or disable authentication.
+- An operator-controlled rollback with backups, preserved local modifications,
+  reviewed domain routing and no automatic database migrations.
+- Independent Commander, Guardian and HRM acceptance for production promotion.
+
+**Validate on the actual authorized VPS** with the existing untracked `.env`:
+```sh
+docker compose -f compose.yaml -f compose.smi.yaml config --quiet
+```
+Only after reviewing the resulting configuration, digest, credentials and
+rollback: operator may opt in to starting the **existing** Compose stack with
+both file arguments. This GitHub PR does not remotely execute that command.
+
+**Acceptance:** confirm HTTPS and TLS for both hostnames; unauthenticated
+`/mission/organiser` is denied or redirected; non-Founder access is denied;
+Founder sign-in works at `https://<verified-smi-host>/auth?next=/mission/organiser`;
+`/mission/organiser` shows the 21 governance checks with actual owner-scoped
+receipt status; port 5000 is not bound publicly; exact runtime SHA and first-party
+PostgreSQL receipts are independently verified; rollback restored if any gate
+fails. `/healthz` indicates process health only, never native engineering,
+Commander certification or device acceptance. Keep the release draft otherwise.
