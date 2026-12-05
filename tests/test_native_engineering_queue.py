@@ -1,7 +1,11 @@
 """Focused SMI first-party engineering queue and authority regressions."""
 import pytest
 
-from mission_control import engineering_dispatch, offline_engineering_acceptance, organism_worker
+from mission_control import (
+    engineering_dispatch,
+    offline_engineering_acceptance,
+    organism_worker,
+)
 from mission_control.organism_runtime import RuntimeJob
 
 
