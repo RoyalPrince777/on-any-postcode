@@ -2,7 +2,6 @@
 
 from mission_control.native_truth21 import project_native_truth21
 
-
 JOB = {
     "job_id": "11111111-1111-4111-8111-111111111111",
     "revision": "a" * 40,
