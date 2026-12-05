@@ -7,6 +7,7 @@ from flask import Blueprint, make_response, redirect, render_template, request, 
 
 from . import (
     connectivity_briefs,
+    engineering_dispatch,
     organiser_schedules,
     public_store,
     smi_archive,
@@ -64,6 +65,13 @@ def _page(*, error: str = "", form: dict[str, object] | None = None, status: int
         }
     except Exception:  # noqa: BLE001 - a missing store must not imply an empty history.
         conversation_history = {"available": False, "items": []}
+    engineering_receipt = {"queue_state": "Unknown", "test_status": "Unknown", "independent_verification": False}
+    selected_job = request.args.get("engineering_job", "")
+    if selected_job:
+        try:
+            engineering_receipt = engineering_dispatch.offline_acceptance_status(identity_id=owner_id, job_id=selected_job)
+        except Exception:
+            pass  # Fail closed: never expose another owner or an unavailable store.
     response = make_response(
         render_template(
             "organiser.html",
@@ -71,6 +79,7 @@ def _page(*, error: str = "", form: dict[str, object] | None = None, status: int
             briefs=briefs,
             archive=smi_archive.status(),
             conversation_history=conversation_history,
+            engineering_receipt=engineering_receipt,
             error=error or store_error,
             form=form or {},
             imported=request.args.get("imported", ""),
@@ -129,3 +138,24 @@ def import_connectivity_brief():
     ) as exc:
         return _page(error=str(exc), form=form, status=400)
     return redirect(url_for("smi_organiser.dashboard", imported=brief.brief_id))
+
+
+@bp.post("/organiser/engineering/acceptance")
+@web_security.login_required(founder_only=True)
+def queue_engineering_acceptance():
+    """Founder/CSRF-gated submission to the existing local native worker."""
+    if not web_security.csrf_valid(request):
+        return _page(error="csrf_failed", status=403)
+    owner_id, _user = _owner()
+    test_spec = str(request.form.get("tests") or "")
+    if len(test_spec) > 600:
+        return _page(error="engineering_test_scope_too_large", status=400)
+    try:
+        job_id = engineering_dispatch.queue_offline_acceptance(
+            identity_id=owner_id, test_spec=test_spec,
+        )
+    except (ValueError, PermissionError, OSError) as exc:
+        return _page(error=str(exc), status=400)
+    except Exception:
+        return _page(error="engineering_queue_unavailable", status=503)
+    return redirect(url_for("smi_organiser.dashboard", engineering_job=job_id))
