@@ -145,3 +145,29 @@ def test_tda_majestic_loader_preserves_controls_and_waits_for_ready(tmp_path, mo
     with patch.object(web_security, "current_authenticated_user", return_value=None):
         assert client.get("/mission/tda/").status_code == 404
     assert (private / "index.html").read_text(encoding="utf-8") == original
+
+
+def test_tda_master_noise_cleanup_preserves_controls(tmp_path, monkeypatch):
+    private, _ = _fixture_assets(tmp_path)
+    original = (
+        '<html><head><title>TDA: LONDON</title></head><body>'
+        '<div id="hud"><b>TDA: LONDON</b><div id="status"></div></div>'
+        '<p id="menu-progress"></p><button id="free">FREE ROAM</button>'
+        '<button id="play">CONTINUE</button><button id="settings">SETTINGS</button>'
+        "<script>window.TDA={paused:true};const assets=['game.js'];"
+        "window.dispatchEvent(new Event('tda:ready'));</script></body></html>"
+    )
+    (private / "index.html").write_text(original, encoding="utf-8")
+    monkeypatch.setenv("OAP_TDA_ASSET_DIR", str(private))
+    with patch.object(web_security, "current_authenticated_user", return_value=object()), patch.object(
+        web_security, "private_authority_allowed", return_value=True
+    ):
+        response = app.test_client().get("/mission/tda/")
+        assert response.status_code == 200
+        page = response.get_data(as_text=True)
+        assert page.count('id="tda-clean-hud"') == 1
+        assert '#game-toast:empty{display:none}' in page
+        assert '<title>TDA: LONDON — SECTION 12</title>' in page
+        for control in ('id="free"', 'id="play"', 'id="settings"', 'id="status"'):
+            assert control in page
+        assert (private / "index.html").read_text(encoding="utf-8") == original
