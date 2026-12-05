@@ -1,50 +1,31 @@
 name: TDA actual master Chromium acceptance
 on:
-  pull_request:
-    paths:
-      - '.github/workflows/tda-master-chromium.yml'
-      - 'app.py'
-      - 'static/tda_mitcham_retail.js'
   workflow_dispatch:
 permissions:
   contents: read
-  actions: read
 jobs:
   actual-master:
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/tda/authenticated-port-5000'
+    environment: tda-private-acceptance
+    runs-on: [self-hosted, linux, tda-private-isolated]
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
-      - name: Require private master artifact provenance
-        env:
-          MASTER_RUN: ${{ vars.TDA_MASTER_ARTIFACT_RUN_ID }}
+      - name: Require private local archive and preinstalled browser
         run: |
-          test -n "$MASTER_RUN" || { echo 'BLOCKED: approved private master artifact run ID missing'; exit 1; }
-      - uses: actions/download-artifact@v4
-        with:
-          name: tda-private-master
-          run-id: ${{ vars.TDA_MASTER_ARTIFACT_RUN_ID }}
-          github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/tda-input
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-      - name: Install Chromium
-        run: |
-          pip install playwright==1.51.0
-          python -m playwright install --with-deps chromium
+          test -r "$HOME/.oap/private/tda/TDA_LONDON_FULL_MASTER.zip"
+          python3 -c 'import playwright'
       - name: Render actual master and exercise gameplay
         env:
-          INPUT: ${{ runner.temp }}/tda-input
+          INPUT: ${{ runner.temp }}
         run: |
-          python - <<'PY'
+          umask 077
+          python3 - <<'PY'
           import hashlib, os, zipfile, tempfile, threading, math
           from pathlib import Path
           from functools import partial
           from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
           from playwright.sync_api import sync_playwright, expect
-          archive = Path(os.environ['INPUT']) / 'TDA_LONDON_FULL_MASTER.zip'
+          archive = Path.home() / '.oap/private/tda/TDA_LONDON_FULL_MASTER.zip'
           assert hashlib.sha256(archive.read_bytes()).hexdigest() == '3d0485d33aa63bb083f932f956147d3b5816a3d4dd7b37f2652ff4ac062b2fd6', 'Master digest mismatch'
           with tempfile.TemporaryDirectory() as tmp:
               with zipfile.ZipFile(archive) as z:
@@ -84,15 +65,11 @@ jobs:
                       saved = page.evaluate("JSON.parse(localStorage.getItem('mtown_3d_expanded_v1_recovered_geography'))")
                       assert saved and len(saved['hero']) == 2
                       assert not errors, errors
-                      page.screenshot(path='tda-actual-gameplay.png')
+                      evidence = Path.home() / '.oap/private/tda/evidence'
+                      evidence.mkdir(mode=0o700, exist_ok=True)
+                      page.screenshot(path=str(evidence / ('gameplay-' + os.environ['GITHUB_RUN_ID'] + '.png')))
                       print('TDA actual master: first frame, free roam movement, map, recovery and local save passed')
                       browser.close()
               finally:
                   server.shutdown()
           PY
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: tda-browser-evidence
-          path: tda-actual-gameplay.png
-          if-no-files-found: ignore
