@@ -17,6 +17,7 @@ from .founder_github_proposals import (
     propose_file_write,
     propose_pull_request,
 )
+from .founder_local_proposals import propose_local_file_write
 from .founder_kernel_execution import execute_approved_action
 from .founder_kernel_execution import status as kernel_execution_status
 from .founder_neon import FounderNeonReadAdapter
@@ -215,6 +216,29 @@ def neon_branch():
         return _error(exc)
 
 
+@bp.post("/tools/local/proposals/file")
+@web_security.login_required(api=True, founder_only=True)
+def local_propose_file_write():
+    """Use the same signed approval and Living Kernel as existing Founder tools."""
+    csrf_error = _csrf_required()
+    if csrf_error is not None:
+        return csrf_error
+    try:
+        payload = _json_payload()
+        return _proposal(
+            propose_local_file_write(
+                path=payload.get("path"),
+                revision=payload.get("revision"),
+                expected_sha256=payload.get("expected_sha256"),
+                content=payload.get("content"),
+                tests=payload.get("tests"),
+                request_id=payload.get("request_id"),
+            )
+        )
+    except (TypeError, ValueError, PermissionError) as exc:
+        return _error(exc)
+
+
 @bp.post("/tools/github/proposals/branch")
 @web_security.login_required(api=True, founder_only=True)
 def github_propose_branch():
@@ -277,6 +301,7 @@ def github_propose_pull_request():
         return _error(exc)
 
 
+@bp.post("/tools/local/approvals")
 @bp.post("/tools/github/approvals")
 @web_security.login_required(api=True, founder_only=True)
 def github_action_approval():
@@ -307,6 +332,7 @@ def github_action_approval():
         return _error(exc)
 
 
+@bp.post("/tools/local/execute")
 @bp.post("/tools/github/execute")
 @web_security.login_required(api=True, founder_only=True)
 def github_execute_approved_action():
