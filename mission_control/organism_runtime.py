@@ -18,7 +18,7 @@ from uuid import uuid4
 from . import postgres_db
 
 RUNTIME_MIGRATION_VERSION = "0004_organism_runtime"
-ALLOWED_JOB_TYPES = frozenset({"RUNTIME_HEARTBEAT", "RUNTIME_HEALTH_PROBE"})
+ALLOWED_JOB_TYPES = frozenset({"RUNTIME_HEARTBEAT", "RUNTIME_HEALTH_PROBE", "ENGINEERING_ACCEPTANCE"})
 RUNTIME_TABLES = frozenset(
     {
         "oap_runtime_jobs",
@@ -414,6 +414,8 @@ class PostgresRuntimeStore:
         key = str(idempotency_key or uuid4()).strip()
         if not key:
             raise ValueError("idempotency_key is required")
+        if normalized == "ENGINEERING_ACCEPTANCE" and int(max_attempts) != 1:
+            raise PermissionError("engineering_acceptance_requires_one_attempt")
         attempts = min(20, max(1, int(max_attempts)))
         rank = min(32767, max(-32768, int(priority)))
         with postgres_db.connect() as connection:
