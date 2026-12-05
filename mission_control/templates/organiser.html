@@ -66,6 +66,50 @@
       <p class="org-boundary">Latest 50 existing SMI conversations; stored chat does not establish independent agent execution, individual learning, or external ChatGPT import. <a href="{{ url_for('mission_control.ollama_chat_dashboard') }}">Open Personal SMI history</a>.</p>
     </section>
 
+    <section class="mc-panel" id="native-offline" aria-labelledby="native-offline-heading">
+      <div class="mc-section-heading">
+        <div><p class="mc-eyebrow">SMI CC · existing local inference and worker · no new brain</p><h2 id="native-offline-heading">Native Offline · Truth Mode</h2></div>
+        <span class="mc-lock-badge mc-lock-badge--amber">Founder private · evidence-gated</span>
+      </div>
+      <p class="org-boundary"><strong>Offline route:</strong> this is the canonical Organiser view, not a second SMI.
+      A local loopback model can support private inference without a public VPS, but
+      the existing Founder login and PostgreSQL-backed features are not proven
+      network-independent. This page itself requires existing Founder authentication.</p>
+      <div class="org-grid" aria-label="Offline native capability evidence">
+        <article class="org-card" data-offline-native="local-inference">
+          <div class="org-meta">Private inference · loopback only</div>
+          <h3>Local model: {{ offline_native.inference_status }}</h3>
+          <p>{{ offline_native.inference_detail }}</p>
+          <p class="org-meta">Offline-only fallback block: {{ 'Configured' if offline_native.offline_only_policy else 'Not configured' }} ·
+          Local process mode: {{ 'Yes' if offline_native.local_process else 'No' }}</p>
+        </article>
+        <article class="org-card" data-offline-native="native-worker">
+          <div class="org-meta">Existing canonical worker · exact-revision tests</div>
+          <h3>Native execution: Unknown</h3>
+          <p>{{ offline_native.native_test_request_reason }}</p>
+          <p class="org-meta">Local test request: {{ 'Allowed' if offline_native.native_test_requestable else 'Locked' }} ·
+          Verified worker receipt: No</p>
+        </article>
+        <article class="org-card" data-offline-native="private-auth">
+          <div class="org-meta">Founder identity and HRM</div>
+          <h3>Offline authentication: Unknown</h3>
+          <p>Existing authentication and PostgreSQL records must be independently
+          proven on a disconnected device. No bypass or temporary local identity.</p>
+          <p class="org-meta">Offline HRM storage: Unknown</p>
+        </article>
+        <article class="org-card" data-offline-native="device">
+          <div class="org-meta">Redmi A5 · physical acceptance</div>
+          <h3>Android native runtime: Unknown</h3>
+          <p>Installing or running Termux is not proof of an independent native app.
+          Actual device execution, offline connectivity test and Guardian/HRM receipts are required.</p>
+        </article>
+      </div>
+      <p class="org-boundary"><strong>Release gate:</strong> full offline readiness is
+      {{ 'Verified' if offline_native.fully_offline_verified else 'Unknown / incomplete' }}.
+      Public onanypostcode.global publication remains Founder Final only.
+      No live 21-worker, device-wide network isolation, Commander acceptance or production deployment is claimed.</p>
+    </section>
+
     <section class="mc-panel" id="engineering-acceptance">
       <div class="mc-section-heading">
         <div><p class="mc-eyebrow">SMI CC · Mission to 100 · existing worker</p><h2>Offline engineering acceptance</h2></div>
