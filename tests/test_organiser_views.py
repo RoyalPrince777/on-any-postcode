@@ -4,6 +4,7 @@ from mission_control import (
     connectivity_briefs,
     organiser_schedules,
     public_store,
+    smi_chat_runtime_core,
     web_security,
 )
 
@@ -21,6 +22,7 @@ def _client(monkeypatch, *, founder=True):
     monkeypatch.setattr(public_store, "ensure_authenticated_user", lambda *a, **k: None)
     monkeypatch.setattr(organiser_schedules, "list_all", lambda owner: ())
     monkeypatch.setattr(connectivity_briefs, "list_all", lambda owner: ())
+    monkeypatch.setattr(smi_chat_runtime_core, "list_conversations", lambda owner: [])
     return app_module.app.test_client()
 
 
@@ -85,3 +87,64 @@ def test_connectivity_brief_import_is_audited_draft_not_approval(monkeypatch):
     assert brief.source == "chatgpt_automation"
     assert brief.decision == "watch"
     assert brief.evidence_links == ("https://www.itu.int/imt-2030",)
+
+
+def test_organiser_projects_owner_conversations_without_execution_claim(monkeypatch):
+    client = _client(monkeypatch)
+
+    def history(owner):
+        assert owner == "11111111-1111-4111-8111-111111111111"
+        return [{"conversation_id": "example", "title": "Circle session",
+                 "updated_at": "2026-11-30", "message_count": 3, "preview": "private body"}]
+
+    monkeypatch.setattr(smi_chat_runtime_core, "list_conversations", history)
+    page = client.get("/mission/organiser").get_data(as_text=True)
+    assert "Circle session" in page
+    assert "3 messages" in page
+    assert "private body" not in page
+    assert "does not establish independent agent execution" in page
+
+
+def test_organiser_conversation_store_failure_is_unknown(monkeypatch):
+    client = _client(monkeypatch)
+
+    def unavailable(owner):
+        raise RuntimeError("private database detail")
+
+    monkeypatch.setattr(smi_chat_runtime_core, "list_conversations", unavailable)
+    page = client.get("/mission/organiser").get_data(as_text=True)
+    assert "Conversation store unavailable. Archive coverage unknown." in page
+    assert "private database detail" not in page
+
+
+def test_engineering_acceptance_requires_csrf_and_explicit_founder_action(monkeypatch):
+    from mission_control import engineering_dispatch
+
+    client = _client(monkeypatch)
+    queued = []
+    monkeypatch.setattr(engineering_dispatch, "queue_offline_acceptance",
+                        lambda **kwargs: queued.append(kwargs) or "22222222-2222-4222-8222-222222222222")
+    url = "/mission/organiser/engineering/acceptance"
+    without_csrf = client.post(url, data={"tests": "tests/test_engineering_dispatch.py"})
+    assert without_csrf.status_code == 403
+    with client.session_transaction() as session:
+        session[web_security.CSRF_SESSION_KEY] = "a" * 48
+    without_authorisation = client.post(url, data={
+        "csrf_token": "a" * 48, "tests": "tests/test_engineering_dispatch.py",
+    })
+    assert without_authorisation.status_code == 403
+    assert queued == []
+
+    accepted = client.post(url, data={
+        "csrf_token": "a" * 48, "tests": "tests/test_engineering_dispatch.py",
+        "authorise_tests": "on",
+    }, follow_redirects=False)
+    assert accepted.status_code == 302
+    assert "engineering_job=" in accepted.headers["Location"]
+    assert queued == [{"identity_id": "11111111-1111-4111-8111-111111111111",
+                       "test_spec": "tests/test_engineering_dispatch.py"}]
+
+
+def test_engineering_acceptance_founder_only(monkeypatch):
+    client = _client(monkeypatch, founder=False)
+    assert client.post("/mission/organiser/engineering/acceptance", data={}).status_code == 403

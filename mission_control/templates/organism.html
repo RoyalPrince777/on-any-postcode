@@ -78,6 +78,78 @@
       </ol>
     </section>
 
+    <section class="mc-panel" id="smi-dynamic" aria-labelledby="smi-dynamic-title">
+      <p class="mc-eyebrow">Internal organism system · advisory only</p>
+      <h2 id="smi-dynamic-title">SMI Dynamic</h2>
+      <p>One brain. Existing mission routing, not independent agent execution.</p>
+      <details>
+        <summary>Dynamic Lead &amp; Alliances</summary>
+        <p>Default all-division review lead: {{ dynamic.family_intelligence.mission_lead }} (advisory).</p>
+        {% for division in dynamic.divisions %}
+        <p><strong>{{ division.division|title }}</strong>: {{ division.lead }} · {{ division.support|join(', ') }}</p>
+        {% endfor %}
+      </details>
+      <details>
+        <summary>Dynamic Strength</summary>
+        <p>Requested review depth: {{ dynamic.thinking_depth }}. Operational rating: unrated.</p>
+      </details>
+      <details>
+        <summary>Family Intelligence</summary>
+        <p>{{ dynamic.family_intelligence.division_members|join(', ') }}</p>
+        <p>Recommended specialists: {{ dynamic.family_intelligence.recommended_specialists|join(', ') or 'None selected' }}</p>
+      </details>
+      <details>
+        <summary>Intelligence Routing</summary>
+        <p>{{ dynamic.lenses|join(', ') }}</p>
+      </details>
+      <form id="dynamic-selection">
+        <fieldset>
+          <legend>Select mission divisions</legend>
+          {% for division in dynamic.divisions %}
+          <label><input type="checkbox" name="division" value="{{ division.division }}" checked> {{ division.division|title }}</label>
+          {% endfor %}
+        </fieldset>
+        <label for="dynamic-thinking">Review depth</label>
+        <select id="dynamic-thinking"><option>AUTO</option><option>3</option><option>7</option><option>21</option></select>
+        <label for="dynamic-mission">Mission</label>
+        <textarea id="dynamic-mission" maxlength="2000" rows="3"></textarea>
+        <button type="submit">Select SMI team</button>
+        <pre id="dynamic-result" role="status" aria-live="polite" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
+      </form>
+      <script>
+      (() => {
+        const form = document.getElementById('dynamic-selection');
+        const output = document.getElementById('dynamic-result');
+        form.addEventListener('submit', async event => {
+          event.preventDefault();
+          const divisions = Array.from(form.querySelectorAll('input:checked'), input => input.value);
+          if (!divisions.length) { output.textContent = 'Select at least one division.'; return; }
+          const button = form.querySelector('button');
+          button.disabled = true;
+          output.textContent = 'Selecting advisory team…';
+          try {
+            const response = await fetch({{ url_for('mission_control.war_room_divisions_route')|tojson }}, {
+              method: 'POST', credentials: 'same-origin',
+              headers: {'X-OAP-CSRF': {{ oap_csrf_token|tojson }}, 'Content-Type': 'application/json', 'Accept': 'application/json'},
+              body: JSON.stringify({divisions, thinking: document.getElementById('dynamic-thinking').value, mission: document.getElementById('dynamic-mission').value})
+            });
+            if (!response.ok) throw new Error('Selection unavailable (' + response.status + ')');
+            const plan = await response.json();
+            if (!plan.selection_only || plan.execution_granted !== false || plan.approval_granted !== false || !plan.mission_protocol_keeper?.required) throw new Error('Unverified advisory boundary');
+            const family = plan.family_intelligence;
+            output.textContent = ['Advisory lead: ' + family.mission_lead,
+              'Review depth: ' + plan.thinking_depth,
+              ...plan.divisions.map(d => d.division + ': ' + d.lead + ' / ' + d.support.join(', ')),
+              'Specialists: ' + family.recommended_specialists.join(', '),
+              'Commander mandatory. No execution or approval granted.'].join('\n');
+          } catch (error) { output.textContent = error.message; }
+          finally { button.disabled = false; }
+        });
+      })();
+      </script>
+      <p>Commander mandatory · Guardian · HRM · Founder Final. No execution or approval granted.</p>
+    </section>
+
     <section class="mc-panel" aria-labelledby="physiology-title">
       <div class="mc-section-heading">
         <div>

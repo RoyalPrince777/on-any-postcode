@@ -20,7 +20,7 @@ def test_sovereign_dashboard_front_surface_is_low_noise_and_control_first():
     html = TEMPLATE.read_text(encoding="utf-8")
     required = (
         "Sovereign Megaverse Intelligence",
-        "Your intelligence, visible without the noise.",
+        "One brain. One living organism.",
         "Essential controls",
         "SMI Character",
         "Movement Intelligence",
@@ -46,8 +46,10 @@ def test_sovereign_dashboard_preserves_one_front_door_and_deeper_systems():
         "/mission/smi",
         "/mission/war-room",
         "/mission/agents",
-        "/movement",
+        "#private-oap-world",
         "/mission/brain",
     ):
         assert route in html
+    assert 'href="/world"' not in html
+    assert '{% include "_oap_world_navigation.html" %}' in html
     assert "ONE WORLD · ONE FRONT DOOR · MANY SYSTEMS INSIDE" in html

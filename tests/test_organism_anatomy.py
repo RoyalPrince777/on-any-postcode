@@ -32,7 +32,7 @@ def test_locked_anatomy_and_governance_are_preserved():
 
     assert systems["smi"]["anatomy"] == "Brain"
     assert systems["living_kernel"]["anatomy"] == "Heart"
-    assert systems["nexus"]["anatomy"] == "Nervous system"
+    assert systems["nexus"]["anatomy"] == "Neck and nervous system"
     assert systems["living_kernel"]["aliases"] == ("OAP Kernel",)
     assert regions["brainstem"]["kind"] == "bridge"
     assert regions["synthetic_mind"]["kind"] == "internal_organ"
@@ -181,3 +181,39 @@ def test_smi_learning_circuit_only_consolidates_after_every_promotion_proof():
     assert consolidated["state"] == "CONSOLIDATED"
     assert consolidated["full_green"] is True
     assert consolidated["self_promotion_allowed"] is False
+
+
+def test_dynamic_is_nested_in_existing_read_only_organism(client):
+    from mission_control import smi_auto
+
+    response = client.get("/mission/organism")
+    assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store"
+    page = response.get_data(as_text=True)
+    assert page.count('id="smi-dynamic"') == 1
+    for label in ("Dynamic Lead &amp; Alliances", "Dynamic Strength",
+                  "Family Intelligence", "Intelligence Routing"):
+        assert label in page
+    assert "No execution or approval granted." in page
+    assert "Commander mandatory" in page
+    assert "Operational rating: unrated." in page
+    result = smi_auto.route_divisions([row[0] for row in smi_auto.DYNAMIC_DIVISIONS])
+    assert len(result["divisions"]) == 7
+    assert result["thinking_depth"] == 21
+    assert not result["execution_granted"]
+    assert not result["approval_granted"]
+    assert result["mission_protocol_keeper"]["required"]
+    assert client.post("/mission/organism").status_code == 405
+
+
+def test_dynamic_controls_reuse_governed_route(client):
+    page = client.get("/mission/organism").get_data(as_text=True)
+    assert page.count('id="dynamic-selection"') == 1
+    assert page.count('name="division"') == 7
+    assert 'id="dynamic-thinking"' in page
+    assert 'id="dynamic-mission"' in page
+    assert '/mission/war-room/divisions/route' in page
+    assert 'X-OAP-CSRF' in page
+    assert 'plan.execution_granted !== false' in page
+    assert 'output.textContent' in page
+    assert client.post("/mission/war-room/divisions/route", json={"divisions": ["engineering"]}).status_code == 403

@@ -55,7 +55,7 @@ def test_smi_command_dashboard_route_is_read_only(client):
     assert response.headers["Cache-Control"] == "no-store"
     assert "SMI Home" in page
     assert "Sovereign Megaverse Intelligence" in page
-    assert "Your intelligence, visible without the noise." in page
+    assert "One brain. One living organism." in page
     assert "Mission to 100" in page
     assert "Essential controls" in page
     assert "Movement Intelligence" in page
@@ -230,3 +230,58 @@ def test_smi_command_dashboard_puts_important_signals_first():
     assert signals[0]["id"] == "inference"
     assert signals[0]["label"] == "SMI Inference"
     assert signals[-1]["id"] == "human_authority"
+
+
+def test_smi_home_keeps_existing_routes_and_consolidates_visible_controls(client):
+    page = client.get("/mission/smi").get_data(as_text=True)
+    assert "SMI Commander" in page
+    assert "Truth over everything" in page
+    assert 'href="/mission/organiser"' in page
+    assert client.get("/mission/organiser").status_code == 200
+    assert 'href="/mission/war-room#smi-cc"' in page
+    assert "Protection · Recovery · Founder Final" in page
+    assert "window.setInterval(check" not in page
+    assert "🟢 software" not in page
+    assert page.index('class="hero"') < page.index('id="important-signals-title"')
+
+
+def test_my_world_first_directory_is_available_to_founder(client):
+    page = client.get("/mission/smi").get_data(as_text=True)
+    assert page.count('aria-label="Private OAP World development"') == 1
+    for route in ("/the-spot", "/the-link", "/linkup", "/arena", "/the-spot/market"):
+        assert page.count(f'href="{route}"') == 1
+
+
+def test_private_directory_is_not_visible_anonymously(anonymous_client):
+    for route in ("/world", "/world?source=oap-os", "/mission/smi"):
+        response = anonymous_client.get(route, follow_redirects=False)
+        assert 'aria-label="Private OAP World development"' not in response.get_data(as_text=True), route
+        if route == "/mission/smi":
+            assert response.status_code in (302, 401, 403, 404)
+
+
+def test_private_ui_declutters_without_losing_product_routes(client):
+    page = client.get("/mission/smi").get_data(as_text=True)
+    assert page.count('class="world-group"') == 6
+    for route in ("/the-spot", "/the-link", "/linkup", "/the-spot/pulse",
+                  "/the-spot/signal", "/the-spot/news", "/the-spot/postcode-rooms",
+                  "/the-spot/discovery", "/arena", "/arena/chess", "/the-spot/market",
+                  "/the-spot/sika", "/pay/bank", "/oap-tv", "/the-spot/music",
+                  "/the-spot/radio", "/movement", "/travel", "/eats", "/world/languages", "/koradaso"):
+        assert page.count(f'href="{route}"') >= 1, route
+    assert page.count('class="btn primary" href="/mission/ollama"') == 1
+    assert page.count('class="smi21-card ') == 21
+    assert 'class="smi21-card ' in page and 'Open intelligence evidence' in page
+    assert 'class="chip green">Software scope' not in page
+
+
+def test_reference_led_ui_has_single_character_stage_and_no_artwork_statistics(client):
+    page = client.get("/mission/smi").get_data(as_text=True)
+    assert page.count('id="smi-character-art"') == 1
+    assert 'data-ui-baseline="2026-10-01"' in page
+    assert 'class="command-deck"' in page
+    assert "Operational completion: Unknown" in page
+    assert "24,792" not in page and "6,428" not in page
+    assert "smi_global_intelligence_command_centre.png" not in page
+    assert 'href="/mission/founder-library"' in page
+    assert 'href="/linkup/incoming"' in page
