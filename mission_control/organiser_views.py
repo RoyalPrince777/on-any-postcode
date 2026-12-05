@@ -8,6 +8,7 @@ from flask import Blueprint, make_response, redirect, render_template, request, 
 from . import (
     connectivity_briefs,
     engineering_dispatch,
+    engineering_dispatch,
     organiser_schedules,
     public_store,
     smi_archive,
@@ -72,6 +73,15 @@ def _page(*, error: str = "", form: dict[str, object] | None = None, status: int
             engineering_receipt = engineering_dispatch.offline_acceptance_status(identity_id=owner_id, job_id=selected_job)
         except Exception:
             pass  # Fail closed: never expose another owner or an unavailable store.
+    engineering_status = None
+    requested_job = str(request.args.get("engineering_job") or "").strip()
+    if requested_job:
+        try:
+            engineering_status = engineering_dispatch.offline_acceptance_status(
+                identity_id=owner_id, job_id=requested_job,
+            )
+        except Exception:  # noqa: BLE001 - inaccessible jobs must not disclose receipts.
+            engineering_status = {"queue_state": "UNKNOWN", "test_status": "Unknown"}
     response = make_response(
         render_template(
             "organiser.html",
@@ -79,6 +89,7 @@ def _page(*, error: str = "", form: dict[str, object] | None = None, status: int
             briefs=briefs,
             archive=smi_archive.status(),
             conversation_history=conversation_history,
+            engineering_status=engineering_status,
             engineering_receipt=engineering_receipt,
             error=error or store_error,
             form=form or {},
@@ -94,6 +105,27 @@ def _page(*, error: str = "", form: dict[str, object] | None = None, status: int
 @web_security.login_required(founder_only=True)
 def dashboard():
     return _page()
+
+
+@bp.post("/organiser/engineering-acceptance")
+@web_security.login_required(founder_only=True)
+def request_engineering_acceptance():
+    """Founder opts in to one bounded local test mission, never source writes."""
+    if not web_security.csrf_valid(request):
+        return _page(error="csrf_failed", status=403)
+    owner_id, _user = _owner()
+    if request.form.get("authorise_tests") != "on":
+        return _page(error="explicit_test_authorisation_required", status=403)
+    tests = str(request.form.get("test_files") or "")
+    try:
+        job_id = engineering_dispatch.queue_offline_acceptance(
+            identity_id=owner_id, test_spec=tests,
+        )
+    except (PermissionError, ValueError, FileNotFoundError) as exc:
+        return _page(error=str(exc), status=400)
+    except Exception:  # noqa: BLE001 - do not leak internal DB or path details.
+        return _page(error="engineering_queue_unavailable", status=503)
+    return redirect(url_for("smi_organiser.dashboard", engineering_job=job_id))
 
 
 @bp.post("/organiser/connectivity-briefs")
