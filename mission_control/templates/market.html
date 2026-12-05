@@ -183,7 +183,7 @@
         <button id="market-clear-basket" class="mc-secondary-link" type="button">Clear Basket</button>
       </div>
       <p id="market-checkout-status" class="market-meta" role="status" aria-live="polite"></p>
-      <p class="market-meta"><a href="{{ request.path }}?mine=1#orders">My Orders · verify an outstanding request before retrying</a></p>
+      {% if mine_view %}<p class="market-meta"><a href="{{ request.path }}?mine=1#orders">My Orders · verify an outstanding request before retrying</a></p>{% endif %}
       {% else %}
       <p class="market-notice">Browsing is public. Enter My World only when you want to create an order.</p>
       {% endif %}
@@ -340,7 +340,7 @@
         qty.disabled = checkoutInProgress || Boolean(item.order_attempted);
         row.querySelector('button').disabled = checkoutInProgress || Boolean(item.order_attempted);
         if (item.order_attempted) {
-          row.querySelector('.market-meta').textContent += ' · Order request sent; review My Orders or retry unchanged';
+          row.querySelector('.market-meta').textContent += ' · Order request sent; review your order history or retry unchanged';
         }
         qty.addEventListener('change', () => {
           const next = loadBasket();
@@ -364,7 +364,7 @@
         const basket = loadBasket();
         const found = basket.find(item => item.product_id === button.dataset.productId);
         if (found?.order_attempted) {
-          status.textContent = 'This product has an outstanding order request. Review My Orders or retry unchanged.';
+          status.textContent = 'This product has an outstanding order request. Review your order history or retry unchanged.';
           return;
         }
         if (!found && basket.length >= 20) {
@@ -437,7 +437,7 @@
         for (const item of basket) {
           const pendingBeforeSend = loadBasket();
           const active = pendingBeforeSend.find(line => line.product_id === item.product_id && line.idempotency_key === item.idempotency_key);
-          if (!active) throw new Error('Basket changed while ordering; review My Orders before retrying.');
+          if (!active) throw new Error('Basket changed while ordering; review your order history before retrying.');
           active.order_attempted = true;
           saveBasket(pendingBeforeSend);
           renderBasket();
@@ -464,8 +464,8 @@
         await refreshOrders();
       } catch (error) {
         status.textContent = created
-          ? created + ' order' + (created === 1 ? '' : 's') + ' created; remaining items kept in basket. Check My Orders before retrying. ' + error.message
-          : 'Order could not be created. Check My Orders before retrying: ' + error.message;
+          ? created + ' order' + (created === 1 ? '' : 's') + ' created; remaining items kept in basket. ' + {{ ('Check My Orders before retrying.' if mine_view else 'Check order history before retrying.')|tojson }} + ' ' + error.message
+          : 'Order could not be created. ' + {{ ('Check My Orders before retrying:' if mine_view else 'Check order history before retrying:')|tojson }} + ' ' + error.message;
       } finally {
         checkoutInProgress = false;
         checkoutButton.disabled = false;
