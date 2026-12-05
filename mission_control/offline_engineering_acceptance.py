@@ -5,12 +5,11 @@ It never grants Founder approval or bypasses Guardian/HRM/Living Kernel.
 """
 from __future__ import annotations
 
-import hashlib
 import os
-from pathlib import Path
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 
 class EngineeringGateError(PermissionError):
