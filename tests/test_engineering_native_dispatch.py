@@ -2,7 +2,12 @@
 from unittest.mock import patch
 
 import app as app_module
-from mission_control import autonomy_levels, organism_runtime, organism_worker, web_security
+from mission_control import (
+    autonomy_levels,
+    organism_runtime,
+    organism_worker,
+    web_security,
+)
 
 
 def _job(**overrides):
@@ -109,7 +114,8 @@ def test_organiser_native_dispatch_preserves_owner_and_queue(monkeypatch):
         response = client.post(
             "/mission/organiser/engineering/acceptance",
             data={"csrf_token": "b" * 48,
-                  "tests": "tests/test_engineering_dispatch.py"},
+                  "tests": "tests/test_engineering_dispatch.py",
+                  "authorise_tests": "on"},
         )
     assert response.status_code == 302
     assert "engineering_job=" in response.headers["Location"]
