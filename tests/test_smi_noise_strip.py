@@ -231,9 +231,10 @@ def test_smi_home_world_controls_open_existing_public_routes_without_private_act
     assert '["🌍 OAP World","world-controls"]' in command
     assert 'if(action==="world-controls")' in command
     assert 'worldPanel.id="smi-world-controls"' in command
-    for route in ('["🌍 Enter OAP World","/"]', '["📍 The Spot","/the-spot"]',
-                  '["🔗 Link Up","/linkup"]', '["🗺️ OAP World / Place","/on-any-place"]'):
-        assert route in command
+    assert '["🌍 Enter OAP World","/world"]' in command
+    public_routes = command.split("const publicRoutes=[", 1)[1].split("];", 1)[0]
+    for route in ('"/the-spot"', '"/linkup"', '"/on-any-place"', '"/arena"'):
+        assert route not in public_routes
     assert 'candidate.protocol==="https:"' in command
     assert 'link.href=publicOrigin+path' in command
     assert 'link.rel="noopener noreferrer"' in command
