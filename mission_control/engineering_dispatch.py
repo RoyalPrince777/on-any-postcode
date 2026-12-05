@@ -104,7 +104,7 @@ def queue_offline_acceptance(*, identity_id: str, test_spec: str) -> str:
         raise PermissionError("first_party_local_mode_required")
     identity = str(UUID(str(identity_id)))
     if not isinstance(test_spec, str):
-        raise ValueError("invalid_test_selection")
+        raise TypeError("invalid_test_selection")
     tests = tuple(line.strip() for line in test_spec.splitlines() if line.strip())
     if not 1 <= len(tests) <= 6 or len(set(tests)) != len(tests):
         raise ValueError("invalid_bounded_test_selection")
