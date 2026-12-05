@@ -256,6 +256,6 @@ def test_market_private_shortcuts_link_to_real_sections_without_duplicate_public
     assert 'id="orders"' in template
     assert 'id="my-pod-store"' in template
     assert 'id="sell"' in template
-    assert 'href="{{ request.path }}">Public Market</a>' in template
-    assert 'href="{{ request.path }}">View Public Market</a>' not in template
+    assert template.count('href="{{ request.path }}">View Public Market</a>') == 1
+    assert 'href="{{ request.path }}">Public Market</a>' not in template
     assert 'href="{{ request.path }}?mine=1">My Market</a>' in template
