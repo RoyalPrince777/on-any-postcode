@@ -153,7 +153,8 @@ def offline_acceptance_status(*, identity_id: str, job_id: str) -> dict[str, obj
     job = str(UUID(str(job_id)))
     with postgres_db.connect(readonly=True) as connection:
         row = connection.execute(
-            """SELECT j.state, j.last_error_code, evidence.detail
+            """SELECT j.state, j.last_error_code, j.payload->>'revision',
+                      evidence.detail
                FROM oap_runtime_jobs j
                LEFT JOIN LATERAL (
                    SELECT r.detail FROM oap_runtime_receipts r
@@ -166,18 +167,38 @@ def offline_acceptance_status(*, identity_id: str, job_id: str) -> dict[str, obj
         ).fetchone()
     if row is None:
         raise PermissionError("job_not_found_for_owner")
-    evidence = row[2] if isinstance(row[2], dict) else (
-        json.loads(row[2]) if isinstance(row[2], str) else {}
+    expected_revision = str(row[2] or "")
+    evidence = row[3] if isinstance(row[3], dict) else (
+        json.loads(row[3]) if isinstance(row[3], str) else {}
     )
-    execution = evidence.get("acceptance", {})
+    execution = evidence.get("acceptance", {}) if isinstance(evidence, dict) else {}
+    native_task = evidence.get("native_task", {}) if isinstance(evidence, dict) else {}
     if not isinstance(execution, dict):
         execution = {}
+    if not isinstance(native_task, dict):
+        native_task = {}
+    state = str(row[0])
+    # Old/stale or wrongly attributed success receipts cannot produce Green.
+    matched_pass = (
+        state == "SUCCEEDED"
+        and len(expected_revision) == 40
+        and execution.get("status") == "passed"
+        and execution.get("revision") == expected_revision
+        and evidence.get("worker_revision") == expected_revision
+        and native_task.get("job_id") == job
+        and native_task.get("job_type") == "ENGINEERING_ACCEPTANCE"
+    )
     return {
         "job_id": job,
-        "queue_state": str(row[0]),
+        "queue_state": state,
         "error_code": str(row[1] or ""),
-        "test_status": str(execution.get("status", "Unknown")),
-        "revision": str(execution.get("revision", "Unknown")),
+        "test_status": (
+            "passed" if matched_pass
+            else "Failed" if state == "DEAD_LETTER"
+            else "Unknown"
+        ),
+        "revision": expected_revision or "Unknown",
+        "receipt_revision_matched": matched_pass,
         "independent_verification": False,
         "engineering_source_written": False,
         "production_approved": False,
