@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import hashlib
-import re
 from uuid import UUID, uuid4
 
 from oap.contracts import ActionPlan, action_plan_digest
