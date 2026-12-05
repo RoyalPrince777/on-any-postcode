@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import subprocess
 from pathlib import Path
+from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
@@ -89,8 +90,16 @@ def test_exact_digest_tampering_denied_before_any_write(local_repo):
 def test_exact_revision_source_hash_and_local_changes_fail_closed(local_repo):
     adapter = founder_local_write.FounderLocalWriteAdapter()
     payload, context = _approved(local_repo)
+    mismatched = {**payload, "revision": "a" * 40}
+    mismatched_context = BuilderContext(
+        request_id=REQUEST, receipt_id=RECEIPT, identity_id=IDENTITY,
+        authority_level=0, action_digest=action_plan_digest(ActionPlan(
+            request_id=REQUEST, action_type="local.file.write", payload=mismatched,
+            requires_human_approval=True,
+        )),
+    )
     with pytest.raises(founder_local_write.LocalWriteBlocked, match="revision"):
-        adapter.write_file({**payload, "revision": "a" * 40}, context)
+        adapter.write_file(mismatched, mismatched_context)
 
     wrong, wrong_context = _approved(local_repo, expected_hash="0" * 64)
     with pytest.raises(founder_local_write.LocalWriteBlocked, match="source_hash_changed"):
@@ -141,11 +150,10 @@ def test_invalid_python_rejected_without_any_mutation(local_repo):
 
 def test_no_cloud_mode_or_protected_controls(local_repo):
     payload, context = _approved(local_repo)
-    from unittest.mock import patch
-
-    with patch.dict("os.environ", {"OAP_LOCAL_MODE": "false"}):
-        with pytest.raises(founder_local_write.LocalWriteBlocked, match="first_party"):
-            founder_local_write.FounderLocalWriteAdapter().write_file(payload, context)
+    with patch.dict("os.environ", {"OAP_LOCAL_MODE": "false"}), pytest.raises(
+        founder_local_write.LocalWriteBlocked, match="first_party"
+    ):
+        founder_local_write.FounderLocalWriteAdapter().write_file(payload, context)
     with pytest.raises(PermissionError, match="protected"):
         propose_local_file_write(
             path="mission_control/founder_kernel_execution.py",
