@@ -91,6 +91,7 @@ def _page(*, error: str = "", form: dict[str, object] | None = None, status: int
             archive=smi_archive.status(),
             conversation_history=conversation_history,
             engineering_receipt=engineering_receipt,
+            native_acceptance_capability=engineering_dispatch.offline_acceptance_capability(),
             native_truth21=native_truth21.project_native_truth21(
                 engineering_receipt=engineering_receipt,
             ),
