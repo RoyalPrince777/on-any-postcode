@@ -79,3 +79,126 @@ def test_native_worker_denies_cloud_before_test_execution(monkeypatch):
     monkeypatch.setattr(offline_engineering_acceptance, "run_local_acceptance", forbidden)
     with pytest.raises(PermissionError, match="first_party_local_mode_required"):
         organism_worker._engineering_acceptance_job(_job())
+
+
+@pytest.mark.parametrize(
+    ("status", "revision"),
+    (
+        ("failed", "a" * 40),
+        ("timeout", "a" * 40),
+        ("passed", "b" * 40),
+    ),
+)
+def test_native_failed_or_wrong_revision_acceptance_never_reports_success(
+    monkeypatch, status, revision,
+):
+    monkeypatch.setenv("OAP_LOCAL_MODE", "true")
+    monkeypatch.setattr(
+        offline_engineering_acceptance,
+        "run_local_acceptance",
+        lambda **kwargs: {"status": status, "revision": revision},
+    )
+    with pytest.raises(
+        offline_engineering_acceptance.EngineeringGateError,
+        match="offline_engineering_acceptance_not_passed",
+    ):
+        organism_worker._engineering_acceptance_job(_job())
+
+
+@pytest.mark.parametrize(
+    ("state", "evidence", "expected_status"),
+    (
+        (
+            "SUCCEEDED",
+            {
+                "acceptance": {"status": "passed", "revision": "a" * 40},
+                "worker_revision": "a" * 40,
+                "native_task": {
+                    "job_id": "00000000-0000-4000-8000-000000000001",
+                    "job_type": "ENGINEERING_ACCEPTANCE",
+                },
+            },
+            "passed",
+        ),
+        (
+            "SUCCEEDED",
+            {
+                "acceptance": {"status": "failed", "revision": "a" * 40},
+                "worker_revision": "a" * 40,
+                "native_task": {
+                    "job_id": "00000000-0000-4000-8000-000000000001",
+                    "job_type": "ENGINEERING_ACCEPTANCE",
+                },
+            },
+            "Unknown",
+        ),
+        (
+            "SUCCEEDED",
+            {
+                "acceptance": {"status": "passed", "revision": "a" * 40},
+                "worker_revision": "b" * 40,
+                "native_task": {
+                    "job_id": "00000000-0000-4000-8000-000000000001",
+                    "job_type": "ENGINEERING_ACCEPTANCE",
+                },
+            },
+            "Unknown",
+        ),
+        (
+            "SUCCEEDED",
+            {
+                "acceptance": {"status": "passed", "revision": "a" * 40},
+                "worker_revision": "a" * 40,
+                "native_task": {
+                    "job_id": "00000000-0000-4000-8000-000000000002",
+                    "job_type": "ENGINEERING_ACCEPTANCE",
+                },
+            },
+            "Unknown",
+        ),
+        ("SUCCEEDED", {}, "Unknown"),
+        ("SUCCEEDED", [], "Unknown"),
+        ("DEAD_LETTER", {}, "Failed"),
+        ("QUEUED", {}, "Unknown"),
+    ),
+)
+def test_owner_scoped_engineering_receipt_requires_real_matching_worker_evidence(
+    monkeypatch, state, evidence, expected_status,
+):
+    from contextlib import contextmanager
+
+    from mission_control import postgres_db
+
+    job_id = "00000000-0000-4000-8000-000000000001"
+
+    class Connection:
+        def execute(self, query, values):
+            assert "j.payload->>'identity_id'=%s" in query
+            assert "j.payload->>'revision'" in query
+            assert "r.event_type='JOB_SUCCEEDED'" in query
+            assert values == (job_id, IDENTITY)
+            return self
+
+        def fetchone(self):
+            return (
+                state,
+                "engineeringgateerror" if state == "DEAD_LETTER" else None,
+                "a" * 40,
+                evidence,
+            )
+
+    @contextmanager
+    def connect(*, readonly=False):
+        assert readonly
+        yield Connection()
+
+    monkeypatch.setattr(postgres_db, "connect", connect)
+    result = engineering_dispatch.offline_acceptance_status(
+        identity_id=IDENTITY,
+        job_id=job_id,
+    )
+    assert result["queue_state"] == state
+    assert result["test_status"] == expected_status
+    assert result["receipt_revision_matched"] is (expected_status == "passed")
+    assert result["independent_verification"] is False
+    assert result["production_approved"] is False
