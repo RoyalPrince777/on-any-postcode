@@ -389,8 +389,16 @@
         headers['X-OAP-CSRF'] = csrf;
       }
       const response = await fetch(url, Object.assign({}, options, {headers}));
-      const payload = await response.json().catch(() => ({}));
+      let payload;
+      try {
+        payload = await response.json();
+      } catch (_) {
+        throw new Error('Market API returned an invalid response. Verify the request before retrying.');
+      }
       if (!response.ok) throw new Error(payload?.error?.message || payload?.error?.code || 'Request failed');
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+        throw new Error('Market API returned an unexpected response. Verify the request before retrying.');
+      }
       return payload;
     }
 
