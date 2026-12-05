@@ -66,6 +66,28 @@
       <p class="org-boundary">Latest 50 existing SMI conversations; stored chat does not establish independent agent execution, individual learning, or external ChatGPT import. <a href="{{ url_for('mission_control.ollama_chat_dashboard') }}">Open Personal SMI history</a>.</p>
     </section>
 
+    <section class="mc-panel" id="engineering-acceptance">
+      <div class="mc-section-heading">
+        <div><p class="mc-eyebrow">SMI CC · Mission to 100 · existing worker</p><h2>Offline engineering acceptance</h2></div>
+        <span class="mc-lock-badge mc-lock-badge--amber">Founder controlled</span>
+      </div>
+      <p class="org-boundary">One exact-revision local test job, with PostgreSQL receipts. No source writes, deployments, auto-approvals, cloud dependency or duplicate worker. Guardian, HRM and Commander release gates remain closed.</p>
+      <form class="org-form" method="post" action="{{ url_for('smi_organiser.queue_engineering_acceptance') }}">
+        <input type="hidden" name="csrf_token" value="{{ oap_csrf_token }}">
+        <label>Existing repository tests — one per line
+          <textarea name="tests" maxlength="600" required>tests/test_engineering_dispatch.py
+tests/test_offline_engineering_acceptance.py</textarea>
+        </label>
+        <button type="submit">Run bounded native acceptance</button>
+      </form>
+      <p class="org-boundary">
+        <strong>Truth Mode:</strong> {{ engineering_receipt.queue_state }} · tests {{ engineering_receipt.test_status }}
+        · independent Commander verification: not established
+        · engineering source written: no · production approved: no.
+        {% if engineering_receipt.job_id %} Job receipt {{ engineering_receipt.job_id }}.{% endif %}
+      </p>
+    </section>
+
     <section class="mc-panel" id="council">
       <div class="mc-section-heading"><div><p class="mc-eyebrow">Distinct review roles</p><h2>SMI Council</h2></div><span class="mc-lock-badge">Founder Final</span></div>
       <div class="org-grid">
