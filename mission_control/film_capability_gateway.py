@@ -107,7 +107,6 @@ def m3gan_consented_research(payload: Mapping[str, Any]) -> dict[str, Any]:
     )
     question_words = set(re.findall(r"[a-z0-9]+", query.casefold()))
     context_words = set(re.findall(r"[a-z0-9]+", history_text.casefold()))
-    words = question_words | context_words
     meaningful_question = question_words - _M3GAN_NOISE
     meaningful_context = context_words - _M3GAN_NOISE
     meaningful = meaningful_question | meaningful_context
