@@ -26,6 +26,15 @@ network only**; Caddy terminates HTTPS for the separately verified private
 The public World hostname and its `world:10000` path remain unchanged.
 The existing SMI allowlist and Founder-only app route authentication apply.
 
+**Native worker boundary:** this overlay provides the protected SMI web/control
+surface, **not** independent execution. The exact PR image intentionally lacks
+`.git` (see `.dockerignore`), so the existing offline engineering acceptance
+handler cannot execute safely inside this image without a separately verified
+clean, revision-pinned local checkout and existing PostgreSQL worker process.
+Do not auto-start an unproven worker or call the protected web UI a functioning
+native engineering organism. Job dispatch and the 21 Truth Mode gates remain
+evidence-limited until separately observed and certified.
+
 **Activation prerequisites (do not place secrets in Git):**
 - Independently verified Linux VPS, World DNS, SMI hostname DNS and TLS.
 - A published and pullable reviewed exact image digest. Passing PR image CI
