@@ -233,13 +233,13 @@ def test_external_search_is_opt_in_and_site_navigation_preserves_consent():
 def test_approved_oap_tiles_are_real_routes_and_settings_are_functional(client):
     source = SOURCE.read_text(encoding="utf-8")
     for route in ("/oap-map", "/the-link", "/the-spot/market", "/arena"):
-        assert f'href="{route}"' in source
+        assert f'href="{route}"' not in source
         assert client.get(route).status_code in (200, 301, 302, 303)
     for unavailable in ("/maps", "/library"):
         assert f'href="{unavailable}"' not in source
     assert 'class="tile is-reserved"' not in source
-    assert '<strong>Maps</strong>' in source
-    assert '<strong>Mail</strong>' in source
+    assert '<strong>Maps</strong>' not in source
+    assert '<strong>Mail</strong>' not in source
     assert 'href="/world?source=oap-os"' in source
     assert 'href="/search"' in source
     assert 'name="search-mode"' not in source
@@ -272,7 +272,7 @@ def test_royal_home_keeps_search_and_navigation_functional(client):
     assert '<nav class="royal-tabs"' not in body
     assert 'target="_blank"' not in body
     assert "New tab" not in body
-    assert 'href="/arena"' in body
+    assert 'href="/arena"' not in body
     assert 'href="/search"' in body
     assert 'id="bookmark-list"' in body
     assert 'aria-label="Browser menu"' in body
@@ -332,7 +332,7 @@ def test_oap_world_menu_keeps_marketplace_as_a_destination(client):
     menu_html = menu.get_data(as_text=True)
     market_html = marketplace.get_data(as_text=True)
     assert '<strong>🛍️ Marketplace</strong>' in menu_html
-    assert 'href="/world"' in menu_html
+    assert 'href="/the-spot/market"' in menu_html
     assert "One World. One Front Door." in menu_html
     assert "YOUR LOCAL" in market_html
     assert "MARKETPLACE." in market_html
@@ -343,13 +343,13 @@ def test_koradaso_shortcuts_keep_ready_world_market_search_and_settings(client):
     assert page.status_code == 200
     source = SOURCE.read_text(encoding="utf-8")
     assert '<a class="tile" href="/world?source=oap-os"><span class="ico"' in source
-    assert '<a class="tile" href="/the-spot/market"><span class="ico"' in source
-    assert '<strong>Market</strong>' in source
+    assert '<a class="tile" href="/the-spot/market"><span class="ico"' not in source
+    assert '<strong>Market</strong>' not in source
     assert 'href="/world?source=oap-os"' in source
     assert 'href="/search"' in source
     assert 'aria-label="Browser menu"' in source
     for label in ("Maps", "Mail"):
-        assert f"<strong>{label}</strong>" in source
+        assert f"<strong>{label}</strong>" not in source
     assert 'id="settings-downloads"' in source
     assert client.get("/world").status_code == 200
     assert client.get("/world?source=oap-os").status_code == 200
@@ -370,8 +370,8 @@ def test_koradaso_original_logo_and_core_boundary(client):
         assert f'href="{prefix}' not in html
     assert 'action="/search" method="get"' in html
     assert 'id="address" name="q"' in html
-    assert 'href="/arena"' in html
-    assert '<strong>Arena</strong>' in html
+    assert 'href="/arena"' not in html
+    assert '<strong>Arena</strong>' not in html
     assert 'id="bookmark-list"' in html
     assert 'aria-label="Browser menu"' in html
     assert 'class="royal-menu"' in html
@@ -388,8 +388,8 @@ def test_koradaso_original_logo_and_core_boundary(client):
 
 def test_koradaso_arena_and_discovery_tabs_are_truthful(client):
     html = client.get("/koradaso").get_data(as_text=True)
-    assert 'class="tile arena-tile" href="/arena"' in html
-    assert '<strong>Arena</strong>' in html
+    assert 'class="tile arena-tile" href="/arena"' not in html
+    assert '<strong>Arena</strong>' not in html
     assert 'class="discovery-strip"' in html
     assert '<a href="/search">OAP Search</a>' in html
     assert '<a href="/koradaso/web-search">Web Index</a>' in html
@@ -582,18 +582,25 @@ def test_public_release_digest_covers_every_cached_local_shell_asset(client):
 
 
 def test_koradaso_home_tiles_keep_distinct_market_and_arena_routes(client):
-    """Each approved launcher tile opens its own existing first-party destination."""
+    """One browser gateway leads to the existing first-party destinations."""
     html = client.get("/koradaso").get_data(as_text=True)
     assert 'href="/world?source=oap-os"' in html
-    assert 'href="/the-spot/market"' in html
-    assert 'href="/arena"' in html
-    assert 'href="/oap-map"' in html
-    assert 'href="/the-link"' in html
-    assert '<strong>Maps</strong>' in html
-    assert '<strong>Mail</strong>' in html
-    assert '<strong>Market</strong>' in html
-    assert '<strong>Arena</strong>' in html
+    assert 'href="/the-spot/market"' not in html
+    assert 'href="/arena"' not in html
+    assert 'href="/oap-map"' not in html
+    assert 'href="/the-link"' not in html
+    assert '<strong>Maps</strong>' not in html
+    assert '<strong>Mail</strong>' not in html
+    assert '<strong>Market</strong>' not in html
+    assert '<strong>Arena</strong>' not in html
     assert 'href="/world"><span class="ico" aria-hidden="true">🛒</span>' not in html
+
+
+    world = client.get("/world?source=oap-os")
+    assert world.status_code == 200
+    for route in ("/arena", "/the-spot/market", "/oap-map", "/the-link"):
+        assert f'href="{route}"' in world.get_data(as_text=True)
+        assert client.get(route).status_code in (200, 301, 302, 303)
 
 
 def test_koradaso_approved_routes_shared_across_tiles_omnibox_and_bookmarks():
@@ -683,7 +690,7 @@ def test_koradaso_royal_home_excludes_founder_smi_and_old_shortcuts_wall(client)
     assert "Search results are not connected." not in html
     assert 'id="browser-settings"' in html
     assert 'id="bookmark-list"' in html
-    assert 'href="/arena"' in html
+    assert 'href="/arena"' not in html
 
 
 def test_koradaso_existing_5052_refresh_preserves_working_checkout():
@@ -774,5 +781,5 @@ def test_koradaso_mobile_refinement_preserves_five_real_public_destinations():
     assert "@media(prefers-reduced-motion:reduce)" in source
     assert 'href="/world?source=oap-os"' in source
     for route in ("/oap-map", "/the-link", "/the-spot/market", "/arena"):
-        assert f'href="{route}"' in source
+        assert f'href="{route}"' not in source
     assert 'href="/mission/smi"' not in source
