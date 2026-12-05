@@ -241,3 +241,21 @@ def test_market_css_has_one_canonical_layout_declaration():
 
     for selector in (".market-shell{", ".market-grid{", ".market-card{", ".market-price{"):
         assert template.count(selector) == 1
+
+
+
+def test_market_private_shortcuts_link_to_real_sections_without_duplicate_public_route():
+    """Private shortcuts must lead to real targets, with one public exit in the header."""
+    template = (
+        _root() / "mission_control" / "templates" / "market.html"
+    ).read_text(encoding="utf-8")
+
+    assert 'href="#orders"' in template
+    assert 'href="#my-pod-store"' in template
+    assert 'href="#sell"' in template
+    assert 'id="orders"' in template
+    assert 'id="my-pod-store"' in template
+    assert 'id="sell"' in template
+    assert 'href="{{ request.path }}">Public Market</a>' in template
+    assert 'href="{{ request.path }}">View Public Market</a>' not in template
+    assert 'href="{{ request.path }}?mine=1">My Market</a>' in template
