@@ -148,3 +148,19 @@ def test_engineering_acceptance_requires_csrf_and_explicit_founder_action(monkey
 def test_engineering_acceptance_founder_only(monkeypatch):
     client = _client(monkeypatch, founder=False)
     assert client.post("/mission/organiser/engineering/acceptance", data={}).status_code == 403
+
+
+def test_organiser_exposes_21_native_truth_gates_without_fake_green(monkeypatch):
+    client = _client(monkeypatch)
+    response = client.get("/mission/organiser#native-truth-21")
+    assert response.status_code == 200
+    page = response.get_data(as_text=True)
+    assert 'id="native-truth-21"' in page
+    assert page.count('data-native-check="') == 21
+    assert 'data-native-check="mind.evidence"' in page
+    assert 'data-native-check="body.execution"' in page
+    assert 'data-native-check="soul.guardian_safety"' in page
+    assert "Verified: 0 / 21" in page
+    assert "Unknown: 21" in page
+    assert "not 21 proven independent worker processes" in page
+    assert response.headers["Cache-Control"] == "no-store"
