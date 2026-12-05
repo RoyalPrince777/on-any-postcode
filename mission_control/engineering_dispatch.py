@@ -142,6 +142,34 @@ def queue_offline_acceptance(*, identity_id: str, test_spec: str) -> str:
     )
 
 
+
+def latest_offline_acceptance_status(*, identity_id: str) -> dict[str, object]:
+    """Read the Founder's latest existing job, not an invented live status.
+
+    No new queue, job, worker or write is created by this lookup.
+    """
+    from uuid import UUID
+
+    from . import postgres_db
+
+    identity = str(UUID(str(identity_id)))
+    with postgres_db.connect(readonly=True) as connection:
+        row = connection.execute(
+            """SELECT job_id FROM oap_runtime_jobs
+               WHERE job_type='ENGINEERING_ACCEPTANCE'
+                 AND payload->>'identity_id'=%s
+               ORDER BY created_at DESC, job_id DESC LIMIT 1""",
+            (identity,),
+        ).fetchone()
+    if row is None:
+        return {
+            "queue_state": "Unknown",
+            "test_status": "Unknown",
+            "independent_verification": False,
+        }
+    return offline_acceptance_status(identity_id=identity, job_id=str(row[0]))
+
+
 def offline_acceptance_status(*, identity_id: str, job_id: str) -> dict[str, object]:
     """Owner-scoped read of durable native receipts; unknown is never Green."""
     import json
