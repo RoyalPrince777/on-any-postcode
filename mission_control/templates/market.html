@@ -55,7 +55,7 @@
     <div>
       <p class="mc-eyebrow">OAP World / Market</p>
       <h1>OAP Market</h1>
-      <p>Born Local · Built Global. Discover independent products and Certified merchants.</p>
+      <p>{{ capability.purpose }}</p><p>Discover local products and Certified merchants.</p>
     </div>
     <div class="mc-header-actions">
       <a class="mc-secondary-link" href="{{ url_for('the_spot_front_door') }}">The Spot</a>
@@ -81,8 +81,8 @@
     </section>
     {% endif %}
     <section class="mc-panel market-hero" aria-labelledby="market-browse-title">
-      <p class="mc-eyebrow">{{ 'Your shop · Orders · Products' if mine_view else 'Shop independent · On Any Postcode' }}</p>
-      <h2 id="market-browse-title">{{ 'Manage your Market' if mine_view else 'Discover the collection' }}</h2>
+      <p class="mc-eyebrow">{{ 'My Market · Orders · Seller' if mine_view else 'Browse · Local · Trusted' }}</p>
+      <h2 id="market-browse-title">{{ 'Your Market workspace' if mine_view else 'Find what you need' }}</h2>
       <form class="market-toolbar" method="get" action="{{ request.path }}">
         {% if mine_view %}<input type="hidden" name="mine" value="1">{% endif %}
         <label class="sr-only" for="market-search">Search Market</label>
@@ -291,6 +291,7 @@
     {% endif %}
 
   </main>
+  {% if auth_user %}
   <script>
   (() => {
     const authenticated = {{ 'true' if auth_user else 'false' }};
@@ -403,7 +404,7 @@
     }
 
     const checkoutButton = document.getElementById('market-checkout');
-    checkoutButton?.addEventListener('click', async () => {
+    document.getElementById('market-checkout')?.addEventListener('click', async () => {
       if (checkoutButton.disabled || checkoutInProgress) return;
       const basket = loadBasket();
       if (!basket.length) { status.textContent = 'Basket is empty.'; return; }
@@ -608,5 +609,6 @@
     if (ordersList) refreshOrders();
   })();
   </script>
+  {% endif %}
 </body>
 </html>
