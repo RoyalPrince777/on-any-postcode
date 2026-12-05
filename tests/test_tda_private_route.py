@@ -93,7 +93,16 @@ def test_tda_redmi_bundle_layout_with_private_authority(tmp_path, monkeypatch):
         for name, content in files.items():
             response = client.get("/mission/tda/" + name)
             assert response.status_code == 200, name
-            assert response.data == content.encode("utf-8"), name
+            if name == "manifest.webmanifest":
+                import json
+                manifest = json.loads(response.data)
+                assert manifest["name"] == "TDA: LONDON — SECTION 12"
+                assert manifest["short_name"] == "TDA: LONDON"
+                assert manifest["start_url"] == "/mission/tda/"
+                assert manifest["scope"] == "/mission/tda/"
+                assert (private / name).read_text(encoding="utf-8") == content
+            else:
+                assert response.data == content.encode("utf-8"), name
             assert response.headers["Cache-Control"] == "private, no-store"
         for absent in ("movement.js", "map_data.js", "mitcham.js", "physics.js", "ai_city.js"):
             assert client.get("/mission/tda/" + absent).status_code == 404
@@ -124,3 +133,14 @@ def test_tda_private_route_never_exposes_files_without_authority(tmp_path, monke
             assert response.status_code == 404
             assert b"PRIVATE_GAME_MARKER" not in response.data
             assert response.headers["Cache-Control"] == "private, no-store"
+
+
+def test_tda_legacy_entry_redirect_preserves_private_gate():
+    client = app.test_client()
+    with patch.object(web_security, "current_authenticated_user", return_value=None):
+        for path in ("/arena/tda-london", "/arena/tda-london/"):
+            response = client.get(path)
+            assert response.status_code == 302
+            assert response.headers["Location"] == "/mission/tda/"
+            assert client.get(path, follow_redirects=True).status_code == 404
+        assert client.get("/mission/tda/manifest.webmanifest").status_code == 404
