@@ -17,9 +17,9 @@ from .founder_github_proposals import (
     propose_file_write,
     propose_pull_request,
 )
-from .founder_local_proposals import propose_local_file_write
 from .founder_kernel_execution import execute_approved_action
 from .founder_kernel_execution import status as kernel_execution_status
+from .founder_local_proposals import propose_local_file_write
 from .founder_neon import FounderNeonReadAdapter
 from .founder_render import FounderRenderReadAdapter
 
