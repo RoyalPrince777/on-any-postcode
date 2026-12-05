@@ -214,6 +214,7 @@ def _engineering_acceptance_job(job: RuntimeJob) -> dict[str, Any]:
     import re
 
     from .offline_engineering_acceptance import run_local_acceptance
+    from .engineering_dispatch import OFFLINE_TEST_SCOPE
 
     if os.environ.get("OAP_LOCAL_MODE", "").strip().lower() not in {"true", "1", "yes"}:
         raise PermissionError("first_party_local_mode_required")
@@ -231,6 +232,8 @@ def _engineering_acceptance_job(job: RuntimeJob) -> dict[str, Any]:
         raise PermissionError("bounded_tests_required")
     if any(not isinstance(item, str) or not re.fullmatch(r"tests/test_[a-z0-9_]{1,90}\.py", item) for item in tests):
         raise PermissionError("unapproved_test_path")
+    if tuple(tests) != OFFLINE_TEST_SCOPE:
+        raise PermissionError("engineering_scope_not_preapproved")
     workspace = Path(__file__).resolve().parents[1]
     acceptance = run_local_acceptance(
         workspace=str(workspace), expected_revision=revision,
