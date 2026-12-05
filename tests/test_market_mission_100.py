@@ -216,3 +216,28 @@ def test_market_orders_refresh_ignores_stale_responses():
     assert "const requestId = ++ordersRequestId;" in template
     assert "const data = await jsonFetch('/mission/organs/market/orders');\n        if (requestId !== ordersRequestId) return;" in template
     assert "} catch (error) {\n        if (requestId !== ordersRequestId) return;" in template
+
+
+def test_market_surface_has_no_inert_category_shortcuts_or_proof_noise():
+    """Market navigation must use existing real routes, not decorative controls."""
+    template = (
+        _root() / "mission_control" / "templates" / "market.html"
+    ).read_text(encoding="utf-8")
+
+    assert "market-chip-row" not in template
+    assert "exact-head governed proof marker" not in template
+    assert "href=\"#\"" not in template
+    assert 'url_for(\'the_spot_front_door\')' in template
+    assert 'url_for(\'market_review_create\')' in template
+    assert "/mission/organs/market/orders" in template
+    assert "/mission/organs/market/transactions/" in template
+
+
+def test_market_css_has_one_canonical_layout_declaration():
+    """Avoid later CSS shadowing the canonical Market layout by accident."""
+    template = (
+        _root() / "mission_control" / "templates" / "market.html"
+    ).read_text(encoding="utf-8")
+
+    for selector in (".market-shell{", ".market-grid{", ".market-card{", ".market-price{"):
+        assert template.count(selector) == 1
