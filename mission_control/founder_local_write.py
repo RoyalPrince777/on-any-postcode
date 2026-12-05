@@ -51,7 +51,8 @@ def _git(root: Path, *args: str) -> str:
         ["git", *args], cwd=root, check=True,
         capture_output=True, text=True, timeout=10,
     )
-    return result.stdout.strip()
+    # Git porcelain uses a meaningful leading status column; preserve it.
+    return result.stdout.rstrip("\n")
 
 
 def _regular_tracked(root: Path, relative: str) -> Path:
