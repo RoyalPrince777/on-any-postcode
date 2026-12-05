@@ -213,7 +213,10 @@ def _engineering_acceptance_job(job: RuntimeJob) -> dict[str, Any]:
     import re
 
     from .engineering_dispatch import OFFLINE_TEST_SCOPE
-    from .offline_engineering_acceptance import EngineeringGateError, run_local_acceptance
+    from .offline_engineering_acceptance import (
+        EngineeringGateError,
+        run_local_acceptance,
+    )
 
     if os.environ.get("OAP_LOCAL_MODE", "").strip().lower() not in {"true", "1", "yes"}:
         raise PermissionError("first_party_local_mode_required")
