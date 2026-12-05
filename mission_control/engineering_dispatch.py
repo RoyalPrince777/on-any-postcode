@@ -11,6 +11,11 @@ from typing import Any
 from . import founder_kernel_execution
 from .offline_engineering_acceptance import run_local_acceptance
 
+OFFLINE_TEST_SCOPE = (
+    "tests/test_engineering_dispatch.py",
+    "tests/test_offline_engineering_acceptance.py",
+)
+
 
 @dataclass(frozen=True)
 class EngineeringMission:
@@ -103,6 +108,8 @@ def queue_offline_acceptance(*, identity_id: str, test_spec: str) -> str:
     tests = tuple(line.strip() for line in test_spec.splitlines() if line.strip())
     if not 1 <= len(tests) <= 6 or len(set(tests)) != len(tests):
         raise ValueError("invalid_bounded_test_selection")
+    if tests != OFFLINE_TEST_SCOPE:
+        raise PermissionError("engineering_scope_not_preapproved")
     root = Path(__file__).resolve().parents[1]
     if not (root / ".git").is_dir():
         raise PermissionError("canonical_repository_not_available")
