@@ -234,3 +234,37 @@ def test_local_native_acceptance_request_control_is_not_worker_certification(mon
     assert "Run bounded native acceptance" in page
     assert 'disabled aria-disabled="true"' not in page
     assert "Verified: 0 / 21" in page
+
+
+def test_private_organiser_shows_offline_native_truth_not_a_second_system(monkeypatch):
+    from mission_control import offline_native_capabilities
+
+    monkeypatch.setattr(
+        offline_native_capabilities,
+        "status",
+        lambda: {
+            "inference_status": "Unknown",
+            "inference_detail": "No local model receipt.",
+            "local_process": False,
+            "offline_only_policy": False,
+            "native_test_requestable": False,
+            "native_test_request_reason": "Local mode unavailable.",
+            "fully_offline_verified": False,
+        },
+    )
+    assert _client(monkeypatch, founder=False).get("/mission/organiser").status_code == 403
+    response = _client(monkeypatch).get("/mission/organiser")
+    page = response.get_data(as_text=True)
+    assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store"
+    assert 'id="native-offline"' in page
+    assert 'data-offline-native="local-inference"' in page
+    assert 'data-offline-native="native-worker"' in page
+    assert 'data-offline-native="private-auth"' in page
+    assert 'data-offline-native="device"' in page
+    assert "Local model: Unknown" in page
+    assert "Native execution: Unknown" in page
+    assert "Offline authentication: Unknown" in page
+    assert "Android native runtime: Unknown" in page
+    assert "full offline readiness" in page
+    assert "Founder Final only" in page
