@@ -68,11 +68,21 @@ def _page(*, error: str = "", form: dict[str, object] | None = None, status: int
         conversation_history = {"available": False, "items": []}
     engineering_receipt = {"queue_state": "Unknown", "test_status": "Unknown", "independent_verification": False}
     selected_job = request.args.get("engineering_job", "")
-    if selected_job:
-        try:
-            engineering_receipt = engineering_dispatch.offline_acceptance_status(identity_id=owner_id, job_id=selected_job)
-        except Exception:  # noqa: BLE001 - inaccessible or unavailable receipts remain Unknown.
-            engineering_receipt = {"queue_state": "Unknown", "test_status": "Unknown", "independent_verification": False}
+    try:
+        if selected_job:
+            engineering_receipt = engineering_dispatch.offline_acceptance_status(
+                identity_id=owner_id, job_id=selected_job,
+            )
+        else:
+            engineering_receipt = engineering_dispatch.latest_offline_acceptance_status(
+                identity_id=owner_id,
+            )
+    except Exception:  # noqa: BLE001 - inaccessible or unavailable receipts remain Unknown.
+        engineering_receipt = {
+            "queue_state": "Unknown",
+            "test_status": "Unknown",
+            "independent_verification": False,
+        }
     response = make_response(
         render_template(
             "organiser.html",
