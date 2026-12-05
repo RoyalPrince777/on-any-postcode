@@ -70,8 +70,8 @@ def _page(*, error: str = "", form: dict[str, object] | None = None, status: int
     if selected_job:
         try:
             engineering_receipt = engineering_dispatch.offline_acceptance_status(identity_id=owner_id, job_id=selected_job)
-        except Exception:
-            pass  # Fail closed: never expose another owner or an unavailable store.
+        except Exception:  # noqa: BLE001 - inaccessible or unavailable receipts remain Unknown.
+            engineering_receipt = {"queue_state": "Unknown", "test_status": "Unknown", "independent_verification": False}
     response = make_response(
         render_template(
             "organiser.html",
@@ -158,6 +158,6 @@ def queue_engineering_acceptance():
         )
     except (ValueError, PermissionError, OSError) as exc:
         return _page(error=str(exc), status=400)
-    except Exception:
+    except Exception:  # noqa: BLE001 - report unavailable store without leaking details.
         return _page(error="engineering_queue_unavailable", status=503)
     return redirect(url_for("smi_organiser.dashboard", engineering_job=job_id))
