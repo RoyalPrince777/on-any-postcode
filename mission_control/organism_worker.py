@@ -9,6 +9,8 @@ import threading
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime
+from pathlib import Path
+from uuid import UUID
 from typing import Any
 from uuid import uuid4
 
@@ -207,9 +209,53 @@ def _health_probe(job: RuntimeJob) -> dict[str, Any]:
     }
 
 
+def _engineering_acceptance_job(job: RuntimeJob) -> dict[str, Any]:
+    """One queued offline test mission; never edits source or approves release."""
+    import re
+
+    from .offline_engineering_acceptance import run_local_acceptance
+
+    if os.environ.get("OAP_LOCAL_MODE", "").strip().lower() not in {"true", "1", "yes"}:
+        raise PermissionError("first_party_local_mode_required")
+    if job.attempts != 1 or job.max_attempts != 1:
+        raise PermissionError("engineering_test_retry_forbidden")
+    payload = job.payload
+    if payload.get("source") != "organiser":
+        raise PermissionError("unauthorised_engineering_job_source")
+    identity = str(UUID(str(payload.get("identity_id", ""))))
+    revision = payload.get("revision", "")
+    tests = payload.get("tests")
+    if not isinstance(revision, str) or not re.fullmatch(r"[a-f0-9]{40}", revision):
+        raise PermissionError("exact_revision_required")
+    if not isinstance(tests, list) or not 1 <= len(tests) <= 6 or len(set(map(str, tests))) != len(tests):
+        raise PermissionError("bounded_tests_required")
+    if any(not isinstance(item, str) or not re.fullmatch(r"tests/test_[a-z0-9_]{1,90}\\.py", item) for item in tests):
+        raise PermissionError("unapproved_test_path")
+    workspace = Path(__file__).resolve().parents[1]
+    acceptance = run_local_acceptance(
+        workspace=str(workspace), expected_revision=revision,
+        tests=tuple(tests), timeout_seconds=30,
+    )
+    return {
+        "kind": "offline_engineering_acceptance",
+        "requester_id": identity,
+        "acceptance": acceptance,
+        "test_status": acceptance.get("status", "unknown"),
+        "engineering_source_written": False,
+        "engineering_execution_verified": False,
+        "commander_independently_verified": False,
+        "guardian_hrm_approved": False,
+        "production_approved": False,
+        "human_authority_final": True,
+        "independent_execution": False,
+        "consequential_action": False,
+    }
+
+
 HANDLERS: dict[str, Handler] = {
     "RUNTIME_HEARTBEAT": _heartbeat_job,
     "RUNTIME_HEALTH_PROBE": _health_probe,
+    "ENGINEERING_ACCEPTANCE": _engineering_acceptance_job,
 }
 
 
@@ -385,7 +431,7 @@ def run() -> int:
                         "started_at": started_at.isoformat(),
                         "finished_at": finished_at.isoformat(),
                         "duration_ns": elapsed_ns,
-                        "execution_scope": "bounded_maintenance",
+                        "execution_scope": ("bounded_engineering_acceptance" if job.job_type == "ENGINEERING_ACCEPTANCE" else "bounded_maintenance"),
                         "engineering_execution_verified": False,
                     },
                 })
