@@ -234,7 +234,7 @@ def _engineering_acceptance_job(job: RuntimeJob) -> dict[str, Any]:
     workspace = Path(__file__).resolve().parents[1]
     acceptance = run_local_acceptance(
         workspace=str(workspace), expected_revision=revision,
-        tests=tuple(tests), timeout_seconds=30,
+        tests=tuple(tests), timeout_seconds=15,
     )
     return {
         "kind": "offline_engineering_acceptance",
