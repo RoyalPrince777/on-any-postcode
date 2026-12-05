@@ -35,9 +35,10 @@ from .founder_github_write import (
     FounderGitHubWriteAdapter,
     register_github_builder_actions,
 )
+from .founder_local_write import register_local_builder_actions
 
 _ALLOWED_ACTIONS = frozenset(
-    {"github.branch.create", "github.file.write", "github.pr.create"}
+    {"github.branch.create", "github.file.write", "github.pr.create", "local.file.write"}
 )
 _SOVEREIGN_CONTROLS = SovereignControlPlane()
 
@@ -198,7 +199,10 @@ def execute_approved_action(
     )
     approval = HumanApprovalAuthority(identity, approval_service._signing_key())
     builders = BuilderRegistry()
-    register_github_builder_actions(builders)
+    if plan.action_type == "local.file.write":
+        register_local_builder_actions(builders)
+    else:
+        register_github_builder_actions(builders)
     kernel = LivingKernel(
         approval,
         builders,
@@ -207,7 +211,7 @@ def execute_approved_action(
     recommendation = Recommendation(
         request_id=plan.request_id,
         output_state=OutputState.REVIEW_REQUIRED,
-        summary="Execute the exact Human-approved Founder GitHub ActionPlan.",
+        summary="Execute the exact Human-approved Founder ActionPlan.",
         rationale=(
             "Action is bound to a signed Human Authority receipt.",
             "SMI Sovereign Control Plane passed before Living Kernel execution.",
