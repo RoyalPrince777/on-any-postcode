@@ -11,12 +11,13 @@ from mission_control.offline_engineering_acceptance import (
 
 class OfflineEngineeringAcceptanceTests(unittest.TestCase):
     def test_rejects_non_git_workspace(self):
-        with tempfile.TemporaryDirectory() as directory:
-            with self.assertRaisesRegex(EngineeringGateError, "not_canonical"):
-                run_local_acceptance(
-                    workspace=directory, expected_revision="a" * 40,
-                    tests=("tests/test_example.py",),
-                )
+        with tempfile.TemporaryDirectory() as directory, self.assertRaisesRegex(
+            EngineeringGateError, "not_canonical"
+        ):
+            run_local_acceptance(
+                workspace=directory, expected_revision="a" * 40,
+                tests=("tests/test_example.py",),
+            )
 
     def test_rejects_invalid_revision_without_execution(self):
         with tempfile.TemporaryDirectory() as directory:
