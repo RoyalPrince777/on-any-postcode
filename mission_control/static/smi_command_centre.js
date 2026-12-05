@@ -169,8 +169,12 @@
  settingsHomeButton.setAttribute("aria-label","Open SMI Settings");
  settingsHomeButton.addEventListener("click",()=>{
   closeCommandCentre();
-  document.getElementById("plus-button")?.click();
+  const plus=document.getElementById("plus-button");
+  const attach=document.getElementById("attach-menu");
+  if(!plus||!attach){missionStatus("Settings tools unavailable");return;}
+  if(!attach.classList.contains("show"))plus.click();
   const settings=document.getElementById("smi-settings-button");
+  if(!settings||settings.disabled){missionStatus("Settings control unavailable");return;}
   if(settings){
    const panelOpen=settings.getAttribute("aria-expanded")==="true";
    if(!panelOpen)settings.click();
