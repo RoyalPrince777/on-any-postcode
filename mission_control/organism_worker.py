@@ -213,7 +213,7 @@ def _engineering_acceptance_job(job: RuntimeJob) -> dict[str, Any]:
     import re
 
     from .engineering_dispatch import OFFLINE_TEST_SCOPE
-    from .offline_engineering_acceptance import run_local_acceptance
+    from .offline_engineering_acceptance import EngineeringGateError, run_local_acceptance
 
     if os.environ.get("OAP_LOCAL_MODE", "").strip().lower() not in {"true", "1", "yes"}:
         raise PermissionError("first_party_local_mode_required")
@@ -238,6 +238,14 @@ def _engineering_acceptance_job(job: RuntimeJob) -> dict[str, Any]:
         workspace=str(workspace), expected_revision=revision,
         tests=tuple(tests), timeout_seconds=15,
     )
+    # A test failure or timeout must NOT become a durable JOB_SUCCEEDED receipt.
+    # The worker catches this and records a one-attempt DEAD_LETTER instead.
+    if (
+        not isinstance(acceptance, dict)
+        or acceptance.get("status") != "passed"
+        or acceptance.get("revision") != revision
+    ):
+        raise EngineeringGateError("offline_engineering_acceptance_not_passed")
     return {
         "kind": "offline_engineering_acceptance",
         "requester_id": identity,
