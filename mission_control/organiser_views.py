@@ -8,6 +8,7 @@ from flask import Blueprint, make_response, redirect, render_template, request, 
 from . import (
     connectivity_briefs,
     engineering_dispatch,
+    native_truth21,
     organiser_schedules,
     public_store,
     smi_archive,
@@ -80,6 +81,9 @@ def _page(*, error: str = "", form: dict[str, object] | None = None, status: int
             archive=smi_archive.status(),
             conversation_history=conversation_history,
             engineering_receipt=engineering_receipt,
+            native_truth21=native_truth21.project_native_truth21(
+                engineering_receipt=engineering_receipt,
+            ),
             error=error or store_error,
             form=form or {},
             imported=request.args.get("imported", ""),
