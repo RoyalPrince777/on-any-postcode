@@ -259,3 +259,12 @@ def test_market_private_shortcuts_link_to_real_sections_without_duplicate_public
     assert template.count('href="{{ request.path }}">View Public Market</a>') == 1
     assert 'href="{{ request.path }}">Public Market</a>' not in template
     assert 'href="{{ request.path }}?mine=1">My Market</a>' in template
+
+
+def test_market_public_menu_targets_existing_sections_once():
+    template = (_root() / "mission_control" / "templates" / "market.html").read_text(encoding="utf-8")
+    menu = template.split('aria-label="Market menu">', 1)[1].split("</nav>", 1)[0]
+    for target in ("market-browse-title", "market-listings-title", "basket"):
+        assert menu.count(f'href="#{target}"') == 1
+        assert template.count(f'id="{target}"') == 1
+    assert "5052" not in menu and "http://" not in menu
