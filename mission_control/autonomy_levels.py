@@ -114,7 +114,8 @@ def evaluate_runtime_job(job_type: str) -> dict[str, object]:
     """Evaluate one runtime action under the configured A3/A4 policy."""
     normalized = str(job_type).strip().upper()
     level = configured_level()
-    allowlisted = normalized in A3_PILOT_ACTIONS and normalized in ALLOWED_JOB_TYPES
+    # One bounded, non-consequential engineering acceptance action, not source writes.
+    allowlisted = normalized in (A3_PILOT_ACTIONS | {"ENGINEERING_ACCEPTANCE"}) and normalized in ALLOWED_JOB_TYPES
     bounded_level = level in {"A3", "A4"}
     allowed = bounded_level and allowlisted
     if allowed:
