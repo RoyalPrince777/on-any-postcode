@@ -28,7 +28,9 @@ LEGACY_LEVEL_ALIASES = {"A0": "A1"}
 DEFAULT_AUTONOMY_LEVEL = "A3"
 INVALID_AUTONOMY_FALLBACK = "A2"
 A3_PILOT_ACTIONS = frozenset({"RUNTIME_HEARTBEAT", "RUNTIME_HEALTH_PROBE", "ENGINEERING_ACCEPTANCE"})
-A4_WORKFLOW_ACTIONS = A3_PILOT_ACTIONS
+# A4 multi-step workflows remain on the original maintenance-only contract.
+# A3 adds one explicitly Founder-requested non-writing acceptance job.
+A4_WORKFLOW_ACTIONS = frozenset({"RUNTIME_HEARTBEAT", "RUNTIME_HEALTH_PROBE"})
 A4_CHECKPOINT_EVERY = 3
 A4_MAX_WORKFLOW_STEPS = 21
 A4_REQUIRES_SUPERVISION = True
@@ -244,7 +246,7 @@ def status() -> dict[str, object]:
     level = configured_level()
     pilot_actions = tuple(sorted(A3_PILOT_ACTIONS & ALLOWED_JOB_TYPES))
     a3_ready = bool(pilot_actions == tuple(sorted(A3_PILOT_ACTIONS)))
-    a4_ready = bool(a3_ready and A4_WORKFLOW_ACTIONS == A3_PILOT_ACTIONS)
+    a4_ready = bool(a3_ready and A4_WORKFLOW_ACTIONS <= A3_PILOT_ACTIONS)
     return {
         "component": "OAP SMI Autonomy",
         "configured_level": level,
