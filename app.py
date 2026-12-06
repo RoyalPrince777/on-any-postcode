@@ -466,6 +466,131 @@ LOCATION_LEVELS = (
 _mc_init(app)
 
 
+@app.get("/arena/tda-london")
+@app.get("/arena/tda-london/")
+@app.get("/mission/tda")
+def tda_entry():
+    return redirect("/mission/tda/")
+
+
+@app.get("/mission/tda/")
+@app.get("/mission/tda/<path:asset>")
+def tda_private_game(asset="index.html"):
+    """Serve device-local TDA and its recovered retail overlay behind one authority gate.
+
+    The original bundle is never rewritten; its index receives an in-memory
+    same-origin script tag AFTER game.js. Denied requests reveal no private data.
+    """
+    try:
+        user = web_security.current_authenticated_user()
+    except neon_auth.AuthUnavailable:
+        user = None
+    if user is None or not web_security.private_authority_allowed(user):
+        response = make_response("", 404)
+    else:
+        from werkzeug.exceptions import NotFound
+        allowed = {"index.html", "game.js", "styles.css", "mitcham-map.js",
+                   "manifest.webmanifest", "vendor/babylon.js",
+                   "movement.js", "map_data.js", "mitcham.js",
+                   "physics.js", "ai_city.js", "retail-overlay.js", "mobile-controls.css"}
+        if asset not in allowed:
+            response = make_response("", 404)
+        else:
+            root = os.environ.get("OAP_TDA_ASSET_DIR")
+            if not root or not os.path.isabs(root):
+                response = make_response("", 503)
+            else:
+                from pathlib import Path
+
+                try:
+                    private_root = Path(root).resolve(strict=True)
+                    application_root = Path(app.root_path).resolve()
+                    if not private_root.is_dir() or private_root.is_relative_to(application_root):
+                        response = make_response("", 503)
+                    elif asset in {"retail-overlay.js", "mobile-controls.css"}:
+                        # The canonical authenticated route serves only bounded first-party overlays.
+                        overlay_name = {
+                            "retail-overlay.js": "tda_mitcham_retail.js",
+                            "mobile-controls.css": "tda_mobile_controls.css",
+                        }[asset]
+                        response = send_from_directory(
+                            os.path.join(app.root_path, "static"),
+                            overlay_name,
+                            max_age=0,
+                        )
+                    else:
+                        target = private_root / asset
+                        if (not target.resolve(strict=True).is_relative_to(private_root)
+                            or any(part.is_symlink() for part in
+                                   (target, *target.parents)
+                                   if part != private_root and part.is_relative_to(private_root))):
+                            response = make_response("", 404)
+                        else:
+                            response = send_from_directory(str(private_root), asset, max_age=0)
+                            if asset == "manifest.webmanifest" and response.status_code == 200:
+                                import json
+                                response.direct_passthrough = False
+                                manifest = json.loads(response.get_data(as_text=True))
+                                manifest["name"] = "TDA: LONDON — SECTION 12"
+                                manifest["short_name"] = "TDA: LONDON"
+                                manifest["start_url"] = "/mission/tda/"
+                                manifest["scope"] = "/mission/tda/"
+                                response.set_data(json.dumps(manifest, ensure_ascii=False))
+                                response.headers.pop("ETag", None)
+                                response.headers.pop("Last-Modified", None)
+                            if asset == "index.html" and response.status_code == 200:
+                                # No disk writes, no changing saved controls or gameplay.
+                                response.direct_passthrough = False
+                                page = response.get_data(as_text=True)
+                                marker = '<script src="game.js"></script>'
+                                # Majestic loads its own assets sequentially and owns its controls.
+                                # Register before the first frame; do not inject legacy control CSS.
+                                master_loader = "window.TDA={paused:true" in page and "'tda:ready'" in page and "'game.js'" in page
+                                if master_loader and page.count("</head>") == 1:
+                                    # Preserve every control and live HUD field; hide redundant labels only.
+                                    clean_hud = (
+                                        '<style id="tda-clean-hud">'
+                                        '#hud > b,#menu-progress{display:none}'
+                                        '#game-toast:empty{display:none}'
+                                        '</style>'
+                                    )
+                                    page = page.replace("</head>", clean_hud + "</head>", 1)
+                                    page = page.replace('<title>TDA: LONDON</title>',
+                                                        '<title>TDA: LONDON — SECTION 12</title>', 1)
+
+                                    bootstrap = (
+                                        '<script>window.addEventListener("tda:ready",function(){'
+                                        'var s=document.createElement("script");'
+                                        's.src="/mission/tda/retail-overlay.js";'
+                                        'document.head.appendChild(s);'
+                                        '},{once:true});</script>'
+                                    )
+                                    if bootstrap not in page:
+                                        page = page.replace("</head>", bootstrap + "</head>", 1)
+                                    response.set_data(page)
+                                    response.headers.pop("ETag", None)
+                                    response.headers.pop("Last-Modified", None)
+                                elif page.count(marker) == 1 and page.count("</body>") == 1:
+                                    script = '<script src="/mission/tda/retail-overlay.js"></script>'
+                                    styles = '<link rel="stylesheet" href="/mission/tda/mobile-controls.css">'
+                                    if script not in page:
+                                        page = page.replace("</body>", script + "</body>", 1)
+                                    if styles not in page and page.count("</head>") == 1:
+                                        page = page.replace("</head>", styles + "</head>", 1)
+                                    # Drop a misleading non-functional graphics setting on
+                                    # the known original bundle; retain all working buttons.
+                                    page = page.replace(
+                                        '<label for="quality">Graphics resolution</label>', "", 1
+                                    )
+                                    response.set_data(page)
+                                    response.headers.pop("ETag", None)
+                                    response.headers.pop("Last-Modified", None)
+                except (NotFound, OSError, RuntimeError):
+                    response = make_response("", 404)
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
+
+
 @app.get("/assets/oap.css")
 def public_stylesheet():
     """Serve shared presentation styles from a product-neutral public URL."""
@@ -4188,4 +4313,4 @@ def global_affairs_recovery(authority_record_id: str):
 
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5050, debug=True)
+    app.run(host="127.0.0.1", port=5000, debug=False)
