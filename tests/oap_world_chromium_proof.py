@@ -30,8 +30,15 @@ def main():
                 response = page.goto(BASE + "/world?source=oap-os")
                 assert response is not None and response.status == 200
                 expect(page.locator("#world-query")).to_be_visible()
-                expect(page.locator('nav[aria-label="Quick destinations"] a')).to_have_count(4)
-                assert page.locator('a[href="/the-spot"]').count() > 0
+                quick = page.locator('nav[aria-label="Browser"] a')
+                expect(quick).to_have_count(1)
+                expect(quick).to_have_attribute("href", "/koradaso")
+                for href in ("/the-spot", "/linkup", "/my-world", "/travel", "/arena", "/oap-map", "/the-link", "/the-spot/market"):
+                    expect(page.locator(f'a.card[href="{href}"]')).to_have_count(1)
+                page.locator('a.card[href="/arena"]').click()
+                assert page.url == BASE + "/arena"
+                page.go_back()
+                expect(page.locator("#world-query")).to_be_visible()
 
                 page.locator("#world-query").fill("javascript:alert(1)")
                 page.get_by_role("button", name="Open").click()
