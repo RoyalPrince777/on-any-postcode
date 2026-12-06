@@ -10,6 +10,7 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
+
 # Opt-in acceptance on the existing private route; default master archive diagnostic
 # below is retained unchanged. Never start a second server for this mode.
 def majestic_private_acceptance():
