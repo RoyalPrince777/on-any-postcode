@@ -12,7 +12,7 @@ def test_oap_world_reference_ui_contract():
         "The Spot",
         "The Link",
         "Link Up",
-        "Chess",
+        "Arena",
         "Eats",
         "Travel",
         "Pay",
@@ -20,6 +20,9 @@ def test_oap_world_reference_ui_contract():
         "My World",
     ):
         assert marker in page
+
+    assert 'href="/arena"' in page
+    assert 'href="/arena/chess"' not in page
 
     for removed in (
         "YOUR LOCAL",
