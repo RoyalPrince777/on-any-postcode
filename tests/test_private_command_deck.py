@@ -19,7 +19,7 @@ def test_mission_control_prioritises_real_booking_and_private_controls():
     assert "humanitarian_tracker.dashboard" in page
     assert "the_link_dashboard" not in page
     assert "No operational controls are enabled" not in page
-    assert "https://on-any-postcode.onrender.com/" in page
+    assert "https://onanypostcode.global/" in page
 
 
 def test_a7_certification_screen_is_proof_only_not_activation():
@@ -60,6 +60,10 @@ def test_my_world_is_seven_door_founder_home_not_workspace_menu():
 
 def test_infrastructure_menu_uses_private_working_routes():
     page = _text("mission_control/templates/mission_control/infrastructure.html")
+    assert page.count("{% include '_command_nav.html' %}") == 1
+    assert 'class="infra-nav"' not in page
+    assert "Open Judgement Gate" in page
+    page = _text("mission_control/templates/_command_nav.html")
     assert "travel_supply.founder_dashboard" in page
     assert "mission_control.ollama_chat_dashboard" in page
     assert "mission_control.war_room_dashboard" in page
@@ -67,7 +71,7 @@ def test_infrastructure_menu_uses_private_working_routes():
     assert "provider_fabric.alignment_dashboard" in page
     assert "mission_control.judgement_dashboard" in page
     assert "the_link_dashboard" not in page
-    assert "https://on-any-postcode.onrender.com/" in page
+    assert "https://onanypostcode.global/" in page
 
 
 def test_isac_is_part_of_the_private_command_surface():
@@ -133,3 +137,64 @@ def test_founder_home_buttons_do_not_404(client):
         result = client.get(path, follow_redirects=False)
         assert result.status_code != 404, path
         assert result.status_code != 405, path
+
+
+def test_mission_command_deck_has_unique_destinations(client):
+    from html.parser import HTMLParser
+
+    class Links(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.destinations = []
+
+        def handle_starttag(self, tag, attrs):
+            attributes = dict(attrs)
+            if tag == "a" and "command" in attributes.get("class", "").split():
+                self.destinations.append(attributes["href"])
+
+    response = client.get("/mission")
+    assert response.status_code == 200
+    links = Links()
+    links.feed(response.get_data(as_text=True))
+    assert len(links.destinations) == 15
+    assert len(set(links.destinations)) == len(links.destinations)
+
+
+def test_infrastructure_shared_navigation_has_unique_destinations(client):
+    from html.parser import HTMLParser
+
+    class Navigation(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.active = False
+            self.destinations = []
+
+        def handle_starttag(self, tag, attrs):
+            attributes = dict(attrs)
+            if tag == "nav":
+                self.active = attributes.get("aria-label") == "OAP private command applications"
+            if tag == "a" and self.active:
+                self.destinations.append(attributes["href"])
+
+        def handle_endtag(self, tag):
+            if tag == "nav":
+                self.active = False
+
+    response = client.get("/mission/infrastructure")
+    assert response.status_code == 200
+    navigation = Navigation()
+    navigation.feed(response.get_data(as_text=True))
+    assert len(navigation.destinations) == 16
+    assert len(set(navigation.destinations)) == 16
+
+
+def test_isac_app_uses_shared_spatial_navigation():
+    page = _text("mission_control/templates/isac_app.html")
+    shared = _text("mission_control/templates/_command_nav.html")
+    assert page.count("{% include '_command_nav.html' %}") == 1
+    assert "url_for('isac_spatial.dashboard')" not in page
+    assert shared.count("url_for('isac_spatial.dashboard')") == 1
+    assert "url_for('isac_spatial.spatial_presence_dashboard')" in page
+    for control in ("refresh", "proof", "seed", "guardian", "calibration",
+                    "events", "brief", "green-gate", "claims-lock"):
+        assert f'id="{control}"' in page

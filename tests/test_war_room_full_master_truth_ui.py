@@ -15,7 +15,6 @@ def test_war_room_ui_exposes_canonical_read_only_controls():
 
     for control in (
         "▶ RUN",
-        "🔬 RESEARCH",
         "⚔️ CHALLENGE",
         "7× DEEP DIVE",
         "■ STOP",
@@ -26,6 +25,7 @@ def test_war_room_ui_exposes_canonical_read_only_controls():
     ):
         assert control in page
 
+    assert page.count('href="/smi/brain/evidence-runner/run?command=war_room"') == 1
     assert 'method="post"' not in page.lower()
     assert "This surface performs no production write" in page
     assert "Human Authority remains final" in page

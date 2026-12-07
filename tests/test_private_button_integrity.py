@@ -16,7 +16,7 @@ URL_FOR_RE = re.compile(r"url_for\(\s*['\"]([^'\"]+)['\"]")
 LITERAL_ATTR_RE = re.compile(
     r"(?P<attr>href|action|data-endpoint|data-json-endpoint)=['\"](?P<value>/[^'\"]*)['\"]"
 )
-PUBLIC_ORIGIN = "https://on-any-postcode.onrender.com"
+PUBLIC_ORIGIN = "https://onanypostcode.global"
 
 
 def _templates():
@@ -90,6 +90,8 @@ def test_private_operator_surfaces_use_real_public_origin():
     )
     for template in directly_linked_templates:
         text = template.read_text(encoding="utf-8")
+        if "{% include '_command_nav.html' %}" in text:
+            text += (TEMPLATE_ROOT / "_command_nav.html").read_text(encoding="utf-8")
         assert 'href="/"' not in text, template.name
         assert f'href="{PUBLIC_ORIGIN}/' in text, template.name
 
