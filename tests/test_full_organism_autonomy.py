@@ -293,8 +293,9 @@ def test_empty_coherence_observation_fails_closed(monkeypatch):
 
 
 def test_hrm_nonfinite_evidence_cannot_promote():
-    from mission_control.hrm_agent_lifecycle import lifecycle_plan, rank_for_strength
     import pytest
+
+    from mission_control.hrm_agent_lifecycle import lifecycle_plan, rank_for_strength
 
     for invalid in (float("nan"), float("inf"), float("-inf")):
         for score, coverage in ((invalid, 100), (99, invalid)):
