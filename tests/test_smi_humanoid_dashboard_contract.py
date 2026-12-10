@@ -29,7 +29,7 @@ class SMIHumanoidDashboardContract(unittest.TestCase):
     def test_accessibility_and_truth(self):
         self.assertIn('aria-label="SMI Character"', self.html)
         self.assertIn('Human Authority final', self.html)
-        self.assertIn('Live/external runtime is intentionally excluded', self.html)
+        self.assertIn('Software evidence only; live runtime is not covered by this score.', self.html)
 
 if __name__ == '__main__':
     unittest.main()

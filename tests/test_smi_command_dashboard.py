@@ -190,9 +190,9 @@ def test_smi_home_renders_clear_control_functions_and_founder_final_route(client
         "Movement",
         "Learning",
         "Memory",
-        "Protection",
+        "Anatomy",
+        "Safety",
         "War Room",
-        "Recovery",
         "Founder Final",
     ):
         assert label in page
