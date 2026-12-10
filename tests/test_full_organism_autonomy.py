@@ -290,3 +290,16 @@ def test_empty_coherence_observation_fails_closed(monkeypatch):
     review = organism_autonomy.coherence_review({})
     assert review["coherent"] is False
     assert "runtime_job_receipt_unverified" in review["issues"]
+
+
+def test_hrm_nonfinite_evidence_cannot_promote():
+    from mission_control.hrm_agent_lifecycle import lifecycle_plan, rank_for_strength
+    import pytest
+
+    for invalid in (float("nan"), float("inf"), float("-inf")):
+        for score, coverage in ((invalid, 100), (99, invalid)):
+            result = lifecycle_plan(score, evidence_coverage_percent=coverage)
+            assert result["direction"] == "LEARN"
+            assert result["promotion_candidate"] is False
+        with pytest.raises(ValueError, match="nonfinite_strength_score"):
+            rank_for_strength(invalid)

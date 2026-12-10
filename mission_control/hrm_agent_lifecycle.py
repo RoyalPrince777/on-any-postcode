@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
+from math import isfinite
 
 
 class ReviewDepth(Enum):
@@ -147,7 +148,10 @@ TRAINING_25_8: dict[str, object] = {
 
 def rank_for_strength(score: float) -> AgentRank:
     """Map proven strength to a rank without granting authority."""
-    clean = max(0.0, min(100.0, float(score)))
+    clean = float(score)
+    if not isfinite(clean):
+        raise ValueError("nonfinite_strength_score")
+    clean = max(0.0, min(100.0, clean))
     if clean >= RANK_MINIMUM_STRENGTH[AgentRank.CAPTAIN]:
         return AgentRank.CAPTAIN
     if clean >= RANK_MINIMUM_STRENGTH[AgentRank.ELITE]:
@@ -176,7 +180,10 @@ def lifecycle_plan(
     except ValueError as exc:
         raise ValueError("invalid_agent_rank") from exc
 
-    coverage = max(0.0, min(100.0, float(evidence_coverage_percent)))
+    raw_coverage = float(evidence_coverage_percent)
+    coverage = max(0.0, min(100.0, raw_coverage)) if isfinite(raw_coverage) else 0.0
+    if score is not None and not isfinite(float(score)):
+        score = None
     failures = max(0, int(material_failures))
     risk_level = str(risk).strip().lower()
 
@@ -265,7 +272,10 @@ class AgentAssessment:
 
 
 def stars_for_score(score: float) -> int:
-    score = max(0.0, min(100.0, float(score)))
+    score = float(score)
+    if not isfinite(score):
+        raise ValueError("nonfinite_strength_score")
+    score = max(0.0, min(100.0, score))
     if score >= 95:
         return 7
     if score >= 88:
@@ -311,7 +321,10 @@ def assess_agent(
     termination_candidate: bool = False,
 ) -> AgentAssessment:
     """Return a bounded recommendation; never performs an authority change."""
-    score = max(0.0, min(100.0, float(score)))
+    score = float(score)
+    if not isfinite(score):
+        raise ValueError("nonfinite_strength_score")
+    score = max(0.0, min(100.0, score))
     stars = stars_for_score(score)
     risk_level = str(risk).strip().lower()
     severe_risk = risk_level in {"high", "critical", "severe"}
