@@ -279,6 +279,12 @@ def _local_image_data(image_data: str) -> str:
         raise ValueError("invalid_local_image")
     match = _LOCAL_IMAGE_URI.fullmatch(image_data)
     if match is None:
+        if image_data.startswith((
+            "data:image/png;base64,",
+            "data:image/jpeg;base64,",
+            "data:image/webp;base64,",
+        )):
+            raise ValueError("invalid_local_image")
         raise RuntimeError("local_image_format_unsupported")
     encoded = match.group(2)
     if len(encoded) > ((_LOCAL_IMAGE_MAX_BYTES + 2) // 3) * 4:
@@ -289,8 +295,8 @@ def _local_image_data(image_data: str) -> str:
         raise ValueError("invalid_local_image") from exc
     media_type = match.group(1)
     supported_signature = (
-        (media_type == "png" and raw.startswith(b"\\x89PNG\\r\\n\\x1a\\n"))
-        or (media_type == "jpeg" and raw.startswith(b"\\xff\\xd8\\xff"))
+        (media_type == "png" and raw.startswith(b"\x89PNG\r\n\x1a\n"))
+        or (media_type == "jpeg" and raw.startswith(b"\xff\xd8\xff"))
         or (media_type == "webp" and raw.startswith(b"RIFF") and raw[8:12] == b"WEBP")
     )
     if not raw or len(raw) > _LOCAL_IMAGE_MAX_BYTES or not supported_signature:

@@ -92,7 +92,7 @@ def test_private_image_uses_existing_local_inference_without_fallback(monkeypatc
     monkeypatch.setattr(gateway, "OFFLINE_ONLY", True)
     monkeypatch.setattr(gateway, "FALLBACK_ENABLED", True)
     image = "data:image/png;base64," + base64.b64encode(
-        b"\\x89PNG\\r\\n\\x1a\\n" + b"image-bytes"
+        b"\x89PNG\r\n\x1a\n" + b"image-bytes"
     ).decode()
 
     def response(req, *, timeout):
