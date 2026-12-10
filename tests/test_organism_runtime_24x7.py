@@ -269,3 +269,66 @@ def test_runtime_idempotency_same_request_retains_existing_job():
         ExistingConnection(), "RUNTIME_HEARTBEAT", {"work": "same"},
         "same-key", 100, 5,
     ) == "00000000-0000-4000-8000-000000000001"
+
+
+def test_runtime_completion_fences_expired_or_reclaimed_attempt(monkeypatch):
+    from contextlib import contextmanager
+
+    job = RuntimeJob(
+        job_id="00000000-0000-4000-8000-000000000001",
+        job_type="RUNTIME_HEARTBEAT", payload={}, attempts=1,
+        max_attempts=5, idempotency_key="lease-fence",
+    )
+
+    class ExpiredConnection:
+        def execute(self, sql, parameters):
+            assert "attempts=%s AND lease_expires_at > CURRENT_TIMESTAMP" in sql
+            assert parameters == (job.job_id, "worker", job.attempts)
+            return self
+
+        def fetchone(self):
+            # DB rejects the old attempt or the expired lease.
+            return None
+
+        def commit(self):
+            pytest.fail("lost lease must never commit a success receipt")
+
+    @contextmanager
+    def connect():
+        yield ExpiredConnection()
+
+    monkeypatch.setattr(organism_runtime.postgres_db, "connect", connect)
+    with pytest.raises(RuntimeError, match="job lease lost before completion"):
+        organism_runtime.PostgresRuntimeStore().complete(job, "worker", {})
+
+
+def test_runtime_failure_fences_expired_or_reclaimed_attempt(monkeypatch):
+    from contextlib import contextmanager
+
+    job = RuntimeJob(
+        job_id="00000000-0000-4000-8000-000000000001",
+        job_type="RUNTIME_HEARTBEAT", payload={}, attempts=1,
+        max_attempts=5, idempotency_key="lease-fence",
+    )
+
+    class ExpiredConnection:
+        def execute(self, sql, parameters):
+            assert "attempts=%s AND lease_expires_at > CURRENT_TIMESTAMP" in sql
+            assert parameters == (job.job_id, "worker", job.attempts)
+            return self
+
+        def fetchone(self):
+            return None
+
+        def commit(self):
+            pytest.fail("lost lease must never commit a retry or dead-letter receipt")
+
+    @contextmanager
+    def connect():
+        yield ExpiredConnection()
+
+    monkeypatch.setattr(organism_runtime.postgres_db, "connect", connect)
+    with pytest.raises(RuntimeError, match="job lease lost before failure recording"):
+        organism_runtime.PostgresRuntimeStore().fail(
+            job, "worker", error_code="failed",
+        )
