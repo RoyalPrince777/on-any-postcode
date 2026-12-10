@@ -241,6 +241,32 @@ def _public_payload(
     }
 
 
+def _generation_timeout() -> float:
+    """Allow slow local CPU inference while bounding the transport wait."""
+    try:
+        value = float(os.environ.get("OAP_INFERENCE_LOCAL_TIMEOUT_SECONDS", "120"))
+    except ValueError:
+        return 120.0
+    if not 5.0 <= value <= 300.0:
+        return 120.0
+    return value
+
+
+def _local_response_text(body: dict[str, Any]) -> str:
+    """Reject malformed, incomplete or explicitly mismatched model responses."""
+    if body.get("error") or body.get("done") is False:
+        raise RuntimeError("local_inference_incomplete")
+    if "model" in body and body["model"] != LOCAL_MODEL:
+        raise RuntimeError("local_inference_model_mismatch")
+    message = body.get("message")
+    content = message.get("content") if isinstance(message, dict) else None
+    if not isinstance(content, str) or not content.strip():
+        content = body.get("response")
+    if not isinstance(content, str) or not content.strip():
+        raise RuntimeError("local_inference_empty")
+    return content.strip()[:12000]
+
+
 def _call_local_public(
     message: str,
     history: list[dict[str, str]] | None,
@@ -257,17 +283,12 @@ def _call_local_public(
         method="POST",
     )
     try:
-        body = _read_local_json(req, timeout=2.0)
+        body = _read_local_json(req, timeout=_generation_timeout())
     except HTTPError as exc:
         raise RuntimeError(f"local_inference_http_{exc.code}") from exc
     except (URLError, TimeoutError, OSError, TypeError, ValueError) as exc:
         raise RuntimeError("local_inference_unavailable") from exc
-    text = str((body.get("message") or {}).get("content", "")).strip() or str(
-        body.get("response", "")
-    ).strip()
-    if not text:
-        raise RuntimeError("local_inference_empty")
-    return text[:12000]
+    return _local_response_text(body)
 
 
 def _call_bridge_public(
@@ -336,17 +357,12 @@ def _call_local(
         method="POST",
     )
     try:
-        body = _read_local_json(req, timeout=2.0)
+        body = _read_local_json(req, timeout=_generation_timeout())
     except HTTPError as exc:
         raise RuntimeError(f"local_inference_http_{exc.code}") from exc
     except (URLError, TimeoutError, OSError, TypeError, ValueError) as exc:
         raise RuntimeError("local_inference_unavailable") from exc
-    text = str((body.get("message") or {}).get("content", "")).strip() or str(
-        body.get("response", "")
-    ).strip()
-    if not text:
-        raise RuntimeError("local_inference_empty")
-    return text[:12000]
+    return _local_response_text(body)
 
 
 def _call_bridge(
