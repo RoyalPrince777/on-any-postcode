@@ -304,3 +304,25 @@ def test_hrm_nonfinite_evidence_cannot_promote():
             assert result["promotion_candidate"] is False
         with pytest.raises(ValueError, match="nonfinite_strength_score"):
             rank_for_strength(invalid)
+
+
+def test_enterprise_coherence_rejects_missing_organs_and_truthy_status():
+    observation = {
+        key: True for key in (
+            "architecture_ready", "runtime_schema_ready", "runtime_worker_fresh",
+            "runtime_job_receipt_verified", "product_cores_ready", "movement_ready",
+            "routing_production_ready", "oap_core_autonomy_ready", "smi_autonomy_ready",
+        )
+    }
+    review = organism_autonomy.coherence_review({
+        **observation, "product_cores_ready": "unknown", "body_organs": (),
+    })
+    assert review["coherent"] is False
+    assert "product_cores_not_ready" in review["issues"]
+    assert "canonical_organ_evidence_incomplete" in review["issues"]
+    organs = list(organism.BODY_ORGANS)
+    review = organism_autonomy.coherence_review({
+        **observation, "body_organs": organs[:-1] + [organs[0]],
+    })
+    assert review["coherent"] is False
+    assert "canonical_organ_evidence_incomplete" in review["issues"]

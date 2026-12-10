@@ -112,28 +112,42 @@ def coherence_review(observation: dict[str, Any] | None = None) -> dict[str, Any
     """Detect drift across anatomy, runtime and body-system foundations."""
     evidence = observe() if observation is None else observation
     issues: list[str] = []
-    if not evidence.get("architecture_ready"):
+    if evidence.get("architecture_ready") is not True:
         issues.append("architecture_not_coherent")
-    if not evidence.get("runtime_schema_ready"):
+    if evidence.get("runtime_schema_ready") is not True:
         issues.append("runtime_schema_not_ready")
-    if not evidence.get("runtime_worker_fresh"):
+    if evidence.get("runtime_worker_fresh") is not True:
         issues.append("runtime_worker_not_fresh")
     if evidence.get("runtime_job_receipt_verified") is not True:
         issues.append("runtime_job_receipt_unverified")
-    if not evidence.get("product_cores_ready"):
+    if evidence.get("product_cores_ready") is not True:
         issues.append("product_cores_not_ready")
-    if not evidence.get("movement_ready"):
+    if evidence.get("movement_ready") is not True:
         issues.append("movement_schema_not_ready")
-    if not evidence.get("routing_production_ready"):
+    if evidence.get("routing_production_ready") is not True:
         issues.append("routing_not_production_ready")
-    if not evidence.get("oap_core_autonomy_ready"):
+    if evidence.get("oap_core_autonomy_ready") is not True:
         issues.append("oap_core_autonomy_not_ready")
-    if not evidence.get("smi_autonomy_ready"):
+    if evidence.get("smi_autonomy_ready") is not True:
         issues.append("smi_autonomy_not_ready")
 
+    organs = evidence.get("body_organs", ())
+    expected_ids = {organ["id"] for organ in BODY_ORGANS}
+    if not isinstance(organs, (tuple, list)) or any(
+        not isinstance(organ, dict) for organ in organs
+    ):
+        organs = ()
+    ids = [organ.get("id") for organ in organs]
+    if (
+        any(not isinstance(item, str) for item in ids)
+        or len(ids) != len(expected_ids)
+        or set(ids) != expected_ids
+    ):
+        issues.append("canonical_organ_evidence_incomplete")
+
     escaped = [
-        organ["name"]
-        for organ in evidence.get("body_organs", ())
+        organ.get("name", "Unknown")
+        for organ in organs
         if organ.get("human_authority_final") is not True
     ]
     if escaped:
@@ -143,7 +157,7 @@ def coherence_review(observation: dict[str, Any] | None = None) -> dict[str, Any
         "kind": "organism_coherence_review",
         "coherent": not issues,
         "issues": tuple(issues[:20]),
-        "body_organs_checked": len(evidence.get("body_organs", ())),
+        "body_organs_checked": len(organs),
         "review_only": True,
         "consequential_action": False,
     }
@@ -151,7 +165,7 @@ def coherence_review(observation: dict[str, Any] | None = None) -> dict[str, Any
 
 def recovery_review(review: dict[str, Any] | None = None) -> dict[str, Any]:
     """Define safe organism recovery actions without applying destructive changes."""
-    coherence = review or coherence_review()
+    coherence = coherence_review() if review is None else review
     return {
         "kind": "organism_recovery_review",
         "recovery_attention": bool(coherence.get("issues")),
