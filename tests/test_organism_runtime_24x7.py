@@ -229,3 +229,43 @@ def test_worker_restart_resets_receipt_eligibility_boundary(monkeypatch):
     assert "started_at=CASE WHEN %s" in calls[0][0]
     assert calls[0][1][-1] is True
     assert calls[1][1][-1] is False
+
+
+def test_runtime_idempotency_conflict_never_reuses_different_work():
+    """A reused key with changed job content is not a successful enqueue."""
+
+    class ConflictConnection:
+        def execute(self, sql, parameters):
+            assert "ON CONFLICT (idempotency_key) DO UPDATE" in sql
+            for field in ("job_type", "payload", "priority", "max_attempts"):
+                assert f"oap_runtime_jobs.{field} = EXCLUDED.{field}" in sql
+            assert parameters[2] == "same-key"
+            return self
+
+        def fetchone(self):
+            # PostgreSQL returns no row when the conflict WHERE rejects a mismatch.
+            return None
+
+    with pytest.raises(ValueError, match="idempotency_key_payload_conflict"):
+        organism_runtime.PostgresRuntimeStore._enqueue_in_connection(
+            ConflictConnection(), "RUNTIME_HEARTBEAT", {"work": "changed"},
+            "same-key", 100, 5,
+        )
+
+
+def test_runtime_idempotency_same_request_retains_existing_job():
+    """Matching work keeps its original durable job, without a second queue."""
+
+    class ExistingConnection:
+        def execute(self, sql, parameters):
+            assert parameters[2] == "same-key"
+            assert "oap_runtime_jobs.payload = EXCLUDED.payload" in sql
+            return self
+
+        def fetchone(self):
+            return ("00000000-0000-4000-8000-000000000001",)
+
+    assert organism_runtime.PostgresRuntimeStore._enqueue_in_connection(
+        ExistingConnection(), "RUNTIME_HEARTBEAT", {"work": "same"},
+        "same-key", 100, 5,
+    ) == "00000000-0000-4000-8000-000000000001"
