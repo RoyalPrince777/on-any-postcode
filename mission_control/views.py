@@ -462,8 +462,10 @@ def war_room_divisions_route():
         result = smi_auto.route_divisions(payload.get("divisions"), thinking=payload.get("thinking", "AUTO"), mission=mission)
     except ValueError as exc:
         return _error("invalid_selection", str(exc), 400)
-    # Founder-supplied text is request-scoped; never log, store or treat it as authorisation.
-    return _no_store(make_response(jsonify({**result, "mission": mission.strip(), "notes": notes.strip()})))
+    # Mission context is only an input to bounded advisory selection. Never
+    # mirror Founder commands or private notes into the website/API response.
+    # The authorised action workflow remains separate from this read-only route.
+    return _no_store(make_response(jsonify(result)))
 
 
 @bp.post("/war-room/mouse-training")

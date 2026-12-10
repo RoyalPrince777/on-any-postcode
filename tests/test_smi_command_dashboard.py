@@ -235,11 +235,11 @@ def test_smi_command_dashboard_puts_important_signals_first():
 def test_smi_home_keeps_existing_routes_and_consolidates_visible_controls(client):
     page = client.get("/mission/smi").get_data(as_text=True)
     assert "SMI Commander" in page
-    assert "Truth over everything" in page
+    assert "Software evidence only;" in page
     assert 'href="/mission/organiser"' in page
     assert client.get("/mission/organiser").status_code == 200
     assert 'href="/mission/war-room#smi-cc"' in page
-    assert "Protection · Recovery · Founder Final" in page
+    assert "Independent verification: unverified." in page
     assert "window.setInterval(check" not in page
     assert "🟢 software" not in page
     assert page.index('class="hero"') < page.index('id="important-signals-title"')
@@ -285,3 +285,23 @@ def test_reference_led_ui_has_single_character_stage_and_no_artwork_statistics(c
     assert "smi_global_intelligence_command_centre.png" not in page
     assert 'href="/mission/founder-library"' in page
     assert 'href="/linkup/incoming"' in page
+
+
+def test_smi_home_short_navigation_preserves_routes_and_hides_obsolete_port(client):
+    page = client.get("/mission/smi").get_data(as_text=True)
+    assert '<b>◎</b>Anatomy' in page
+    assert '<b>◇</b>Safety' in page
+    assert 'href="/mission/organism"' in page
+    assert 'href="/mission/war-room#smi-cc"' in page
+    assert "Private SMI port 5000." in page
+    assert "KORADASO 5052" not in page
+    assert "Guardian &amp; Green Gate" not in page
+
+
+def test_smi_status_distinguishes_defined_components_from_runtime_readiness():
+    signals = {row["id"]: row for row in smi_command_dashboard.status()["important_signals"]}
+    for category in ("signal_field", "movement", "learning"):
+        assert signals[category]["state"] in {"DEFINED", "REVIEW"}
+        assert signals[category]["state"] != "READY"
+    assert signals["war_room"]["state"] in {"VALIDATED", "REVIEW"}
+    assert signals["runtime"]["state"] in {"EVIDENCED", "REVIEW"}
