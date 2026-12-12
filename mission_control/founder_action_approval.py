@@ -18,6 +18,7 @@ _ALLOWED_ACTIONS = frozenset({
     "github.branch.create",
     "github.file.write",
     "github.pr.create",
+    "local.file.write",
 })
 
 

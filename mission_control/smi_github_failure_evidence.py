@@ -73,10 +73,14 @@ def inspect_failed_job_logs(evidence: dict[str, Any], *, token: str,
         return {**base, "error": "failed_job_count_unacceptable"}
     try:
         summaries = []
+        seen_job_ids: set[int] = set()
         for job in jobs:
             job_id = job.get("job_id") if isinstance(job, dict) else None
             if not isinstance(job_id, int) or isinstance(job_id, bool) or job_id <= 0:
                 raise ValueError("invalid_job_id")
+            if job_id in seen_job_ids:
+                raise ValueError("duplicate_failed_job_id")
+            seen_job_ids.add(job_id)
             log = fetch_log(job_id, token)
             if not isinstance(log, str) or len(log.encode("utf-8")) > MAX_LOG_BYTES:
                 raise ValueError("invalid_log")

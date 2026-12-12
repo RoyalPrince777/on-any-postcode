@@ -1,0 +1,37 @@
+# Optional, Founder-approved SMI gateway on the SAME canonical runtime image.
+# Use together with compose.yaml only after first-party VPS and auth readiness.
+# Not a second intelligence brain, and not an automatic deployment.
+services:
+  edge:
+    volumes:
+      - ./Caddyfile.smi:/etc/caddy/Caddyfile:ro
+    depends_on:
+      - world
+      - smi
+    environment:
+      OAP_SMI_DOMAIN: ${OAP_SMI_DOMAIN:?Require verified private SMI hostname}
+  smi:
+    image: ${OAP_RUNTIME_IMAGE:?Use same exact reviewed image as OAP World}
+    restart: unless-stopped
+    expose:
+      - "5000"
+    environment:
+      OAP_RUNTIME_TARGET: smi_gateway:app
+      PORT: "5000"
+      OAP_AUTH_REQUIRED: "true"
+      OAP_LOCAL_MODE: "false"
+      OAP_SMI_LOCAL_DISPATCH: "true"
+      OAP_FOUNDER_FINAL_100_ON_HEALTH: "false"
+      OAP_PUBLIC_ORIGIN: https://${OAP_DOMAIN:?Require existing verified World hostname}
+      OAP_PRIMARY_DATABASE_URL: ${OAP_PRIMARY_DATABASE_URL:?Require first-party database secret}
+      OAP_SMI_GATEWAY_SECRET: ${OAP_SMI_GATEWAY_SECRET:?Require secret shared with canonical app}
+      OAP_SESSION_SECRET: ${OAP_SESSION_SECRET:?Require durable production session secret}
+      NEON_AUTH_BASE_URL: ${NEON_AUTH_BASE_URL:?Require existing production authentication service}
+      OAP_HUMAN_AUTHORITY_ID: ${OAP_HUMAN_AUTHORITY_ID:?Require existing verified Founder identity}
+    # Never publish port 5000 on the VPS host. HTTPS edge only.
+  world:
+    environment:
+      OAP_SMI_GATEWAY_SECRET: ${OAP_SMI_GATEWAY_SECRET:?Require shared gateway secret}
+      OAP_SESSION_SECRET: ${OAP_SESSION_SECRET:?Require existing production session secret}
+      NEON_AUTH_BASE_URL: ${NEON_AUTH_BASE_URL:?Require existing production authentication service}
+      OAP_HUMAN_AUTHORITY_ID: ${OAP_HUMAN_AUTHORITY_ID:?Require existing verified Founder identity}

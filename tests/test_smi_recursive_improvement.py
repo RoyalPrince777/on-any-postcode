@@ -120,6 +120,7 @@ def test_recursive_improvement_routes_render_live_evidence_and_no_store(
     api = client.get("/mission/improvement/status")
     assert page.status_code == 200
     assert "Improvement Loop" in page.get_data(as_text=True)
+    assert "21-second recovery cadence" in page.get_data(as_text=True)
     assert page.headers["Cache-Control"] == "no-store"
     assert api.status_code == 200
     assert api.get_json()["output_state"] == "REVIEW_REQUIRED"
@@ -145,3 +146,108 @@ def test_personal_smi_and_mission_control_link_the_improvement_loop():
     assert "Improvement Loop" in mission
     assert "improvementUrl" in chat
     assert "Improvement Loop" in controller
+
+
+def test_heartbeat_and_single_receipt_do_not_certify_continuous_cycle(monkeypatch):
+    monkeypatch.setattr(smi_recursive_improvement.smi_runtime_autonomy, "run_cycle",
+                        lambda: {"controlled_self_improvement_runtime": {"ready": True}})
+    monkeypatch.setattr(smi_recursive_improvement.organism_autonomy, "run_cycle", dict)
+    monkeypatch.setattr(smi_recursive_improvement.smi_completion_contract, "completion_status", dict)
+    monkeypatch.setattr(smi_recursive_improvement.organism_runtime, "revision_recovery_evidence",
+                        lambda revision: {"observed_cadence": True, "sample_count": 7})
+    for receipt_verified in (False, True):
+        monkeypatch.setattr(smi_recursive_improvement.oap_core_autonomy, "run_cycle", lambda receipt_verified=receipt_verified: {
+            "observation": {"runtime_worker_fresh": True, "runtime_ready": receipt_verified,
+                            "runtime_job_receipt_verified": receipt_verified},
+        })
+        cycle = smi_recursive_improvement.run_cycle()
+        assert cycle["proof"]["bounded_job_receipt_verified"] is receipt_verified
+        assert cycle["proof"]["recovery_checkpoint"]["observed_cadence"] is True
+        assert cycle["proof"]["continuous_cycle_proven"] is False
+        assert cycle["output_state"] == "REVIEW_REQUIRED"
+        assert cycle["light"] == "orange"
+
+
+def test_agent_review_inventory_uses_canonical_passports_without_performance_claims():
+    review = smi_recursive_improvement.agent_review_inventory()
+    assert review["available"] is True
+    assert review["agent_count"] == smi_recursive_improvement.agents.LOCKED_AGENT_COUNT
+    assert len({row["agent_id"] for row in review["agents"]}) == review["agent_count"]
+    assert any(row["agent_id"] == "NIRMATA-001" for row in review["agents"])
+    assert all(row["runtime_evidence_status"] == "UNKNOWN" for row in review["agents"])
+    assert all(row["performance_verified"] is False for row in review["agents"])
+    assert review["upgrades_applied"] is False
+
+
+def test_agent_review_inventory_fails_closed_on_invalid_registry(monkeypatch):
+    monkeypatch.setattr(smi_recursive_improvement.agents, "validate_agent_registry",
+                        lambda **kwargs: {"registry_complete": False})
+    review = smi_recursive_improvement.agent_review_inventory()
+    assert review["available"] is False
+    assert review["agent_count"] is None
+    assert review["agents"] == []
+    assert review["upgrades_applied"] is False
+
+
+def test_human_intelligence_review_applies_to_every_canonical_agent():
+    review = smi_recursive_improvement.agent_review_inventory()
+    assert review["available"] is True
+    criteria = review["human_intelligence_criteria"]
+    assert len(criteria) == len({item["id"] for item in criteria}) == 14
+    assert all(item["score"] is None and item["status"] == "UNKNOWN" for item in criteria)
+    assert all(row["human_intelligence_review"] == criteria for row in review["agents"])
+    assert all(row["performance_verified"] is False for row in review["agents"])
+    assert review["upgrades_applied"] is False
+
+
+def test_mandatory_recovery_standing_review_never_certifies_source_as_runtime():
+    review = smi_recursive_improvement.mandatory_recovery_review()
+    assert review["commander"] == "SMI Commander"
+    assert review["standing_review"] is True
+    assert review["my_world_first"] is True
+    assert len({row["id"] for row in review["priorities"]}) == 7
+    assert all(row["runtime_status"] == "UNKNOWN" for row in review["priorities"])
+    assert not any(row["repair_verified"] for row in review["priorities"])
+    assert review["publication_authorized"] is False
+    assert review["automatic_apply"] is False
+    assert review["native_execution_verified"] is False
+
+
+def test_dynamic_anatomy_alignment_preserves_existing_organs_and_truth():
+    from mission_control import organism
+
+    alignment = organism.dynamic_anatomy_alignment()
+    assert alignment["nexus"]["system_id"] == "nexus"
+    assert alignment["nexus"]["placement"] == "Neck and nervous bridge"
+    assert alignment["living_kernel"]["system_id"] == "living_kernel"
+    assert alignment["oasis"]["system_id"] == "oasis"
+    assert len(alignment["nexus"]["internal_perspectives"]) == 3
+    assert alignment["nexus"]["internal_perspectives"][2]["passport"] is None
+    assert alignment["nexus"]["new_agents_created"] is False
+    assert alignment["runtime_verified"] is False
+    assert alignment["human_authority_final"] is True
+    assert alignment["worldstream"]["mapping_status"] == "PROPOSED_TARGETS_REQUIRE_VERIFICATION"
+    assert alignment["living_pulse"]["mapping_status"] == "PROPOSED_TARGETS_REQUIRE_VERIFICATION"
+    assert organism.master_anatomy_review()["dynamic_anatomy_alignment"] == alignment
+
+
+def test_recovery_review_prioritises_observed_faults_without_certifying_proof():
+    recovery = {"priorities": (
+        {"id": "runtime", "priority": "Native proof", "finding": "INDEPENDENT_TARGET_RECEIPTS_REQUIRED", "source_paths": ()},
+        {"id": "privacy", "priority": "Private directory", "finding": "DIRECTORY_EXPOSED_IN_PUBLIC_TEMPLATE", "source_paths": ("templates/home.html",)},
+    )}
+    targets = smi_recursive_improvement.recovery_review_targets(recovery)
+    assert [target["id"] for target in targets] == ["privacy", "runtime"]
+    assert [target["kind"] for target in targets] == ["SOURCE_REPAIR_REVIEW", "PROOF_REQUIRED"]
+    assert all(target["verified"] is False for target in targets)
+    assert all(target["challenge"] == "Shere Khan" and target["preserve"] == "Bagheera" for target in targets)
+
+
+def test_shared_recovery_snapshot_has_stable_digest_and_unique_targets():
+    first = smi_recursive_improvement.recovery_intelligence_snapshot()
+    second = smi_recursive_improvement.recovery_intelligence_snapshot()
+    assert first["recovery_findings_digest"] == second["recovery_findings_digest"]
+    targets = first["recovery_review_targets"]
+    assert len(targets) == len({item["id"] for item in targets}) == 7
+    assert first["mandatory_recovery"]["native_execution_verified"] is False
+    assert all(item["verified"] is False for item in targets)

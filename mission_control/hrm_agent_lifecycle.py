@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
+from math import isfinite
 
 
 class ReviewDepth(Enum):
@@ -65,6 +66,34 @@ CANONICAL_GOVERNANCE = "7-7-7"
 TOTAL_GOVERNED_CHECKS = sum(len(checks) for checks in GOVERNANCE_777.values())
 
 
+# Human Intelligence / Impossible Series lessons are review criteria, not
+# performance observations. They supplement the existing 7-7-7 governance.
+HUMAN_INTELLIGENCE_REVIEW = (
+    ("independent_thought", "Question assumptions; distinguish evidence from opinion and validation."),
+    ("observation", "Observe actions, not promises; notice context, nature, patterns and missing evidence."),
+    ("curiosity_learning", "Recognise unknowns; learn from experience, education, mistakes and corrections without gullibility."),
+    ("creativity", "Imagine alternatives and turn original ideas into useful, testable solutions."),
+    ("strategy", "Choose a purposeful approach, conserve resources and adapt methods without sacrificing the mission."),
+    ("determination", "Respond to doubt and setbacks with disciplined, bounded persistence."),
+    ("self_awareness", "Recognise strengths, weaknesses and uncertainty; avoid impulsive decisions and protect wellbeing."),
+    ("judgement", "Apply patience, discernment, emotional restraint, strategic silence and practical wisdom."),
+    ("communication", "Explain clearly, use original and appropriate humour, listen and challenge ideas rather than people."),
+    ("collaboration", "Respect individuality, share knowledge and coordinate without jealousy or duplicate authority."),
+    ("integrity", "Protect truth, privacy, consent, human dignity and existing permissions; apply principles impartially."),
+    ("human_benefit", "Apply loyalty without blind obedience, peace, love, unity and care for nature; preserve human sovereignty."),
+    ("creation_opportunity", "Develop viable opportunities, ownership and sustainable value using available resources."),
+    ("evidence_recovery", "Turn knowledge into accountable action; expose failures, preserve provenance, test corrections and verify outcomes."),
+)
+
+
+def human_intelligence_review() -> tuple[dict[str, object], ...]:
+    """Return unassessed learning criteria for every agent, never a fabricated score."""
+    return tuple(
+        {"id": key, "criterion": criterion, "status": "UNKNOWN", "score": None}
+        for key, criterion in HUMAN_INTELLIGENCE_REVIEW
+    )
+
+
 class LifecycleDirection(str, Enum):
     PROMOTE = "PROMOTE"
     UPGRADE = "UPGRADE"
@@ -119,7 +148,10 @@ TRAINING_25_8: dict[str, object] = {
 
 def rank_for_strength(score: float) -> AgentRank:
     """Map proven strength to a rank without granting authority."""
-    clean = max(0.0, min(100.0, float(score)))
+    clean = float(score)
+    if not isfinite(clean):
+        raise ValueError("nonfinite_strength_score")
+    clean = max(0.0, min(100.0, clean))
     if clean >= RANK_MINIMUM_STRENGTH[AgentRank.CAPTAIN]:
         return AgentRank.CAPTAIN
     if clean >= RANK_MINIMUM_STRENGTH[AgentRank.ELITE]:
@@ -148,7 +180,10 @@ def lifecycle_plan(
     except ValueError as exc:
         raise ValueError("invalid_agent_rank") from exc
 
-    coverage = max(0.0, min(100.0, float(evidence_coverage_percent)))
+    raw_coverage = float(evidence_coverage_percent)
+    coverage = max(0.0, min(100.0, raw_coverage)) if isfinite(raw_coverage) else 0.0
+    if score is not None and not isfinite(float(score)):
+        score = None
     failures = max(0, int(material_failures))
     risk_level = str(risk).strip().lower()
 
@@ -237,7 +272,10 @@ class AgentAssessment:
 
 
 def stars_for_score(score: float) -> int:
-    score = max(0.0, min(100.0, float(score)))
+    score = float(score)
+    if not isfinite(score):
+        raise ValueError("nonfinite_strength_score")
+    score = max(0.0, min(100.0, score))
     if score >= 95:
         return 7
     if score >= 88:
@@ -283,7 +321,10 @@ def assess_agent(
     termination_candidate: bool = False,
 ) -> AgentAssessment:
     """Return a bounded recommendation; never performs an authority change."""
-    score = max(0.0, min(100.0, float(score)))
+    score = float(score)
+    if not isfinite(score):
+        raise ValueError("nonfinite_strength_score")
+    score = max(0.0, min(100.0, score))
     stars = stars_for_score(score)
     risk_level = str(risk).strip().lower()
     severe_risk = risk_level in {"high", "critical", "severe"}

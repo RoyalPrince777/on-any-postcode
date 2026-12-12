@@ -7,6 +7,9 @@ Provider brands are not part of Personal SMI identity or authority.
 """
 from __future__ import annotations
 
+import base64
+import binascii
+import hashlib
 import json
 import logging
 import os
@@ -54,6 +57,26 @@ BRIDGE_ENABLED = os.environ.get("OAP_HOME_NODE_BRIDGE_ENABLED", "1").strip().low
 OFFLINE_ONLY = os.environ.get("OAP_INFERENCE_OFFLINE_ONLY", "0").strip().lower() in {
     "1", "true", "yes", "on",
 }
+
+
+class _NoLocalRedirect(urlrequest.HTTPRedirectHandler):
+    """A local request must never follow a redirect, including to another local service."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _read_local_json(req, *, timeout: float) -> dict[str, Any]:
+    """Ignore environment proxies and reject redirects and oversized responses."""
+    opener = urlrequest.build_opener(urlrequest.ProxyHandler({}), _NoLocalRedirect())
+    with opener.open(req, timeout=timeout) as response:
+        raw = response.read(262145)
+    if len(raw) > 262144:
+        raise ValueError("local_response_too_large")
+    body = json.loads(raw)
+    if not isinstance(body, dict):
+        raise TypeError("local_response_not_object")
+    return body
 
 
 def _local_endpoint_allowed() -> bool:
@@ -220,6 +243,74 @@ def _public_payload(
     }
 
 
+def _generation_timeout() -> float:
+    """Allow slow local CPU inference while bounding the transport wait."""
+    try:
+        value = float(os.environ.get("OAP_INFERENCE_LOCAL_TIMEOUT_SECONDS", "120"))
+    except ValueError:
+        return 120.0
+    if not 5.0 <= value <= 300.0:
+        return 120.0
+    return value
+
+
+def _local_response_text(body: dict[str, Any]) -> str:
+    """Reject malformed, incomplete or explicitly mismatched model responses."""
+    if body.get("error") or body.get("done") is False:
+        raise RuntimeError("local_inference_incomplete")
+    if "model" in body and body["model"] != LOCAL_MODEL:
+        raise RuntimeError("local_inference_model_mismatch")
+    message = body.get("message")
+    content = message.get("content") if isinstance(message, dict) else None
+    if not isinstance(content, str) or not content.strip():
+        content = body.get("response")
+    if not isinstance(content, str) or not content.strip():
+        raise RuntimeError("local_inference_empty")
+    return content.strip()[:12000]
+
+
+_LOCAL_IMAGE_MAX_BYTES = 5_000_000
+_LOCAL_IMAGE_URI = re.compile(r"data:image/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})")
+
+
+def _local_image_data(image_data: str) -> str:
+    """Validate one supported inline image before any local or bridge transfer."""
+    if not isinstance(image_data, str) or len(image_data) > 7_000_000:
+        raise ValueError("invalid_local_image")
+    match = _LOCAL_IMAGE_URI.fullmatch(image_data)
+    if match is None:
+        if image_data.startswith((
+            "data:image/png;base64,",
+            "data:image/jpeg;base64,",
+            "data:image/webp;base64,",
+        )):
+            raise ValueError("invalid_local_image")
+        raise RuntimeError("local_image_format_unsupported")
+    encoded = match.group(2)
+    if len(encoded) > ((_LOCAL_IMAGE_MAX_BYTES + 2) // 3) * 4:
+        raise ValueError("local_image_too_large")
+    try:
+        raw = base64.b64decode(encoded, validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise ValueError("invalid_local_image") from exc
+    media_type = match.group(1)
+    supported_signature = (
+        (media_type == "png" and raw.startswith(b"\x89PNG\r\n\x1a\n"))
+        or (media_type == "jpeg" and raw.startswith(b"\xff\xd8\xff"))
+        or (media_type == "webp" and raw.startswith(b"RIFF") and raw[8:12] == b"WEBP")
+    )
+    if not raw or len(raw) > _LOCAL_IMAGE_MAX_BYTES or not supported_signature:
+        raise ValueError("invalid_local_image")
+    return encoded
+
+
+def _with_local_image(payload: dict[str, Any], image_data: str) -> dict[str, Any]:
+    """Use the existing Ollama messages envelope; never add an agent or engine."""
+    if image_data:
+        payload["messages"][-1]["images"] = [_local_image_data(image_data)]
+    return payload
+
+
 def _call_local_public(
     message: str,
     history: list[dict[str, str]] | None,
@@ -236,18 +327,12 @@ def _call_local_public(
         method="POST",
     )
     try:
-        with urlrequest.urlopen(req, timeout=2.0) as response:
-            body = json.loads(response.read().decode("utf-8", errors="replace"))
+        body = _read_local_json(req, timeout=_generation_timeout())
     except HTTPError as exc:
         raise RuntimeError(f"local_inference_http_{exc.code}") from exc
-    except (URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
+    except (URLError, TimeoutError, OSError, TypeError, ValueError) as exc:
         raise RuntimeError("local_inference_unavailable") from exc
-    text = str((body.get("message") or {}).get("content", "")).strip() or str(
-        body.get("response", "")
-    ).strip()
-    if not text:
-        raise RuntimeError("local_inference_empty")
-    return text[:12000]
+    return _local_response_text(body)
 
 
 def _call_bridge_public(
@@ -304,30 +389,28 @@ def _call_local(
     adaptive_memory: list[str] | None,
     *,
     code_mode: bool,
+    image_data: str = "",
 ) -> str:
     if not LOCAL_ENABLED or not LOCAL_URL or not LOCAL_MODEL or not _local_endpoint_allowed():
         raise RuntimeError("local_inference_disabled")
     req = urlrequest.Request(
         LOCAL_URL,
         data=json.dumps(
-            _payload(message, history, brain, adaptive_memory, code_mode=code_mode)
+            _with_local_image(
+                _payload(message, history, brain, adaptive_memory, code_mode=code_mode),
+                image_data,
+            )
         ).encode(),
         headers={"Content-Type": "application/json", "Accept": "application/json"},
         method="POST",
     )
     try:
-        with urlrequest.urlopen(req, timeout=2.0) as response:
-            body = json.loads(response.read().decode("utf-8", errors="replace"))
+        body = _read_local_json(req, timeout=_generation_timeout())
     except HTTPError as exc:
         raise RuntimeError(f"local_inference_http_{exc.code}") from exc
-    except (URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
+    except (URLError, TimeoutError, OSError, TypeError, ValueError) as exc:
         raise RuntimeError("local_inference_unavailable") from exc
-    text = str((body.get("message") or {}).get("content", "")).strip() or str(
-        body.get("response", "")
-    ).strip()
-    if not text:
-        raise RuntimeError("local_inference_empty")
-    return text[:12000]
+    return _local_response_text(body)
 
 
 def _call_bridge(
@@ -338,11 +421,15 @@ def _call_bridge(
     *,
     code_mode: bool,
     cancel_check: Callable[[], None] | None = None,
+    image_data: str = "",
 ) -> str:
-    if not BRIDGE_ENABLED:
+    if OFFLINE_ONLY or not BRIDGE_ENABLED:
         raise RuntimeError("home_node_bridge_disabled")
     return home_node_bridge.submit_inference(
-        _payload(message, history, brain, adaptive_memory, code_mode=code_mode),
+        _with_local_image(
+            _payload(message, history, brain, adaptive_memory, code_mode=code_mode),
+            image_data,
+        ),
         cancel_check=cancel_check,
     )
 
@@ -370,8 +457,9 @@ def probe_local(*, force: bool = False) -> dict[str, Any]:
             method="GET",
         )
         try:
-            with urlrequest.urlopen(req, timeout=1.0) as response:
-                body = json.loads(response.read().decode("utf-8", errors="replace"))
+            body = _read_local_json(req, timeout=1.0)
+            if not isinstance(body.get("models"), list):
+                raise TypeError("local_model_list_invalid")
             names = {
                 str(item.get("name") or item.get("model") or "")
                 for item in body.get("models", [])
@@ -386,10 +474,67 @@ def probe_local(*, force: bool = False) -> dict[str, Any]:
             )
         except HTTPError as exc:
             result["reason"] = f"local_probe_http_{exc.code}"
-        except (URLError, TimeoutError, OSError, json.JSONDecodeError):
+        except (URLError, TimeoutError, OSError, TypeError, ValueError):
             result["reason"] = "local_probe_unavailable"
     _probe_cache = (now, dict(result))
     return result
+
+
+def probe_native_inference(availability: dict[str, Any]) -> dict[str, Any]:
+    """Opt-in local service response check, not model identity or engineering proof."""
+    result = {
+        "attempted": False,
+        "local_response_observed": False,
+        "model_identity_independently_verified": False,
+        "engineering_execution_verified": False,
+        "external_fallback_used": False,
+        "reason": "native_inference_probe_disabled",
+    }
+    if os.getenv("OAP_SMI_NATIVE_INFERENCE_PROBE", "").strip().lower() not in {
+        "1", "true", "yes",
+    }:
+        return result
+    if (
+        not LOCAL_ENABLED or not LOCAL_MODEL or not _local_endpoint_allowed()
+        or availability.get("reachable") is not True
+        or availability.get("model_available") is not True
+    ):
+        return {**result, "reason": "local_model_unavailable"}
+    # Never send Founder data, source code, secrets or credentials for this check.
+    req = urlrequest.Request(
+        LOCAL_URL,
+        data=json.dumps({
+            "model": LOCAL_MODEL,
+            "messages": [{"role": "user", "content": "Reply with the word READY."}],
+            "stream": False,
+            "options": {"temperature": 0, "num_predict": 8},
+        }).encode(),
+        headers={"Content-Type": "application/json", "Accept": "application/json"},
+        method="POST",
+    )
+    result["attempted"] = True
+    started = time.monotonic_ns()
+    try:
+        body = _read_local_json(req, timeout=5.0)
+        message = body.get("message")
+        content = message.get("content") if isinstance(message, dict) else None
+        count = body.get("eval_count")
+        if (
+            body.get("model") != LOCAL_MODEL or body.get("done") is not True
+            or not isinstance(content, str) or not content.strip()
+            or type(count) is not int or not 0 < count <= 8
+        ):
+            return {**result, "reason": "local_response_evidence_invalid"}
+        return {
+            **result,
+            "local_response_observed": True,
+            "response_sha256": hashlib.sha256(content.encode()).hexdigest(),
+            "reported_output_tokens": count,
+            "duration_ns": time.monotonic_ns() - started,
+            "reason": "local_service_response_observed_not_independent_model_proof",
+        }
+    except (HTTPError, URLError, TimeoutError, OSError, TypeError, ValueError):
+        return {**result, "reason": "native_inference_response_unavailable"}
 
 
 def generate(
@@ -412,10 +557,10 @@ def generate(
         cancel_check()
     enriched_brain = _enrich_brain(message, brain)
     use_first_party = (
-        not image_data
-        and not (media or {}).get("content_items")
+        not (media or {}).get("content_items")
         and not (media or {}).get("transcript")
     )
+    image_kwargs = {"image_data": image_data} if image_data else {}
     first_party_error: RuntimeError | None = None
     if use_first_party:
         try:
@@ -425,6 +570,7 @@ def generate(
                 enriched_brain,
                 adaptive_memory,
                 code_mode=code_mode,
+                **image_kwargs,
             )
             if cancel_check is not None:
                 cancel_check()
@@ -446,6 +592,7 @@ def generate(
                 adaptive_memory,
                 code_mode=code_mode,
                 cancel_check=cancel_check,
+                **image_kwargs,
             )
             if cancel_check is not None:
                 cancel_check()

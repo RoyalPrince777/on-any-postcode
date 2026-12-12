@@ -22,12 +22,16 @@ class _WriteConnection:
 
     def execute(self, sql, parameters=None):
         compact = " ".join(sql.split())
+        if compact == "SELECT to_regclass('users'), to_regclass('posts')":
+            return _Result(row=("users", "posts"))
+        if compact.startswith("INSERT INTO users"):
+            return _Result()
         if compact.startswith("INSERT INTO posts"):
             self.inserted_payload = str(parameters[1])
             return _Result(row=(POST_ID,))
         if compact.startswith("SELECT body FROM posts"):
             return _Result(row=(self.inserted_payload,))
-        return _Result()
+        raise AssertionError(f"Unexpected write probe SQL: {compact}")
 
     def rollback(self):
         self.rollback_called = True

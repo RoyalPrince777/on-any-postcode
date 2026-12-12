@@ -16,6 +16,7 @@
     <section class="oap-command-hero-modern">
       <p class="oap-command-kicker">SMI · ARCHIVE · OWNER-SCOPED · AUDITED</p>
       <h1 class="oap-command-title">SMI Archive</h1>
+      <p class="org-links"><a href="#native-offline">Open Native Offline Truth Mode</a></p>
       <p class="oap-command-copy">Private Founder knowledge and organiser surface. Archive holds SMI lineage, anatomy, council, governance, History, War Room, Mission-to-100, Digital SoC, runtime evidence and lessons. History is the timeline inside Archive; existing schedule and connectivity receipts remain owner-scoped and fail-closed.</p>
       <div class="org-grid">
         <article class="org-card"><div class="org-meta">Schedule mirrors</div><h3>{{ schedules|length }}</h3><div class="org-state org-state--green">Audit read-back required</div></article>
@@ -52,6 +53,119 @@
         {% endfor %}
       </div>
       <p class="org-boundary"><strong>Current canonical SMI:</strong> {{ archive.current_name }}. Historical names remain lineage, not parallel brains.</p>
+    </section>
+
+    <section class="mc-panel" id="agent-conversations">
+      <div class="mc-section-heading"><div><p class="mc-eyebrow">Existing owner-scoped SMI chat store</p><h2>Agent Conversations</h2></div><span class="mc-lock-badge">Read only</span></div>
+      {% if conversation_history is defined and conversation_history.available %}
+        {% if conversation_history["items"] %}<div class="org-grid">
+          {% for item in conversation_history["items"] %}
+          <article class="org-card"><h3>{{ item.title }}</h3><div class="org-meta">{{ item.updated_at }} · {{ item.message_count }} messages</div></article>
+          {% endfor %}
+        </div>{% else %}<div class="org-empty">No conversations returned for this owner.</div>{% endif %}
+      {% else %}<div class="org-empty">Conversation store unavailable. Archive coverage unknown.</div>{% endif %}
+      <p class="org-boundary">Latest 50 existing SMI conversations; stored chat does not establish independent agent execution, individual learning, or external ChatGPT import. <a href="{{ url_for('mission_control.ollama_chat_dashboard') }}">Open Personal SMI history</a>.</p>
+    </section>
+
+    <section class="mc-panel" id="native-offline" aria-labelledby="native-offline-heading">
+      <div class="mc-section-heading">
+        <div><p class="mc-eyebrow">SMI CC · existing local inference and worker · no new brain</p><h2 id="native-offline-heading">Native Offline · Truth Mode</h2></div>
+        <span class="mc-lock-badge mc-lock-badge--amber">Founder private · evidence-gated</span>
+      </div>
+      <p class="org-boundary"><strong>Offline route:</strong> this is the canonical Organiser view, not a second SMI.
+      A local loopback model can support private inference without a public VPS, but
+      the existing Founder login and PostgreSQL-backed features are not proven
+      network-independent. This page itself requires existing Founder authentication.</p>
+      <div class="org-grid" aria-label="Offline native capability evidence">
+        <article class="org-card" data-offline-native="local-inference">
+          <div class="org-meta">Private inference · loopback only</div>
+          <h3>Local model: {{ offline_native.inference_status }}</h3>
+          <p>{{ offline_native.inference_detail }}</p>
+          <p class="org-meta">Offline-only fallback block: {{ 'Configured' if offline_native.offline_only_policy else 'Not configured' }} ·
+          Local process mode: {{ 'Yes' if offline_native.local_process else 'No' }}</p>
+        </article>
+        <article class="org-card" data-offline-native="native-worker">
+          <div class="org-meta">Existing canonical worker · exact-revision tests</div>
+          <h3>Native execution: Unknown</h3>
+          <p>{{ offline_native.native_test_request_reason }}</p>
+          <p class="org-meta">Local test request: {{ 'Allowed' if offline_native.native_test_requestable else 'Locked' }} ·
+          Verified worker receipt: No</p>
+        </article>
+        <article class="org-card" data-offline-native="private-auth">
+          <div class="org-meta">Founder identity and HRM</div>
+          <h3>Offline authentication: Unknown</h3>
+          <p>Existing authentication and PostgreSQL records must be independently
+          proven on a disconnected device. No bypass or temporary local identity.</p>
+          <p class="org-meta">Offline HRM storage: Unknown</p>
+        </article>
+        <article class="org-card" data-offline-native="device">
+          <div class="org-meta">Redmi A5 · physical acceptance</div>
+          <h3>Android native runtime: Unknown</h3>
+          <p>Installing or running Termux is not proof of an independent native app.
+          Actual device execution, offline connectivity test and Guardian/HRM receipts are required.</p>
+        </article>
+      </div>
+      <p class="org-boundary"><strong>Release gate:</strong> full offline readiness is
+      {{ 'Verified' if offline_native.fully_offline_verified else 'Unknown / incomplete' }}.
+      Public onanypostcode.global publication remains Founder Final only.
+      No live 21-worker, device-wide network isolation, Commander acceptance or production deployment is claimed.</p>
+    </section>
+
+    <section class="mc-panel" id="engineering-acceptance">
+      <div class="mc-section-heading">
+        <div><p class="mc-eyebrow">SMI CC · Mission to 100 · existing worker</p><h2>Offline engineering acceptance</h2></div>
+        <span class="mc-lock-badge mc-lock-badge--amber">Founder controlled</span>
+      </div>
+      <p class="org-boundary">One exact-revision local test job, with PostgreSQL receipts. No source writes, deployments, auto-approvals, cloud dependency or duplicate worker. Guardian, HRM and Commander release gates remain closed.</p>
+      <p class="org-boundary" data-native-acceptance-gate="{{ 'requestable' if native_acceptance_capability.request_allowed else 'locked' }}"><strong>Native execution gate:</strong> {{ native_acceptance_capability.reason }}</p>
+      <form class="org-form" method="post" action="{{ url_for('smi_organiser.queue_engineering_acceptance') }}">
+        <input type="hidden" name="csrf_token" value="{{ oap_csrf_token }}">
+        <label>Existing repository tests — one per line
+          <textarea name="tests" maxlength="600" required>tests/test_engineering_dispatch.py
+tests/test_offline_engineering_acceptance.py</textarea>
+        </label>
+        <label class="org-check"><input type="checkbox" name="authorise_tests" required>Authorize these exact local tests; no source changes or deployment</label>
+        <button type="submit" {% if not native_acceptance_capability.request_allowed %}disabled aria-disabled="true" title="Only available inside the approved local Git workspace"{% endif %}>{{ 'Run bounded native acceptance' if native_acceptance_capability.request_allowed else 'Native acceptance locked' }}</button>
+      </form>
+      <p class="org-boundary">
+        <strong>Native job Truth Mode:</strong> {{ engineering_receipt.queue_state }} · tests {{ engineering_receipt.test_status }}
+        · independent Commander verification: not established
+        · engineering source written: no · production approved: no.
+        {% if engineering_receipt.job_id %} Job receipt {{ engineering_receipt.job_id }}.{% endif %}
+        {% if engineering_receipt.revision %} Revision {{ engineering_receipt.revision }}.{% endif %}
+        {% if engineering_receipt.error_code %} Failure code {{ engineering_receipt.error_code }}.{% endif %}
+        <strong>Boundary:</strong> a passed test job does not verify the 21 governance checks or the physical device.
+      </p>
+    </section>
+
+
+    <section class="mc-panel" id="native-truth-21" aria-labelledby="native-truth21-heading">
+      <div class="mc-section-heading">
+        <div><p class="mc-eyebrow">SMI CC · existing HRM 7-7-7 contract</p><h2 id="native-truth21-heading">Truth Mode · 21 native governance checks</h2></div>
+        <span class="mc-lock-badge">Founder private · evidence only</span>
+      </div>
+      <p class="org-boundary">These are 21 canonical Mind, Body and Soul checks, <strong>not 21 proven independent worker processes</strong>. A source file, CI success, agent name or green UI icon is not native proof. Each check requires a matched exact-revision receipt plus independent Commander, Guardian and HRM acceptance before Verified.</p>
+      <div class="org-meta" aria-label="21 check summary">
+        <span>Verified: {{ native_truth21.counts.Verified }} / 21</span>
+        <span>Incomplete: {{ native_truth21.counts.Incomplete }}</span>
+        <span>Failed: {{ native_truth21.counts.Failed }}</span>
+        <span>Unknown: {{ native_truth21.counts.Unknown }}</span>
+        <span>Existing engineering job result: {{ native_truth21.engineering_test_status }}</span>
+      </div>
+      <div class="org-grid" role="list" aria-label="Native 21 evidence status">
+        {% for check in native_truth21.checks %}
+          <article class="org-card" role="listitem" data-native-check="{{ check.id }}">
+            <div class="org-meta">{{ "%02d"|format(loop.index) }} · {{ check.plane }}</div>
+            <h3>{{ check.name }}</h3>
+            <p class="org-state {{ 'org-state--green' if check.status == 'Verified' else 'org-state--locked' }}">{{ {'Verified':'🟢','Incomplete':'🟣','Failed':'🔴','Unknown':'⚪'}[check.status] }} {{ check.status }}</p>
+            <div class="org-meta">
+              {% if check.evidence_ref %}<span>Evidence reference: {{ check.evidence_ref }}</span>
+              {% else %}<span>No verified check-specific runtime receipt</span>{% endif %}
+            </div>
+          </article>
+        {% endfor %}
+      </div>
+      <p class="org-boundary">The 21 checks are read-only Truth Mode. They do not dispatch agents, grant A5 authority, execute code or certify port 5000, the Redmi A5, offline operation, or production readiness. Founder Final.</p>
     </section>
 
     <section class="mc-panel" id="council">

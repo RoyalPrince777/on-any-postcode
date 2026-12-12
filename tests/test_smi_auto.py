@@ -263,3 +263,88 @@ def test_matrix_home_groups_preserve_character_home_and_external_smi_boundary():
     assert agents.matrix_home_for('Niobe')['group_id'] == 'logos'
     assert agents.matrix_home_for('Nirmata') is None
     assert agents.matrix_home_for('Mouse')['execution_granted'] is False
+
+
+def test_auto_full_anatomy_routes_to_original_master_chart_without_authority():
+    result = smi_auto.observe("POST", "/mission/ollama", message="Fix full organism inside and out")
+    route = result["anatomy_mission"]
+    review = route["review"]
+    assert len(review["requirements"]["core_foundations"]) == 4
+    assert len(review["requirements"]["living_dimensions"]) == 13
+    assert len(review["requirements"]["organ_systems"]) == 12
+    assert len(review["requirements"]["brain_anatomy"]) == 8
+    assert review["brain_registry_matches"]["Thalamus"] == "thalamus"
+    assert any(item["label"] == "Pons" for item in review["brain_mapping_gaps"])
+    assert review["full_organism_verified"] is False
+    assert route["checks_executed"] is False
+    assert result["execution_granted"] is False
+    assert result["approval_granted"] is False
+
+
+def test_auto_master_chart_review_does_not_leak_on_public_surfaces():
+    result = smi_auto.observe("GET", "/the-spot", message="full organism")
+    assert result["anatomy_mission"] is None
+    assert smi_auto.observe("GET", "/mission/ollama", message="hello")["anatomy_mission"] is None
+
+
+def test_master_chart_functional_links_reuse_registered_ids():
+    review = smi_auto.anatomy_review_route("full organism")["review"]
+    links = review["functional_links"]
+    for section in ("core_foundations", "living_dimensions", "inside_anatomy",
+                    "organ_systems", "integration"):
+        assert set(links[section]) == set(review["requirements"][section])
+        assert all(item["registry_resolved"] for item in links[section].values())
+        assert all(item["operational_status"] == "Unknown" for item in links[section].values())
+    assert links["living_dimensions"]["Will"]["targets"] == ("human_authority",)
+    assert links["organ_systems"]["Reproductive"]["targets"] == ("growth", "genes")
+    assert "outside_anatomy" not in links
+    assert review["full_organism_verified"] is False
+
+
+def test_commander_protocol_keeper_is_mandatory_without_new_authority():
+    selection = smi_auto.route_divisions(("truth", "engineering"))
+    keeper = selection["mission_protocol_keeper"]
+    assert keeper["role"] == "Commander"
+    assert keeper["required"] is True
+    assert keeper["intelligence_owner"] == "SMI"
+    assert keeper["dynamic_mission_lead_preserved"] is True
+    assert keeper["continue_authorised_bounded_work"] is True
+    assert keeper["guardian_required"] and keeper["hrm_proof_required"]
+    assert keeper["green_gate_required"] and keeper["human_authority_final"]
+    assert not keeper["execution_verified"]
+    assert not keeper["execution_granted"] and not keeper["approval_granted"]
+    private = smi_auto.observe("POST", "/mission/ollama", message="Upgrade")
+    assert private["mission_protocol_keeper"] == keeper
+    public = smi_auto.observe("GET", "/the-spot")
+    assert public["mission_protocol_keeper"] is None
+
+
+def test_os_challenge_preserve_pair_is_connected_without_authority():
+    for name in ("Shere Khan", "Bagheera"):
+        roles = smi_auto.selected_review_roles(name, auto_mode=False)
+        assert set(roles) == {"Shere Khan", "Bagheera"}
+    assert smi_auto.selected_review_roles("Fox", auto_mode=False) == ("Fox",)
+    contract = smi_auto.mission_protocol_keeper()["challenge_preserve"]
+    assert contract["challenge"]["principle"] == "CHALLENGE"
+    assert contract["preserve"]["principle"] == "PRESERVE"
+    assert contract["review_only"] is True
+    assert contract["runtime_verified"] is False
+    assert contract["independent_verdicts_verified"] is False
+    assert contract["human_authority_final"] is True
+    route = smi_auto.dynamic_anatomy_command("SMI upgrade OS", ("architecture",))
+    assert route["challenge_preserve"] == contract
+    assert route["execution_granted"] is False
+
+
+def test_family_intelligence_projection_preserves_governance():
+    from mission_control.smi_auto import route_divisions
+    result = route_divisions(["strategy", "engineering", "strategy"], thinking="7", mission="code architecture")
+    family = result["family_intelligence"]
+    assert family["mission_lead"] == result["divisions"][0]["lead"]
+    assert len(family["division_members"]) == len(set(family["division_members"]))
+    assert family["requested_thinking_depth"] == 7
+    assert family["operational_rating"] is None
+    assert family["execution_granted"] is False
+    assert result["agents_executed"] is False
+    assert result["mission_protocol_keeper"]["required"] is True
+    assert result["guardian_required"] and result["hrm_proof_required"]
