@@ -55,7 +55,7 @@ def test_smi_command_dashboard_route_is_read_only(client):
     assert response.headers["Cache-Control"] == "no-store"
     assert "SMI Home" in page
     assert "Sovereign Megaverse Intelligence" in page
-    assert "One brain. One living organism." in page
+    assert "One brain · A living system" in page
     assert "Mission to 100" in page
     assert "Essential controls" in page
     assert "Movement Intelligence" in page
