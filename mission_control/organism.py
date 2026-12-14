@@ -12,6 +12,7 @@ import re
 from collections.abc import Iterable, Mapping
 from typing import Any
 
+from . import smi_master_spec
 from .agents import ADVISORY_AGENT_NAMES as ADVISORY_AGENTS
 from .agents import (
     AGENT_ANATOMY,
@@ -881,6 +882,21 @@ def validate_architecture(
             f"Agent registry: {error}" for error in agent_validation["errors"]
         )
 
+    master_validation = smi_master_spec.validate_master_spec(
+        {
+            "major_systems": len(system_items),
+            "brain_regions": len(region_items),
+            "physiological_systems": len(physiology_items),
+            "body_organs": len(organ_items),
+            "intelligence_worlds": len(world_items),
+        }
+    )
+    if not master_validation["passed"]:
+        errors.extend(
+            f"SMI master specification: {error}"
+            for error in master_validation["errors"]
+        )
+
     return {
         "passed": not errors,
         "errors": errors,
@@ -904,6 +920,12 @@ def validate_architecture(
             "registry_ready_for_activation": agent_validation["ready_for_activation"],
             "brain_count": len(brains),
             "final_authority": "Human Authority",
+            "master_milestones": master_validation["checks"]["milestones"],
+            "master_objectives": master_validation["checks"]["master_objectives"],
+            "master_protocols": master_validation["checks"]["protocols"],
+            "master_acceptance_verified": master_validation["checks"][
+                "independently_accepted"
+            ],
         },
     }
 
@@ -1127,6 +1149,13 @@ def get_public_anatomy() -> dict[str, Any]:
     """Return the immutable architecture as a template-ready public projection."""
 
     validation = validate_architecture()
+    existing_counts = {
+        "major_systems": len(ORGANISM_SYSTEMS),
+        "brain_regions": len(SMI_REGIONS),
+        "physiological_systems": len(PHYSIOLOGY_SYSTEMS),
+        "body_organs": len(BODY_ORGANS),
+        "intelligence_worlds": len(INTELLIGENCE_WORLDS),
+    }
     return {
         "systems": ORGANISM_SYSTEMS,
         "body_organs": BODY_ORGANS,
@@ -1149,6 +1178,7 @@ def get_public_anatomy() -> dict[str, Any]:
         "rejected_state_path": REJECTED_STATE_PATH,
         "boundary_guards": BOUNDARY_GUARDS,
         "proposed_refinements": PROPOSED_REFINEMENTS if validation["passed"] else (),
+        "smi_master_specification": smi_master_spec.specification(existing_counts),
         "validation": validation,
         "human_authority": {
             "status": "Final approval required",
