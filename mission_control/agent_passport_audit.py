@@ -11,6 +11,7 @@ from collections import Counter
 from typing import Any
 
 from . import agents
+from .smi_intelligence_ranking import passport_rankings
 
 CORE_MATRIX_TEAM: tuple[dict[str, str], ...] = (
     {"name": "Neo", "position": "Kernel Sentinel / True Path Recovery Witness", "status": "registered"},
@@ -229,6 +230,9 @@ def passport_audit() -> dict[str, Any]:
         "mode": "read_only_founder_review",
         "agent_count_target": agents.LOCKED_AGENT_COUNT,
         "agent_count_current": len(agents.AGENT_REGISTRY),
+        "intelligence_ranking": passport_rankings(
+            registered_passports=agents.AGENT_REGISTRY
+        ),
         "families": agents.INTELLIGENCE_FAMILIES,
         "worlds": agents.INTELLIGENCE_WORLDS,
         "registered_by_family": _registered_by_family(),

@@ -64,3 +64,26 @@ is the M7 acceptance requirement, not a current claim.
 All 21 protocols, protected objections and legitimate dissent remain preserved.
 Consequential execution continues through existing permission, Guardian, Aegis,
 Living Kernel, receipt and Founder Final boundaries.
+
+## Intelligence ranking and self-training
+
+The existing agent passport audit now exposes an assessment projection for SMI,
+the independent Commander role and the currently registered agent passports.
+Each assessment contains six shared divisions and seven role-specific
+specialisation checks, for 49 capabilities total. The role-specific checks
+follow each passport's approved responsibility; authority is not inferred from
+the score.
+
+All capability results begin Unknown. A credit requires a functional result,
+an evidence reference, an independent verifier and an HRM receipt. Commander
+assessment additionally requires separate Founder oversight; SMI assessment
+requires Commander as verifier. SMI certification stays locked until Commander
+passes. The current view records no HRM writes and awards no rankings.
+
+The ranking projection follows the training sequence: assess SMI first, map
+evidence-backed gaps, examine registered specialists, have Morpheus direct
+training, have Mouse design progressively harder simulations, verify practical
+results through Commander, then allow SMI certification and HRM recording only
+through the existing governed receipt path. Simulations alone do not award
+credits. Promotion thresholds produce recommendations; they do not change
+authority or passports automatically.
