@@ -347,7 +347,7 @@ def test_smi_command_centre_prioritises_one_auto_conversation(client):
     assert 'class="smi-talk-primary"' in page
     assert 'href="/mission/ollama"' in page
     assert "AUTO 3 / 7 / 21" in page
-    assert 'aria-label="Secondary intelligence routes"' in page
+    assert 'aria-label="Mission and intelligence tools"' in page
     assert 'href="/mission/war-room"' in page
     assert 'href="/mission/agents"' in page
     assert "NOT CHECKED" in page
