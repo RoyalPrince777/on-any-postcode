@@ -796,7 +796,8 @@ def legacy_sika_front_door():
 
 @app.get("/guardian")
 def legacy_guardian_front_door():
-    return redirect("/transport/ride", code=302)
+    """Keep the central Guardian door within the canonical protected organism."""
+    return redirect("/mission/organism#organism-system-guardian", code=302)
 
 
 @app.get("/settings")
@@ -806,7 +807,8 @@ def legacy_settings_front_door():
 
 @app.get("/hrm")
 def legacy_hrm_front_door():
-    return redirect("/enter-my-world?next=/mission", code=302)
+    """Open existing HRM memory ownership, not the general Mission landing."""
+    return redirect("/mission/organism#organism-system-memory", code=302)
 
 
 @app.get("/status")
