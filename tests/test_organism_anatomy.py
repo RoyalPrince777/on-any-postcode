@@ -181,3 +181,26 @@ def test_smi_learning_circuit_only_consolidates_after_every_promotion_proof():
     assert consolidated["state"] == "CONSOLIDATED"
     assert consolidated["full_green"] is True
     assert consolidated["self_promotion_allowed"] is False
+
+
+def test_legacy_hrm_and_central_guardian_use_existing_protected_organism(client):
+    """M5 preserves one organism and never reroutes Guardian to Ride."""
+    expected = {
+        "/hrm": ("memory", "HRM and JOOG MEMORY"),
+        "/guardian": ("guardian", "Guardian"),
+    }
+    organism_page = client.get("/mission/organism")
+    assert organism_page.status_code == 200
+    assert "no-store" in organism_page.headers.get("Cache-Control", "").lower()
+    page = organism_page.get_data(as_text=True)
+    for legacy, (system_id, title) in expected.items():
+        response = client.get(legacy, follow_redirects=False)
+        assert response.status_code == 302
+        assert response.headers["Location"].endswith(
+            f"/mission/organism#organism-system-{system_id}"
+        )
+        assert f'id="organism-system-{system_id}"' in page
+        assert f'href="#organism-system-{system_id}"' in page
+        assert title in page
+    assert '<form' not in page.lower()
+    assert client.post("/mission/organism").status_code == 405
