@@ -492,7 +492,8 @@ def tda_private_game(asset="index.html"):
         allowed = {"index.html", "game.js", "styles.css", "mitcham-map.js",
                    "manifest.webmanifest", "vendor/babylon.js",
                    "movement.js", "map_data.js", "mitcham.js",
-                   "physics.js", "ai_city.js", "retail-overlay.js", "mobile-controls.css"}
+                   "physics.js", "ai_city.js", "map_stream.js", "tda_services.js",
+                   "retail-overlay.js", "mobile-controls.css"}
         if asset not in allowed:
             response = make_response("", 404)
         else:
