@@ -103,7 +103,8 @@ def test_earth_replaces_flag_vote_and_chronicle_nature_keep_real_paths(client):
     assert "OAP Chronicle" in chronicle
     assert 'href="/pulse"' in chronicle
     assert 'href="/the-spot/signal"' in chronicle
-    assert "does not invent a second newsroom feed" in chronicle
+    assert "Local news from Pulse and Signal." in chronicle
+    assert "broader external-news ingestion stays gated" in chronicle
 
     assert "OAP Nature" in nature
     assert "Earth Is Our Turf" in nature
