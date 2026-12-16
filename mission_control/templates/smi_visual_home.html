@@ -95,11 +95,16 @@ body.smi-chat-open .smi-welcome{opacity:0;animation:none}
   const routes = document.querySelector('.smi-route-drawer');
   const intelligence = document.querySelector('.right-details');
   const missionTools = document.querySelector('.mission-tools-drawer');
-  if (window.matchMedia('(max-width: 760px)').matches) {
-    routes.open = false;
-    intelligence.open = false;
-    missionTools.open = false;
-  }
+  const narrowLayout = window.matchMedia('(max-width: 760px)');
+  const syncNavigationLayout = () => {
+    // Desktop summaries are hidden by CSS, so closed drawers must reopen
+    // when returning from mobile or rotating into a wider viewport.
+    routes.open = !narrowLayout.matches;
+    intelligence.open = !narrowLayout.matches;
+    missionTools.open = !narrowLayout.matches;
+  };
+  syncNavigationLayout();
+  narrowLayout.addEventListener('change', syncNavigationLayout);
   // One navigation layer at a time on narrow screens; preserve every destination.
   for (const [current, others] of [
     [routes, [intelligence, missionTools]],
@@ -107,7 +112,7 @@ body.smi-chat-open .smi-welcome{opacity:0;animation:none}
     [missionTools, [routes, intelligence]],
   ]) {
     current.addEventListener('toggle', () => {
-      if (!current.open || !window.matchMedia('(max-width: 760px)').matches) return;
+      if (!current.open || !narrowLayout.matches) return;
       for (const other of others) other.open = false;
     });
   }
