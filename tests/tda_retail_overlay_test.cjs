@@ -29,6 +29,29 @@ for(const mesh of meshes) {
 }
 box.OAP_TDA_RETAIL.attach();
 assert.equal(meshes.length,3,'duplicate scene insertion');
+// Loading may dispatch tda:ready before scene/map geometry is populated.
+// A later readiness event must retry without creating duplicate meshes.
+const retryMeshes=[];
+const delayedScene={getMeshByName(name){return retryMeshes.find(m=>m.name===name);}};
+const lateBox={
+  BABYLON:{
+    ...BABYLON,
+    EngineStore:{LastCreatedScene:delayedScene},
+    MeshBuilder:{CreatePlane(name,shape){const mesh={name,shape,rotation:{}};retryMeshes.push(mesh);return mesh;}}
+  },
+  MITCHAM:{buildings:[]},
+  document:{readyState:'complete'},
+  addEventListener(event,fn){if(event==='tda:ready') this.onReady=fn;}
+};
+lateBox.window=lateBox;
+vm.runInNewContext(source,lateBox,{filename:'tda_mitcham_retail.js'});
+assert.equal(lateBox.__tdaRetailDiagnostics().ready,false,'empty map must not lock rendering');
+assert.equal(lateBox.__tdaRetailDiagnostics().rendered,0);
+lateBox.MITCHAM=map;
+lateBox.onReady();
+assert.equal(lateBox.__tdaRetailDiagnostics().rendered,3,'world-ready retry should render facades');
+lateBox.onReady();
+assert.equal(retryMeshes.length,3,'world-ready retry must be idempotent');
 const renamed=structuredClone(map);
 renamed.buildings.find(b=>b.id==='95894491').tags.name='Not Asda';
 assert.equal(box.OAP_TDA_RETAIL.recoveredRetail(renamed).length,2);
