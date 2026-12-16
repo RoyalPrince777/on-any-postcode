@@ -88,7 +88,7 @@ def _local_endpoint_allowed() -> bool:
         parts = urlsplit(LOCAL_URL)
         hostname = parts.hostname
         # Accessing port validates malformed and out-of-range port values.
-        parts.port
+        _ = parts.port
     except ValueError:
         return False
     if parts.scheme != "http" or parts.username or parts.password:
