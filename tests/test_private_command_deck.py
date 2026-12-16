@@ -35,15 +35,15 @@ def test_a7_certification_screen_is_proof_only_not_activation():
     assert "execution authority automatically" in page
 
 
-def test_my_world_is_seven_door_founder_home_not_workspace_menu():
+def test_my_world_is_founder_home_with_seven_domains_and_two_intelligence_entries():
     page = _text("templates/my_world.html")
     assert "Your 12 private workspaces" not in page
     assert "for workspace in workspaces" not in page
     assert "👑 Founder Home" in page
     assert 'aria-label="Founder Home doors"' in page
-    for label in ("World", "Business", "Money", "People", "Systems", "Evidence", "Final"):
+    for label in ("SMI", "War Room", "World", "Business", "Money", "People", "Systems", "Evidence", "Final"):
         assert f"<strong>{label}</strong>" in page
-    assert page.count('<a class="door"') == 6
+    assert page.count('<a class="door"') == 8
     assert page.count('<a class="door final"') == 1
     assert 'href="/oap-map"' in page
     assert 'href="/sell"' in page
