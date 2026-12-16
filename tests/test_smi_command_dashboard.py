@@ -395,7 +395,9 @@ def test_smi_mobile_home_keeps_dynamic_controls_but_collapses_route_noise():
                 "templates" / "smi_visual_home.html").read_text(encoding="utf-8")
     assert '<details class="smi-route-drawer" open>' in template
     assert 'aria-label="OAP systems"' in template
-    assert "window.matchMedia('(max-width: 760px)').matches" in template
+    assert "window.matchMedia('(max-width: 760px)')" in template
+    assert "narrowLayout.matches" in template
+    assert "narrowLayout.addEventListener('change', syncNavigationLayout)" in template
     assert 'routes.open = false;' in template
     assert 'intelligence.open = false;' in template
     assert 'summary:focus-visible' in template
