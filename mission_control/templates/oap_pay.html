@@ -14,14 +14,14 @@
 <body>
 <main class="shell" id="home">
 <header class="top"><div class="brand">🌍 ON ANY POSTCODE</div><a class="back" href="/">OAP World</a></header>
-<section class="hero"><div class="eyebrow">OAP Pay · powered by SIKA controls</div><h1>Pay from your phone.</h1><p>Scan, share, request and move through one governed door. Contactless actions stay locked until real provider and regulatory evidence allows them.</p><button class="back" type="button" data-oap-install hidden>Install OAP Pay</button><div class="meta" data-oap-install-status role="status">Checking install support</div></section>
+<section class="hero"><div class="eyebrow">OAP Pay · powered by SIKA controls</div><h1>Pay from your phone.</h1><p>Scan · Share · Request. Contactless locked pending provider and regulatory approval.</p><button class="back" type="button" data-oap-install hidden>Install OAP Pay</button><div class="meta" data-oap-install-status role="status">Checking install support</div></section>
 
 <div class="section-title"><h2>Phone Pay</h2><span>Phone-first payment actions</span></div>
 <section class="grid" aria-label="Phone payment methods">
 {% for method in pay.phone_payment_methods %}
 <article class="card" id="phone-{{ method.id }}"><h3>{{ method.name }}</h3>
 {% if method.enabled %}<div class="state on">🟢 Available</div>{% else %}<div class="state off">🔒 Contactless execution locked</div>{% endif %}
-{% if method.id == 'qr' %}<p>Use a QR-ready OAP Pay request or payment link.</p>{% elif method.id == 'link' %}<p>Share a secure OAP Pay request link from your phone.</p>{% elif method.id == 'tap' %}<p>NFC/contactless payment needs authorised provider execution.</p>{% else %}<p>Phone-to-phone contactless needs the same verified contactless rail.</p>{% endif %}
+{% if method.id == 'qr' %}<p>Use a QR-ready OAP Pay request or payment link.</p>{% elif method.id == 'link' %}<p>Share a secure payment request.</p>{% elif method.id == 'tap' %}<p>NFC/contactless payment needs authorised provider execution.</p>{% else %}<p>Phone-to-phone contactless needs the same verified contactless rail.</p>{% endif %}
 </article>
 {% endfor %}
 </section>
