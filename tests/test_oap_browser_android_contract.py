@@ -5,7 +5,7 @@ SOURCE = Path("android/oapworld/src/main/java/com/onanypostcode/oapworld/MainAct
 
 def test_oap_browser_keeps_oap_as_home_and_routes_search_first_party():
     source = SOURCE.read_text(encoding="utf-8")
-    assert 'private static final String OAP_ORIGIN = "https://on-any-postcode.onrender.com"' in source
+    assert 'private static final String OAP_ORIGIN = "https://onanypostcode.global"' in source
     assert 'openFirstPartyPath("/world")' in source
     assert 'openFirstPartyPath("/search?q=" + Uri.encode(input))' in source
 
@@ -35,10 +35,9 @@ def test_oap_browser_has_approved_minimal_navigation_controls():
         "webView.goBack()",
     ):
         assert marker in source
-    for removed in ('navButton("›")', 'navButton("↻")', 'navButton("Go")'):
-        assert removed not in source
-    for removed in ('navButton("›")', 'navButton("↻")', 'navButton("Go")'):
-        assert removed not in source
+    assert 'navButton("›")' in source
+    assert 'navButton("↻")' in source
+    assert 'navButton("Go")' not in source
 
 
 
@@ -128,3 +127,11 @@ def test_oap_android_external_navigation_invalidates_pending_native_response():
     cancel_body = client_source.split("public void cancelPending()", 1)[1].split("\n    }", 1)[0]
     assert "generation.incrementAndGet();" in cancel_body
     assert "generation.get() == requestGeneration" in client_source
+
+
+def test_android_koradaso_confirmation_is_origin_and_path_bounded():
+    source = SOURCE.read_text(encoding="utf-8")
+    assert 'onrender.com' not in source
+    assert '"/koradaso".equals(origin.getPath())' in source
+    assert 'certified.getHost().equalsIgnoreCase(origin.getHost())' in source
+    assert 'message.endsWith(" is outside OAP. Continue?")' in source

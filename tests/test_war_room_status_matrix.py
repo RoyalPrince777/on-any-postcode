@@ -36,7 +36,6 @@ def test_war_room_upgrade_preserves_existing_governed_controls():
         'data-proof="isolation-recovery"',
         "js-complete-green",
         "js-founder-final",
-        "RESEARCH",
         "Alignment",
         "Function Health",
         "HRM / JOOG",
@@ -45,6 +44,8 @@ def test_war_room_upgrade_preserves_existing_governed_controls():
         "21 review lenses",
     ):
         assert marker in PAGE
+
+    assert PAGE.count('href="/smi/brain/evidence-runner/run?command=war_room"') == 1
 
 
 def test_war_room_status_matrix_uses_existing_evidence_not_fake_percentages():

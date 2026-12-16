@@ -3,12 +3,16 @@ from pathlib import Path
 WORLD = Path(__file__).resolve().parents[1] / "templates" / "world.html"
 
 
-def test_world_front_door_preserves_identity_and_navigation():
+def test_world_front_door_preserves_identity_and_navigation(client):
     page = WORLD.read_text(encoding="utf-8")
     assert 'class="worldmark"' in page
     assert "ON ANY POSTCODE" in page
     assert 'href="/the-spot"' in page
-    assert 'href="/linkup"' in page
+    assert page.count('href="/the-link"') == 1
+    assert 'href="/linkup"' not in page
+    link = client.get("/the-link")
+    assert link.status_code == 200
+    assert b'href="/linkup"' in link.data
     assert 'href="/my-world"' in page
     assert "prefers-reduced-motion:reduce" in page
 

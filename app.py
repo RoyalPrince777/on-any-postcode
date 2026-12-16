@@ -667,10 +667,19 @@ def koradaso_internet_home():
     return response
 
 
+@app.get("/world/explore")
+def public_world_explore():
+    return redirect("/world", code=302)
+
+
 @app.get("/world")
+def world_front_door():
+    """Canonical public World entrance; Market remains accessible separately."""
+    return render_template("world.html")
+
+
+@app.get("/world/local-market")
 def home():
-    if request.args.get("source") == "oap-os":
-        return render_template("world.html")
     public = _load_public_snapshot()
     market_products = []
     featured_shops = []

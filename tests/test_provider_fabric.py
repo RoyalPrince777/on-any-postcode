@@ -180,5 +180,29 @@ def test_provider_status_is_coarse_and_non_operational(client, monkeypatch):
 def test_mission_control_links_to_provider_fabric(client):
     page = client.get("/mission").get_data(as_text=True)
 
-    assert 'href="/mission/providers"' in page
-    assert ">Provider Fabric</a>" in page
+    from html.parser import HTMLParser
+
+    class ProviderLinks(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.active = False
+            self.labels = []
+
+        def handle_starttag(self, tag, attrs):
+            if tag == "a":
+                self.active = dict(attrs).get("href") == "/mission/providers"
+                if self.active:
+                    self.labels.append("")
+
+        def handle_data(self, data):
+            if self.active:
+                self.labels[-1] += data
+
+        def handle_endtag(self, tag):
+            if tag == "a":
+                self.active = False
+
+    links = ProviderLinks()
+    links.feed(page)
+    assert len(links.labels) == 1
+    assert "Provider Fabric" in links.labels[0]
