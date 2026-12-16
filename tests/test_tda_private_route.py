@@ -9,7 +9,8 @@ from app import app, web_security
 def test_tda_private_assets(tmp_path, monkeypatch):
     monkeypatch.setenv("OAP_TDA_ASSET_DIR", str(tmp_path))
     assets = ("index.html", "game.js", "movement.js", "map_data.js",
-              "mitcham.js", "physics.js", "ai_city.js", "vendor/babylon.js")
+              "mitcham.js", "physics.js", "ai_city.js", "map_stream.js",
+              "tda_services.js", "vendor/babylon.js")
     for asset in assets:
         path = tmp_path / asset
         path.parent.mkdir(parents=True, exist_ok=True)
