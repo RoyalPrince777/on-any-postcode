@@ -23,7 +23,9 @@ class SMIPortraitContract(unittest.TestCase):
     def test_unverified_telemetry_not_presented_as_live(self):
         self.assertIn("NOT CHECKED", self.html)
         self.assertIn("UNKNOWN", self.html)
-        self.assertIn("No invented global counts", self.html)
+        self.assertIn("Live evidence on request.", self.html)
+        self.assertIn("No live source loaded", self.html)
+        self.assertIn('href="/mission/smi/status"', self.html)
 
     def test_founder_navigation_still_exists(self):
         self.assertIn('href="/mission/war-room"', self.html)
