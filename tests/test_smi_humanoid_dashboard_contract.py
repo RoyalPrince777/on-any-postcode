@@ -26,7 +26,7 @@ class SMIHumanoidDashboardContract(unittest.TestCase):
     def test_one_conversation_entry_with_auto_mode(self):
         self.assertIn('class="smi-talk-primary"', self.html)
         self.assertIn("AUTO 3 / 7 / 21", self.html)
-        self.assertIn('aria-label="Secondary intelligence routes"', self.html)
+        self.assertIn('aria-label="Mission and intelligence tools"', self.html)
 
     def test_evidence_only_on_demand(self):
         self.assertIn('href="/mission/smi/status"', self.html)
