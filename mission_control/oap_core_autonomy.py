@@ -86,15 +86,19 @@ def coherence_review() -> dict[str, Any]:
     routing_state = _safe_snapshot(routing.status, error_code="routing_status_unavailable")
 
     issues: list[str] = []
-    if not runtime.get("schema_ready"):
+    for snapshot, component in ((runtime, 'runtime'), (movement, 'movement'),
+                                (product_cores, 'product_core'), (routing_state, 'routing')):
+        if snapshot.get('error'):
+            issues.append(f'{component}_observation_unavailable')
+    if runtime.get("schema_ready") is not True:
         issues.append("runtime_schema_not_ready")
-    if not runtime.get("worker_fresh"):
+    if runtime.get("worker_fresh") is not True:
         issues.append("runtime_worker_not_fresh")
     if int(runtime.get("dead_letter", 0) or 0) > 0:
         issues.append("runtime_dead_letters_present")
-    if not movement.get("schema_ready"):
+    if movement.get("schema_ready") is not True:
         issues.append("movement_schema_not_ready")
-    if not product_cores.get("schema_ready"):
+    if product_cores.get("schema_ready") is not True:
         issues.append("product_core_schema_not_ready")
     if routing_state.get("provider_tier") == "production_candidate" and not routing_state.get("production_ready"):
         issues.append("routing_candidate_not_promoted")
