@@ -28,6 +28,14 @@ class SMIHumanoidDashboardContract(unittest.TestCase):
         self.assertIn("AUTO 3 / 7 / 21", self.html)
         self.assertIn('aria-label="Mission and intelligence tools"', self.html)
 
+    def test_mobile_navigation_keeps_one_layer_open(self):
+        """Strip overlapping mobile drawers without removing any route or desktop panel."""
+        self.assertIn("One navigation layer at a time on narrow screens", self.html)
+        self.assertIn("current.addEventListener('toggle'", self.html)
+        self.assertIn("for (const other of others) other.open = false;", self.html)
+        for drawer in ("smi-route-drawer", "right-details", "mission-tools-drawer"):
+            self.assertIn(drawer, self.html)
+
     def test_evidence_only_on_demand(self):
         self.assertIn('href="/mission/smi/status"', self.html)
         self.assertNotIn("setInterval(", self.html)
