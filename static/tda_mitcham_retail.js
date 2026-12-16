@@ -72,17 +72,24 @@
   }
   let rendered=0,ready=false;
   function attach() {
-    if(ready) return;
+    if(ready) return rendered;
     const B=root.BABYLON,store=B&&B.EngineStore;
     const scene=store&&(store.LastCreatedScene||(store.LastCreatedEngine&&store.LastCreatedEngine.scenes&&store.LastCreatedEngine.scenes[0]));
-    if(!scene||!root.MITCHAM) return;
+    if(!scene||!root.MITCHAM||!Array.isArray(root.MITCHAM.buildings)) return 0;
+    if(!scene.getMeshByName) return 0;
+    // A scene or map can be present before the world finishes loading.
+    // Do not lock out subsequent attempts until recovered source geometry exists.
+    const shops=recoveredRetail(root.MITCHAM);
+    if(!shops.length) return 0;
     rendered=renderRetail(scene,B,root.MITCHAM);
-    ready=true;
+    ready=rendered>0;
+    return rendered;
   }
   root.OAP_TDA_RETAIL=Object.freeze({recoveredRetail,renderRetail,attach});
   root.__tdaRetailDiagnostics=()=>({ready,rendered,entrancesVerified:0});
   if(root.document){
     if(root.document.readyState==='loading') root.document.addEventListener('DOMContentLoaded',attach,{once:true});
     else attach();
+    if(root.addEventListener) root.addEventListener('tda:ready',attach);
   }
 })(typeof window!=='undefined'?window:globalThis);
