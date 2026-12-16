@@ -245,7 +245,10 @@ def test_smi_command_dashboard_front_surface_has_backend_controls(client):
     assert "SMI inference" in page
     assert "Check evidence" in page
     assert "Talk to SMI" in page
-    assert "No invented global counts" in page
+    assert "Live evidence on request." in page
+    assert "<strong>Unknown</strong>" in page
+    assert "<strong>Not loaded</strong>" in page
+    assert "No live source loaded" in page
 
 
 
