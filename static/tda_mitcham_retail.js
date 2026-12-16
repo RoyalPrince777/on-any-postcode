@@ -72,7 +72,6 @@
   }
   let rendered=0,ready=false;
   function attach() {
-    if(ready) return rendered;
     const B=root.BABYLON,store=B&&B.EngineStore;
     const scene=store&&(store.LastCreatedScene||(store.LastCreatedEngine&&store.LastCreatedEngine.scenes&&store.LastCreatedEngine.scenes[0]));
     if(!scene||!root.MITCHAM||!Array.isArray(root.MITCHAM.buildings)) return 0;
@@ -80,9 +79,10 @@
     // A scene or map can be present before the world finishes loading.
     // Do not lock out subsequent attempts until recovered source geometry exists.
     const shops=recoveredRetail(root.MITCHAM);
-    if(!shops.length) return 0;
-    rendered=renderRetail(scene,B,root.MITCHAM);
-    ready=rendered>0;
+    if(!shops.length) { ready=false; rendered=0; return 0; }
+    renderRetail(scene,B,root.MITCHAM);
+    rendered=shops.filter(shop=>scene.getMeshByName('OAP-retail-'+shop.id)).length;
+    ready=rendered===shops.length;
     return rendered;
   }
   root.OAP_TDA_RETAIL=Object.freeze({recoveredRetail,renderRetail,attach});
