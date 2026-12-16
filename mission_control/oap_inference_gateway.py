@@ -265,7 +265,7 @@ def _generation_timeout() -> float:
 
 def _local_response_text(body: dict[str, Any]) -> str:
     """Reject malformed, incomplete or explicitly mismatched model responses."""
-    if body.get("error") or body.get("done") is False:
+    if body.get("error") or ("done" in body and body["done"] is not True):
         raise RuntimeError("local_inference_incomplete")
     if "model" in body and body["model"] != LOCAL_MODEL:
         raise RuntimeError("local_inference_model_mismatch")
