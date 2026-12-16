@@ -238,7 +238,7 @@ def test_basic_my_card_hub_shows_profile_contacts_settings_and_emojis(anonymous_
     assert "Contacts" in page
     assert "Settings · Theme · My Emojis" in page
     assert "DP avatar" in page
-    assert "DP photo upload is not enabled yet." in page
+    assert "Photo upload unavailable." in page
     assert "Discover People" in page
     assert "Link Up" in page
 
