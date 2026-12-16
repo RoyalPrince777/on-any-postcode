@@ -100,6 +100,17 @@ body.smi-chat-open .smi-welcome{opacity:0;animation:none}
     intelligence.open = false;
     missionTools.open = false;
   }
+  // One navigation layer at a time on narrow screens; preserve every destination.
+  for (const [current, others] of [
+    [routes, [intelligence, missionTools]],
+    [intelligence, [routes, missionTools]],
+    [missionTools, [routes, intelligence]],
+  ]) {
+    current.addEventListener('toggle', () => {
+      if (!current.open || !window.matchMedia('(max-width: 760px)').matches) return;
+      for (const other of others) other.open = false;
+    });
+  }
   // Visual-only presence starts on load. No microphone or inference request.
   document.body.dataset.smiVisible = document.hidden ? 'false' : 'true';
   document.addEventListener('visibilitychange', () => {
