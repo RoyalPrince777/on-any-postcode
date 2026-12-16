@@ -97,7 +97,7 @@ def observe_engineering_receipt() -> dict:
             safe_checks.append({"name": check["name"], "status": check["status"]})
         status = "failed" if data.get("sourceChangedDuringRun") or any(c["status"] == "failed" for c in safe_checks) else "blocked" if any(c["status"] == "blocked" for c in safe_checks) else "incomplete"
         return {**result, "ready": True, "status": status, "mission": "ebike-backend", "step": step, "run_id": data["runId"], "source_sha256": data["sourceSha256"], "revision_matched": bool(expected), "checks": safe_checks, "reason": "observed_untrusted_receipt"}
-    except (OSError, ValueError, TypeError, KeyError, OverflowError):
+    except (OSError, ValueError, TypeError, KeyError, OverflowError, RecursionError):
         return {**result, "reason": "receipt_unavailable_or_invalid"}
 
 
