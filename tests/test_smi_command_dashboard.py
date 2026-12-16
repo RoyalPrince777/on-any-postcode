@@ -398,8 +398,11 @@ def test_smi_mobile_home_keeps_dynamic_controls_but_collapses_route_noise():
     assert "window.matchMedia('(max-width: 760px)')" in template
     assert "narrowLayout.matches" in template
     assert "narrowLayout.addEventListener('change', syncNavigationLayout)" in template
-    assert 'routes.open = false;' in template
-    assert 'intelligence.open = false;' in template
+    for drawer in ('routes', 'intelligence', 'missionTools'):
+        assert f'{drawer}.open = !narrowLayout.matches;' in template
+    assert 'syncNavigationLayout();' in template
+    assert 'if (!current.open || !narrowLayout.matches) return;' in template
+    assert 'for (const other of others) other.open = false;' in template
     assert 'summary:focus-visible' in template
     assert '.intel-panel{display:none}' in template
     assert '.right-details>summary{display:flex' in template
