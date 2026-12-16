@@ -106,7 +106,7 @@ def test_public_link_ui_shows_app_shell_without_private_data(anonymous_client, t
     assert "PRIVATE CHAT · SIMPLE · LINKED" in page
     assert "Create My Card" in page
     assert "Optional for private features. Public Link Up needs no email, password or sign-in." in page
-    assert "Simple private chat." in page
+    assert "Create My Card to start private chats." in page
     for removed in ("Discovery", "Spotlight", "Opportunities", "Nearby People", "Community Signals"):
         assert removed not in page
     assert "Enter My World" not in page
@@ -194,7 +194,7 @@ def test_linkup_chat_surfaces_link_request_onboarding():
     assert "Accept Link" in page
     assert "Messaging unlocks only after it is accepted." in page
     assert "Your My Card is still active above." in page
-    assert "Link Requests are not ready, so new private chat remains locked." in page
+    assert "New chats unavailable: Link Requests not ready." in page
 
 
 def test_linkup_seven_star_gate_fails_closed_until_all_runtime_evidence_is_true():
