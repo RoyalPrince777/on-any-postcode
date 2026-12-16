@@ -62,7 +62,9 @@ class SMIHumanoidDashboardContract(unittest.TestCase):
     def test_accessibility_and_truth(self):
         self.assertIn('aria-label="SMI central command"', self.html)
         self.assertIn("NOT CHECKED", self.html)
-        self.assertIn("No invented global counts", self.html)
+        self.assertIn("Live evidence on request.", self.html)
+        self.assertIn("<strong>Unknown</strong>", self.html)
+        self.assertIn("<strong>Not loaded</strong>", self.html)
 
 
 if __name__ == "__main__":
