@@ -137,7 +137,7 @@ def test_market_has_dedicated_low_noise_surface():
     assert 'template_name = "market.html" if capability_slug == "market"' in app_source
     assert "Find what you need" in template
     assert "Sell on OAP" in template
-    assert "Browsing is public." in template
+    assert "Browse freely. Enter My World to order." in template
     assert "Payment capture · locked" not in template
     assert "Transaction truth" not in template
     assert "No listings match that search." in template
