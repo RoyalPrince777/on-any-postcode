@@ -187,6 +187,24 @@ def lifecycle_plan(
     failures = max(0, int(material_failures))
     risk_level = str(risk).strip().lower()
 
+    if (score is None or coverage < 100.0) and (
+        risk_level in {"high", "critical", "severe"} or failures >= 3
+    ):
+        return {
+            "current_rank": rank.value,
+            "recommended_rank": rank.value,
+            "direction": LifecycleDirection.SUSPEND.value,
+            "promotion_candidate": False,
+            "downgrade_candidate": False,
+            "suspension_candidate": True,
+            "termination_candidate": False,
+            "helper_review_recommended": bool(helper_available),
+            "training": TRAINING_25_8,
+            "reason": "risk_containment_pending_full_evidence",
+            "human_authority_required": False,
+            "automatic_rank_change_allowed": False,
+        }
+
     if score is None or coverage < 100.0:
         return {
             "current_rank": rank.value,
