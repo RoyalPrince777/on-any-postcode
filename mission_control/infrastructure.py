@@ -186,11 +186,11 @@ def _runtime_modules() -> tuple[list[dict[str, Any]], dict[str, object]]:
     """Overlay runtime delivery evidence without performing network I/O."""
 
     evidence = location_intelligence.status()
-    maps_verified = bool(
-        evidence.get("postcode_provider_verified")
-        or evidence.get("global_provider_verified")
+    maps_verified = (
+        evidence.get("postcode_provider_verified") is True
+        or evidence.get("global_provider_verified") is True
     )
-    weather_verified = bool(evidence.get("weather_provider_verified"))
+    weather_verified = evidence.get("weather_provider_verified") is True
     modules: list[dict[str, Any]] = [dict(module) for module in LOCKED_INFRASTRUCTURE_MODULES]
 
     for module in modules:
@@ -255,6 +255,11 @@ def validate_infrastructure_scope(
         errors.append(
             "Duplicate Infrastructure module IDs: " + ", ".join(sorted(duplicate_ids))
         )
+    canonical_names = dict(zip(LOCKED_MODULE_IDS, LOCKED_MODULE_NAMES, strict=True))
+    for module in module_list:
+        module_id = str(module.get("id", "")).strip().casefold()
+        if module_id in canonical_names and module.get("name") != canonical_names[module_id]:
+            errors.append(f"Locked Infrastructure module renamed: {module_id}")
     if duplicate_names:
         errors.append(
             "Duplicate Infrastructure module names: "
