@@ -31,6 +31,7 @@
         <p class="mc-eyebrow">Boundary integrity</p>
         <h2 id="infrastructure-integrity-title">{% if infrastructure.validation.passed %}Infrastructure boundaries verified{% else %}Infrastructure conflict detected{% endif %}</h2>
         <p>{{ infrastructure.operating_mode.label }}. {{ infrastructure.operating_mode.message }}</p>
+        <details><summary>Ownership policy</summary><p>OAP owns the system, intelligence, signal language and health model. External sources provide evidence only.</p></details>
         
       </div>
       <dl class="mc-integrity-counts">
