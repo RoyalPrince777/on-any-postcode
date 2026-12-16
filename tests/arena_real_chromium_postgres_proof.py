@@ -7,6 +7,7 @@ Never connects to production; no game move endpoint or browser action is mocked.
 from __future__ import annotations
 
 import os
+import re
 import sys
 import threading
 from pathlib import Path
