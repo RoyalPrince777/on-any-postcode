@@ -73,7 +73,10 @@ def _read_local_json(req, *, timeout: float) -> dict[str, Any]:
         raw = response.read(262145)
     if len(raw) > 262144:
         raise ValueError("local_response_too_large")
-    body = json.loads(raw)
+    try:
+        body = json.loads(raw)
+    except RecursionError as exc:
+        raise ValueError("local_response_too_deep") from exc
     if not isinstance(body, dict):
         raise TypeError("local_response_not_object")
     return body
@@ -81,13 +84,19 @@ def _read_local_json(req, *, timeout: float) -> dict[str, Any]:
 
 def _local_endpoint_allowed() -> bool:
     """Never send Founder prompts to a non-loopback 'local' endpoint."""
-    parts = urlsplit(LOCAL_URL)
+    try:
+        parts = urlsplit(LOCAL_URL)
+        hostname = parts.hostname
+        # Accessing port validates malformed and out-of-range port values.
+        parts.port
+    except ValueError:
+        return False
     if parts.scheme != "http" or parts.username or parts.password:
         return False
     try:
-        return bool(parts.hostname and ip_address(parts.hostname).is_loopback)
+        return bool(hostname and ip_address(hostname).is_loopback)
     except ValueError:
-        return parts.hostname == "localhost"
+        return hostname == "localhost"
 
 
 
