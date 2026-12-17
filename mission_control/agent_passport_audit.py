@@ -232,6 +232,23 @@ def _certification_100() -> dict[str, Any]:
                 "independent Commander verification",
             ),
         })
+    # Inventory every existing passport without granting operational authority.
+    ids = Counter(str(agent.get("agent_id") or "").strip().casefold()
+                  for agent in agents.AGENT_REGISTRY)
+    names = Counter(str(agent.get("name") or "").strip().casefold()
+                    for agent in agents.AGENT_REGISTRY)
+    registered_review = tuple({
+        "name": agent.get("name"),
+        "passport_id": agent.get("agent_id"),
+        "family_id": agent.get("family_id"),
+        "identity_unique": bool(str(agent.get("agent_id") or "").strip())
+        and bool(str(agent.get("name") or "").strip())
+        and ids[str(agent.get("agent_id") or "").strip().casefold()] == 1
+        and names[str(agent.get("name") or "").strip().casefold()] == 1,
+        "qualification_percent": None,
+        "readiness_percent": None,
+        "certified_100": False,
+    } for agent in agents.AGENT_REGISTRY)
     return {
         "name": "SMI Agent Certification 100",
         "status": "locked_pending_evidence",
@@ -242,6 +259,8 @@ def _certification_100() -> dict[str, Any]:
         "eligible_for_founder_final": False,
         "human_authority_final": True,
         "candidates": tuple(candidates),
+        "registered_review": registered_review,
+        "registered_review_count": len(registered_review),
     }
 
 
