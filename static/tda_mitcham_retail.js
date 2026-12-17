@@ -74,8 +74,9 @@
   function attach() {
     const B=root.BABYLON,store=B&&B.EngineStore;
     const scene=store&&(store.LastCreatedScene||(store.LastCreatedEngine&&store.LastCreatedEngine.scenes&&store.LastCreatedEngine.scenes[0]));
-    if(!scene||!root.MITCHAM||!Array.isArray(root.MITCHAM.buildings)) return 0;
-    if(!scene.getMeshByName) return 0;
+    if(!scene||!root.MITCHAM||!Array.isArray(root.MITCHAM.buildings)||!scene.getMeshByName) {
+      ready=false; rendered=0; return 0;
+    }
     // A scene or map can be present before the world finishes loading.
     // Do not lock out subsequent attempts until recovered source geometry exists.
     const shops=recoveredRetail(root.MITCHAM);
