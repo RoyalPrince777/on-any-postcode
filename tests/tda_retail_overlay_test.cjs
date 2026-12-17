@@ -57,6 +57,14 @@ assert.equal(lateBox.__tdaRetailDiagnostics().rendered,3,'world-ready retry shou
 assert.equal(lateBox.__tdaRetailDiagnostics().ready,true,'full verified catalogue may report ready');
 lateBox.onReady();
 assert.equal(retryMeshes.length,3,'world-ready retry must be idempotent');
+lateBox.BABYLON.EngineStore.LastCreatedScene=null;
+lateBox.onReady();
+assert.equal(lateBox.__tdaRetailDiagnostics().ready,false,'missing scene must clear stale readiness');
+assert.equal(lateBox.__tdaRetailDiagnostics().rendered,0);
+lateBox.BABYLON.EngineStore.LastCreatedScene=delayedScene;
+lateBox.onReady();
+assert.equal(lateBox.__tdaRetailDiagnostics().rendered,3);
+assert.equal(retryMeshes.length,3);
 const renamed=structuredClone(map);
 renamed.buildings.find(b=>b.id==='95894491').tags.name='Not Asda';
 assert.equal(box.OAP_TDA_RETAIL.recoveredRetail(renamed).length,2);
