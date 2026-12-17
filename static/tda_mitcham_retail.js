@@ -82,7 +82,8 @@
     if(!shops.length) { ready=false; rendered=0; return 0; }
     renderRetail(scene,B,root.MITCHAM);
     rendered=shops.filter(shop=>scene.getMeshByName('OAP-retail-'+shop.id)).length;
-    ready=rendered===shops.length;
+    // Partial map snapshots are not a completed source recovery. Keep retryable.
+    ready=rendered===Object.keys(source).length;
     return rendered;
   }
   root.OAP_TDA_RETAIL=Object.freeze({recoveredRetail,renderRetail,attach});
