@@ -61,3 +61,22 @@ def test_duplicate_candidate_ids_fail_closed(monkeypatch):
     assert shark["registered_passport_found"] is False
     assert shark["passport_id"] is None
     assert shark["certified_100"] is False
+
+
+def test_all_existing_passports_are_reviewed_without_claiming_readiness():
+    result = agent_passport_audit._certification_100()
+    rows = result["registered_review"]
+    assert len(rows) == len(agent_passport_audit.agents.AGENT_REGISTRY)
+    assert result["registered_review_count"] == len(rows)
+    assert all(row["qualification_percent"] is None for row in rows)
+    assert all(row["certified_100"] is False for row in rows)
+
+
+def test_cross_name_duplicate_passport_id_is_detected(monkeypatch):
+    monkeypatch.setattr(agent_passport_audit.agents, "AGENT_REGISTRY", (
+        {"name": "Test A", "agent_id": "TEST-001"},
+        {"name": "Test B", "agent_id": "test-001"},
+    ))
+    rows = agent_passport_audit._certification_100()["registered_review"]
+    assert len(rows) == 2
+    assert all(row["identity_unique"] is False for row in rows)
