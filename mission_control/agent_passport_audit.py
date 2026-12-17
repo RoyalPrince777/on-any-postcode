@@ -190,6 +190,61 @@ def _candidate_names(items: tuple[dict[str, str], ...]) -> tuple[str, ...]:
     return tuple(str(item["name"]) for item in items)
 
 
+CERTIFICATION_100_TARGETS: tuple[str, ...] = (
+    "Gorilla",
+    "Shark",
+    "Twinz",
+    "Agent Smith",
+)
+
+
+def _certification_100() -> dict[str, Any]:
+    """Fail closed until canonical passports and independent proofs are available.
+
+    Historical role-fit scores are not qualification or readiness evidence.
+    This read-only inventory never registers, activates, or certifies an agent.
+    """
+    candidates: list[dict[str, Any]] = []
+    review_rows = MATRIX_EXTENDED_CANDIDATES + ANIMAL_REVIEW_CANDIDATES
+    for name in CERTIFICATION_100_TARGETS:
+        review = next(item for item in review_rows if item["name"] == name)
+        matches = [
+            agent for agent in agents.AGENT_REGISTRY
+            if str(agent.get("name", "")).casefold() == name.casefold()
+        ]
+        registered = len(matches) == 1 and bool(matches[0].get("agent_id"))
+        candidates.append({
+            "name": name,
+            "original_role": review["position"],
+            "passport_review_status": review["status"],
+            "registered_passport_found": registered,
+            "passport_id": str(matches[0]["agent_id"]) if registered else None,
+            "qualification_percent": None,
+            "readiness_percent": None,
+            "qualified_98": False,
+            "certified_100": False,
+            "missing_evidence": (
+                "canonical approved passport" if not registered else
+                "independent approved-passport validation",
+                "mission-specific functional tests",
+                "durable HRM evidence readback",
+                "Guardian and 21-protocol verification",
+                "independent Commander verification",
+            ),
+        })
+    return {
+        "name": "SMI Agent Certification 100",
+        "status": "locked_pending_evidence",
+        "qualification_threshold_percent": 98,
+        "readiness_target_percent": 100,
+        "read_only": True,
+        "independent_commander_verified": False,
+        "eligible_for_founder_final": False,
+        "human_authority_final": True,
+        "candidates": tuple(candidates),
+    }
+
+
 def passport_audit() -> dict[str, Any]:
     """Return a safe War Room passport audit without mutating the registry."""
 
@@ -278,6 +333,7 @@ def passport_audit() -> dict[str, Any]:
         "animal_removed": REMOVED_ANIMAL_CANDIDATES,
         "position_locks": POSITION_LOCKS,
         "war_room_checks": WAR_ROOM_PASSPORT_CHECKS,
+        "certification_100": _certification_100(),
         "collisions": {
             "duplicate_agent_names": duplicate_names,
             "system_agent_name_collisions": system_agent_collisions,
