@@ -1,0 +1,18 @@
+{
+    email {$OAP_TLS_EMAIL}
+}
+
+{$OAP_DOMAIN} {
+    encode zstd gzip
+    reverse_proxy world:10000
+}
+
+{$OAP_SMI_DOMAIN} {
+    encode zstd gzip
+    header {
+        X-Content-Type-Options nosniff
+        X-Frame-Options DENY
+        Referrer-Policy no-referrer
+    }
+    reverse_proxy smi:5000
+}

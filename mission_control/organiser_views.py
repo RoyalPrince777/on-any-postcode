@@ -7,9 +7,13 @@ from flask import Blueprint, make_response, redirect, render_template, request, 
 
 from . import (
     connectivity_briefs,
+    engineering_dispatch,
+    native_truth21,
+    offline_native_capabilities,
     organiser_schedules,
     public_store,
     smi_archive,
+    smi_chat_runtime_core,
     web_security,
     workspaces,
 )
@@ -49,12 +53,50 @@ def _page(*, error: str = "", form: dict[str, object] | None = None, status: int
         workspaces.WorkspaceUnavailable,
     ) as exc:
         store_error = str(exc)
+    # Reuse the canonical owner-scoped conversation store, not a new archive.
+    # Only metadata is projected; a stored chat is not an agent execution receipt.
+    conversation_history = {"available": False, "items": []}
+    try:
+        conversations = smi_chat_runtime_core.list_conversations(owner_id)
+        conversation_history = {
+            "available": True,
+            "items": [
+                {key: item[key] for key in ("conversation_id", "title", "updated_at", "message_count")}
+                for item in conversations
+            ],
+        }
+    except Exception:  # noqa: BLE001 - a missing store must not imply an empty history.
+        conversation_history = {"available": False, "items": []}
+    engineering_receipt = {"queue_state": "Unknown", "test_status": "Unknown", "independent_verification": False}
+    selected_job = request.args.get("engineering_job", "")
+    try:
+        if selected_job:
+            engineering_receipt = engineering_dispatch.offline_acceptance_status(
+                identity_id=owner_id, job_id=selected_job,
+            )
+        else:
+            engineering_receipt = engineering_dispatch.latest_offline_acceptance_status(
+                identity_id=owner_id,
+            )
+    except Exception:  # noqa: BLE001 - inaccessible or unavailable receipts remain Unknown.
+        engineering_receipt = {
+            "queue_state": "Unknown",
+            "test_status": "Unknown",
+            "independent_verification": False,
+        }
     response = make_response(
         render_template(
             "organiser.html",
             schedules=schedules,
             briefs=briefs,
             archive=smi_archive.status(),
+            conversation_history=conversation_history,
+            engineering_receipt=engineering_receipt,
+            native_acceptance_capability=engineering_dispatch.offline_acceptance_capability(),
+            offline_native=offline_native_capabilities.status(),
+            native_truth21=native_truth21.project_native_truth21(
+                engineering_receipt=engineering_receipt,
+            ),
             error=error or store_error,
             form=form or {},
             imported=request.args.get("imported", ""),
@@ -113,3 +155,26 @@ def import_connectivity_brief():
     ) as exc:
         return _page(error=str(exc), form=form, status=400)
     return redirect(url_for("smi_organiser.dashboard", imported=brief.brief_id))
+
+
+@bp.post("/organiser/engineering/acceptance")
+@web_security.login_required(founder_only=True)
+def queue_engineering_acceptance():
+    """Founder/CSRF-gated submission to the existing local native worker."""
+    if not web_security.csrf_valid(request):
+        return _page(error="csrf_failed", status=403)
+    owner_id, _user = _owner()
+    if request.form.get("authorise_tests") != "on":
+        return _page(error="explicit_test_authorisation_required", status=403)
+    test_spec = str(request.form.get("tests") or "")
+    if len(test_spec) > 600:
+        return _page(error="engineering_test_scope_too_large", status=400)
+    try:
+        job_id = engineering_dispatch.queue_offline_acceptance(
+            identity_id=owner_id, test_spec=test_spec,
+        )
+    except (ValueError, PermissionError, OSError) as exc:
+        return _page(error=str(exc), status=400)
+    except Exception:  # noqa: BLE001 - report unavailable store without leaking details.
+        return _page(error="engineering_queue_unavailable", status=503)
+    return redirect(url_for("smi_organiser.dashboard", engineering_job=job_id))

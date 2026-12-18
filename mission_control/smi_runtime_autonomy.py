@@ -86,15 +86,19 @@ def run_cycle() -> dict[str, Any]:
         evolution=_evolution_evidence(health),
     )
     checks = health.get("checks") if isinstance(health.get("checks"), dict) else {}
+    invariants = health.get("invariants")
+    if not isinstance(invariants, dict):
+        invariants = {}
     return {
         **cycle,
         "source": "production_3x7_21_gate_health",
         "health_status": str(health.get("status") or "degraded"),
+        "health_checks": {name: value is True for name, value in checks.items()},
         "gates_green": sum(value is True for value in checks.values()),
         "gates_total": len(checks),
         "production_invariants": {
-            "execution_locked": health.get("invariants", {}).get("execution_locked") is True,
-            "human_authority_final": health.get("invariants", {}).get("human_authority_final") is True,
+            "execution_locked": invariants.get("execution_locked") is True,
+            "human_authority_final": invariants.get("human_authority_final") is True,
         },
         "self_model": self_model.as_dict(),
         "coherence_report": coherence.as_dict(),

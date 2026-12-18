@@ -19,8 +19,8 @@ SMI_HIERARCHY: Final[tuple[str, ...]] = (
 SMI_ANATOMY: Final[dict[str, str]] = {
     "Human Authority": "Final sovereign authority for consequential real-world action.",
     "SMI": "Highest intelligence; classifies risk and coordinates governed reasoning.",
-    "Living Kernel": "Subordinate runtime/orchestration heartbeat; cannot grant authority.",
-    "Nexus": "Connection and evidence-routing fabric; does not judge truth.",
+    "Living Kernel": "Heart and subordinate runtime/orchestration heartbeat; cannot grant authority.",
+    "Nexus": "Neck and nervous bridge; connects brain and body and routes evidence without judging truth.",
     "Octopus": "Systems Intelligence specialist; diagnoses dependencies and recommends recovery.",
     "Signal Intelligence Monitor": "Senses and reports evidence; has no execution authority.",
     "Judgement": "Challenges evidence, uncertainty, consequences and reversibility.",

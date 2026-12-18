@@ -74,3 +74,7 @@ evidence.
 
 Each later stage is additive. It must not remove approved OAP structures or
 weaken the public/private boundary.
+
+## Private-first dynamic intelligence review
+
+SMI denotes the full connected digital organism for Founder commands, with one brain and Nexus as the neck and nervous bridge. The existing SMI AUTO review routing pairs Shere Khan (CHALLENGE) with Bagheera (PRESERVE). Shere Khan challenges failure modes and evidence; Bagheera safeguards existing capabilities, data, routes, UI and reversible recovery. SMI integrates the perspectives; Commander coordinates, Guardian independently protects, HRM preserves evidence, and Founder Final retains authority. Review routing grants no execution or publication permission. Native deployment and physical device operation require independent proof. Develop and verify privately on port 5000 before any separately approved publication; do not expand the public install shell or cache private records.

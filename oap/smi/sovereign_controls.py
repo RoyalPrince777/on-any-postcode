@@ -25,6 +25,7 @@ _ALLOWED_FOUNDER_ACTIONS = frozenset(
         "github.branch.create",
         "github.file.write",
         "github.pr.create",
+        "local.file.write",
     }
 )
 _LOCAL_PROVIDER_IDS = frozenset(

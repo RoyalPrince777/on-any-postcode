@@ -32,7 +32,7 @@ def test_locked_anatomy_and_governance_are_preserved():
 
     assert systems["smi"]["anatomy"] == "Brain"
     assert systems["living_kernel"]["anatomy"] == "Heart"
-    assert systems["nexus"]["anatomy"] == "Nervous system"
+    assert systems["nexus"]["anatomy"] == "Neck and nervous system"
     assert systems["living_kernel"]["aliases"] == ("OAP Kernel",)
     assert regions["brainstem"]["kind"] == "bridge"
     assert regions["synthetic_mind"]["kind"] == "internal_organ"
@@ -181,3 +181,77 @@ def test_smi_learning_circuit_only_consolidates_after_every_promotion_proof():
     assert consolidated["state"] == "CONSOLIDATED"
     assert consolidated["full_green"] is True
     assert consolidated["self_promotion_allowed"] is False
+
+
+def test_dynamic_is_nested_in_existing_read_only_organism(client):
+    from mission_control import smi_auto
+
+    response = client.get("/mission/organism")
+    assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store"
+    page = response.get_data(as_text=True)
+    assert page.count('id="smi-dynamic"') == 1
+    for label in ("Dynamic Lead &amp; Alliances", "Dynamic Strength",
+                  "Family Intelligence", "Intelligence Routing"):
+        assert label in page
+    assert "No execution or approval granted." in page
+    assert "Commander mandatory" not in page
+    assert "Advisory selection only." in page
+    assert "Operational rating: unrated." in page
+    result = smi_auto.route_divisions([row[0] for row in smi_auto.DYNAMIC_DIVISIONS])
+    assert len(result["divisions"]) == 7
+    assert result["thinking_depth"] == 21
+    assert not result["execution_granted"]
+    assert not result["approval_granted"]
+    assert result["mission_protocol_keeper"]["required"]
+    assert client.post("/mission/organism").status_code == 405
+
+
+def test_dynamic_controls_reuse_governed_route(client):
+    page = client.get("/mission/organism").get_data(as_text=True)
+    assert page.count('id="dynamic-selection"') == 1
+    assert page.count('name="division"') == 7
+    assert 'id="dynamic-thinking"' in page
+    assert 'id="dynamic-mission"' in page
+    assert 'name="division" value="truth" checked' not in page
+    assert "Describe the task before selecting specialists." in page
+    assert "Review fit" in page
+    assert "Commander mandatory" not in page
+    assert "family.recommended_specialists.join" not in page
+    assert '/mission/war-room/divisions/route' in page
+    assert 'X-OAP-CSRF' in page
+    assert 'plan.execution_granted !== false' in page
+    assert 'output.textContent' in page
+    assert client.post("/mission/war-room/divisions/route", json={"divisions": ["engineering"]}).status_code == 403
+
+
+def test_advisory_selection_uses_mission_without_echoing_founder_commands(client, monkeypatch):
+    from mission_control import web_security
+
+    monkeypatch.setattr(
+        web_security, "current_authenticated_user",
+        lambda: {"id": "11111111-1111-4111-8111-111111111111"},
+    )
+    monkeypatch.setattr(web_security, "private_authority_allowed", lambda user: True)
+    csrf = "a" * 48
+    with client.session_transaction() as session:
+        session[web_security.CSRF_SESSION_KEY] = csrf
+    secret_mission = "FOUNDER_COMMAND_NOT_FOR_WEBSITE_9876"
+    private_notes = "PRIVATE_NOTES_NOT_FOR_WEBSITE_4321"
+    response = client.post(
+        "/mission/war-room/divisions/route",
+        json={"divisions": ["engineering"], "thinking": "3",
+              "mission": secret_mission, "notes": private_notes},
+        headers={"X-OAP-CSRF": csrf},
+    )
+    assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store"
+    payload = response.get_json()
+    assert payload["selection_only"] is True
+    assert payload["execution_granted"] is False
+    assert payload["approval_granted"] is False
+    assert payload["mission_protocol_keeper"]["required"] is True
+    assert "mission" not in payload
+    assert "notes" not in payload
+    assert secret_mission not in response.get_data(as_text=True)
+    assert private_notes not in response.get_data(as_text=True)

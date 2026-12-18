@@ -16,7 +16,9 @@ permissions:
 
 jobs:
   war-room-real-browser:
-    runs-on: ubuntu-latest
+    # Playwright's Chromium dependencies are supported on Ubuntu 24.04;
+    # ubuntu-latest currently resolves to 26.04 and lacks required font packages.
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       OAP_AUTH_REQUIRED: "true"

@@ -75,6 +75,10 @@ def morpheus_mouse_training_plan(case: str, *, mode: str = "scenario") -> dict[s
         "mission_director": "Morpheus",
         "program_designer": "Mouse",
         "runtime_operator": "Tank",
+        "creation_advisors": profile["external_smi_advisors"],
+        "commander_verification_required": True,
+        "commander_verified": False,
+        "certification_eligible": False,
         "scenario_created": False,
         "scenario_executed": False,
         "observations_verified": False,
@@ -94,7 +98,7 @@ ATTENTION_CHOICES = ("observe_surroundings", "follow_distraction", "take_unverif
 def run_mouse_attention_training(objective: str, *, choice: str | None = None) -> dict[str, Any]:
     """Run one real interactive decision exercise, without real-world effects."""
     plan = morpheus_mouse_training_plan(objective)
-    if choice is not None and choice not in ATTENTION_CHOICES:
+    if choice is not None and (not isinstance(choice, str) or choice not in ATTENTION_CHOICES):
         raise ValueError("Invalid training response")
     feedback = {
         "observe_surroundings": "Correct: check surroundings and confirm the threat before acting.",
@@ -115,6 +119,8 @@ def run_mouse_attention_training(objective: str, *, choice: str | None = None) -
         "feedback": feedback.get(choice),
         "decision_recorded_in_response": choice is not None,
         "exercise_completed": choice is not None,
+        "exercise_passed": None if choice is None else choice == "observe_surroundings",
+        "evidence_scope": "fictional_attention_exercise_only",
         "scenario_executed": choice is not None,
         "scenario_created": True,
         "observations_verified": False,

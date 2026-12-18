@@ -103,3 +103,22 @@ def test_matrix_status_exposes_distinct_film_homes_without_execution():
     assert "Agent Smith" in groups["smith_rogue"]["members"]
     assert matrix_simulation.status()["home_groups_are_advisory"] is True
     assert matrix_simulation.status()["execution_granted"] is False
+
+
+def test_construct_outcome_distinguishes_completion_from_success():
+    for choice, expected in ((None, None), ("observe_surroundings", True),
+                             ("follow_distraction", False), ("take_unverified_action", False)):
+        result = matrix_simulation.run_mouse_attention_training("Practice", choice=choice)
+        assert result["exercise_passed"] is expected
+        assert result["commander_verification_required"] is True
+        assert result["commander_verified"] is False
+        assert result["certification_eligible"] is False
+        assert result["creation_advisors"] == ("Nirmata",)
+        assert result["evidence_scope"] == "fictional_attention_exercise_only"
+
+
+def test_construct_rejects_non_string_choices():
+    import pytest
+    for choice in (True, 1, [], {}):
+        with pytest.raises(ValueError):
+            matrix_simulation.run_mouse_attention_training("Practice", choice=choice)

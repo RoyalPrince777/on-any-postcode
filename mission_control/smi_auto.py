@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 
-from . import ai_behaviour
+from . import ai_behaviour, organism
 
 AUTO_VERSION = 6
 AUTO_LIGHT = "purple"
@@ -123,6 +123,29 @@ def recommend_matrix_mouse(mission: object) -> dict[str, object] | None:
     }
 
 
+def mission_protocol_keeper() -> dict[str, object]:
+    """Standing governance assignment, not proof of a separate agent execution."""
+    return {
+        "role": "Commander",
+        "command_name": "SMI Commander",
+        "invocation_scope": "FULL_DIGITAL_ORGANISM",
+        "function": "Mission Protocol Keeper",
+        "governance_owner": "Captain ALL IN",
+        "intelligence_owner": "SMI",
+        "required": True,
+        "dynamic_mission_lead_preserved": True,
+        "challenge_preserve": challenge_preserve_contract(),
+        "continue_authorised_bounded_work": True,
+        "guardian_required": True,
+        "hrm_proof_required": True,
+        "green_gate_required": True,
+        "execution_verified": False,
+        "execution_granted": False,
+        "approval_granted": False,
+        "human_authority_final": True,
+    }
+
+
 def route_divisions(divisions: object, *, thinking: object = "AUTO", mission: object = "") -> dict[str, object]:
     """Select several bounded specialist perspectives without creating agents."""
     from . import intelligence_lenses
@@ -149,8 +172,28 @@ def route_divisions(divisions: object, *, thinking: object = "AUTO", mission: ob
     if any(lens not in intelligence_lenses.FULL_LENS_IDS for lens in lenses):
         raise ValueError("unregistered_smi_lens")
     checks = ai_behaviour.review_checks_for(str(depth))
+    # One mission-level projection over existing division and alliance selectors.
+    # Requested depth is not an earned rating or execution authority.
+    from oap.smi.alliance_selection import select_alliance
+    alliance = select_alliance("TECHNICAL", str(mission or "")[:2000],
+                               distributed_work=False)
+    members = tuple(dict.fromkeys(
+        name for team in teams for name in (team["lead"], *team["support"])
+    ))
     return {
+        "family_intelligence": {
+            "mission_lead": teams[0]["lead"],
+            "lead_authority": "advisory_only",
+            "division_members": members,
+            "recommended_specialists": alliance.specialists,
+            "unassigned_capabilities": alliance.unassigned_capabilities,
+            "requested_thinking_depth": depth,
+            "operational_rating": None,
+            "execution_granted": False,
+            "founder_final": True,
+        },
         "divisions": tuple(teams),
+        "mission_protocol_keeper": mission_protocol_keeper(),
         "specialist_recommendation": recommend_matrix_mouse(mission),
         "thinking_mode": choice,
         "thinking_depth": depth,
@@ -223,6 +266,82 @@ def _adaptive_level(*, lenses: tuple[str, ...], semantic_lenses: tuple[str, ...]
         "stop_reason": "minimum sufficient intelligence selected; escalate only if new evidence, risk or mission complexity appears",
     }
 
+# One standing counterbalance inside SMI, not another agent family.
+CHALLENGE_PRESERVE_PAIR = ("Shere Khan", "Bagheera")
+
+
+def challenge_preserve_contract() -> dict[str, object]:
+    """Define the OS review pair without pretending either agent has executed."""
+    return {
+        "intelligence_owner": "SMI",
+        "coordinator": "SMI Commander",
+        "challenge": {"name": "Shere Khan", "principle": "CHALLENGE",
+                      "passport": "JUNGLE-SHERE-KHAN-001"},
+        "preserve": {"name": "Bagheera", "principle": "PRESERVE",
+                     "passport": "JUNGLE-BAGHEERA-001"},
+        "review_only": True,
+        "independent_verdicts_verified": False,
+        "runtime_verified": False,
+        "guardian_required": True,
+        "hrm_proof_required": True,
+        "human_authority_final": True,
+    }
+
+
+def dynamic_anatomy_command(message: object, lenses: Iterable[str]) -> dict[str, object] | None:
+    """Resolve a Founder SMI invocation to the existing organism's review scope."""
+    words = str(message or "").casefold().strip().split(maxsplit=1)
+    if not words or words[0].rstrip(":—-") != "smi":
+        return None
+    relevant = set(lenses)
+    perspectives = (
+        ("Octopus", ("architecture", "dependency", "resilience")),
+        ("Spider", ("dependency", "gap", "evidence")),
+        ("Queen Bee / Swarm", ("collaboration", "coordination", "architecture")),
+        ("Fox", ("swot", "risk", "performance")),
+        ("Neo", ("readiness", "resilience", "architecture")),
+        ("Morpheus", ("decision", "judgement", "priority")),
+        ("Mouse", ("gap", "creativity", "behaviour")),
+    )
+    return {
+        "scope": "FULL_DIGITAL_ORGANISM",
+        "routing_fabric": "Nexus",
+        "challenge_preserve": challenge_preserve_contract(),
+        "commander": "SMI Commander",
+        "selection_policy": "minimum_sufficient_dynamic_anatomy",
+        "review_perspectives": tuple(name for name, triggers in perspectives
+                                     if relevant.intersection(triggers)),
+        "perspectives_are_execution_assignments": False,
+        "all_agents_included_in_standing_review": True,
+        "guardian_required": True,
+        "hrm_proof_required": True,
+        "truth_over_everything": True,
+        "my_world_first": True,
+        "agents_executed": False,
+        "execution_granted": False,
+        "approval_granted": False,
+        "human_authority_final": True,
+    }
+
+
+def anatomy_review_route(message: object) -> dict[str, object] | None:
+    """Select the full chart audit only for an explicit organism mission."""
+    text = str(message or "").casefold()
+    triggers = ("full anatomy", "complete anatomy", "master anatomy",
+                "full organism", "complete organism", "digital organism",
+                "full in out", "inside and out", "inside & out", "full brain anatomy")
+    if not any(trigger in text for trigger in triggers):
+        return None
+    return {
+        "mission": "master_anatomy_recovery",
+        "review": organism.master_anatomy_review(),
+        "next_action": "map_missing_requirements_to_existing_systems",
+        "checks_executed": False,
+        "execution_granted": False,
+        "approval_granted": False,
+    }
+
+
 def observe(method: object, path: object, endpoint: object = None, message: object = None) -> dict[str, object]:
     """Return deterministic SMI routing metadata for one request.
 
@@ -256,6 +375,9 @@ def observe(method: object, path: object, endpoint: object = None, message: obje
 
     semantic_lenses = _semantic_lenses(message)
     memory_route = memory_learning_route(message)
+    anatomy_route = anatomy_review_route(message) if private_surface else None
+    if anatomy_route:
+        _add(lenses, ("architecture", "dependency", "gap", "readiness", "resilience"))
     _add(lenses, semantic_lenses)
     if memory_route:
         _add(lenses, memory_route["lenses"])
@@ -293,9 +415,12 @@ def observe(method: object, path: object, endpoint: object = None, message: obje
         "lenses": tuple(lenses),
         "semantic_lenses": semantic_lenses,
         "specialist_mission": memory_route,
+        "anatomy_mission": anatomy_route,
+        "dynamic_anatomy": dynamic_anatomy_command(message, lenses) if private_surface else None,
         "selector": "surface+action+mission",
         "smi_intelligence": adaptive,
         "private_surface": private_surface,
+        "mission_protocol_keeper": mission_protocol_keeper() if private_surface else None,
         "write_action": write_action,
         "war_room_escalation": consequential,
         "provider_call_performed": False,
@@ -338,7 +463,7 @@ REVIEW_ROLE_LENSES: tuple[tuple[str, tuple[str, ...], str], ...] = (
     ("AEI", ("aei", "automatically executing intelligence"), "permitted execution readiness, auditability and failure limits"),
     ("Neo", ("neo",), "true path, execution coherence and recovery"),
     ("Shere Khan", ("shere khan", "claw test"), "adversarial stress-test, threat intelligence, failure-hunting, survivability authority and false-Green blocking; Claw Test is one pressure mode"),
-    ("Bagheera", ("bagheera",), "protection, balance and reversible judgement"),
+    ("Bagheera", ("bagheera",), "preservation of existing UI, data, routes and capabilities; balance, last-known-good recovery and reversible judgement"),
     ("Agent Smith", ("agent smith", "smith"), "duplication, corruption, bypass and false-green detection"),
     ("Morpheus", ("morpheus",), "mission clarity and alignment"),
     ("Trinity", ("trinity",), "integration and continuity"),
@@ -360,8 +485,7 @@ REVIEW_ROLE_LENSES: tuple[tuple[str, tuple[str, ...], str], ...] = (
 
 CORE_AUTO_REVIEW = (
     "Neo",
-    "Shere Khan",
-    "Bagheera",
+    *CHALLENGE_PRESERVE_PAIR,
 )
 
 DEFAULT_AUTO_REVIEW = (
@@ -402,6 +526,8 @@ def selected_review_roles(message: object, *, auto_mode: bool) -> tuple[str, ...
         if any(role in explicit for role in ("Nirmata", "AEI", "Gorilla")):
             _add(selected, ("Nirmata", "AEI", "Gorilla"))
         return tuple(selected)
+    if any(role in explicit for role in CHALLENGE_PRESERVE_PAIR):
+        return tuple(dict.fromkeys((*explicit, *CHALLENGE_PRESERVE_PAIR)))
     return explicit
 
 
@@ -425,16 +551,19 @@ def build_evidence_vote_board(
             "human_authority_final": True,
         }
 
-    blocked = str(guardian_outcome).upper() == "BLOCKED"
-    coherent = bool(coherence.get("passed"))
-    constitution = bool(judgement.get("constitution_consistent"))
-    provider_ready = bool(brain.get("passed"))
-    high_impact = bool(brain.get("high_impact"))
+    guardian_state = str(guardian_outcome).upper()
+    blocked = guardian_state == "BLOCKED"
+    coherent = coherence.get("passed") is True
+    constitution = judgement.get("constitution_consistent") is True
+    provider_ready = brain.get("passed") is True
+    # Unknown impact or Guardian evidence cannot inherit a passing review.
+    high_impact = brain.get("high_impact") is not False
     review_required = bool(
-        not coherent
+        not provider_ready
+        or not coherent
         or not constitution
         or high_impact
-        or str(guardian_outcome).upper() == "REVIEW_REQUIRED"
+        or guardian_state != "PASSED"
     )
     if blocked:
         base_vote = "FAIL"
@@ -446,7 +575,11 @@ def build_evidence_vote_board(
     votes: list[dict[str, object]] = []
     for reviewer in roles:
         vote = base_vote
-        reason = "Current governed evidence supports the recommendation."
+        reason = {
+            "PASS": "Current governed evidence supports the recommendation only.",
+            "FAIL": "Guardian blocked the recommendation.",
+            "CONDITIONAL": "Required evidence is missing, invalid or requires review.",
+        }[vote]
         if reviewer == "Shere Khan" and (high_impact or not coherent):
             vote = "FAIL" if blocked else "CONDITIONAL"
             reason = "Shere Khan holds Green until survivability, hidden-dependency, authority-misuse, failure-propagation, recovery and evidence quality are strong; the Claw Test is one pressure mode."

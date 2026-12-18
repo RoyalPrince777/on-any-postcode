@@ -158,3 +158,23 @@ def test_logs_fail_closed_without_prior_job_proof():
     from mission_control.smi_github_failure_evidence import inspect_failed_job_logs
     assert inspect_failed_job_logs({}, token="read-only")["ready"] is False
     assert inspect_failed_job_logs({"ready": True, "failed_jobs": ()}, token="read-only")["ready"] is False
+
+
+def test_duplicate_failed_job_does_not_fetch_log_twice():
+    from mission_control.smi_github_failure_evidence import inspect_failed_job_logs
+
+    calls = []
+
+    def fetch_log(job_id, token):
+        calls.append(job_id)
+        return "Compilation failed"
+
+    result = inspect_failed_job_logs(
+        {"ready": True, "failed_jobs": ({"job_id": 123}, {"job_id": 123})},
+        token="read-only", fetch_log=fetch_log,
+    )
+    assert calls == [123]
+    assert result["ready"] is False
+    assert result["log_categories"] == ()
+    assert result["execution_granted"] is False
+    assert result["consequential_action"] is False
