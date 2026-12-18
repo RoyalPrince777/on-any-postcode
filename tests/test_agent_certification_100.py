@@ -29,17 +29,20 @@ def test_four_original_candidates_are_not_invented_or_self_certified():
 
 
 def test_registry_entry_alone_does_not_claim_certification(monkeypatch):
-    # Synthetic entry for an isolated test: never mutate the real registry.
+    # Replace only the registry entry in this isolated test; leave real passports intact.
     registry = agent_passport_audit.agents.AGENT_REGISTRY
+    original = next(agent for agent in registry if agent["name"] == "Gorilla")
     monkeypatch.setattr(
         agent_passport_audit.agents,
         "AGENT_REGISTRY",
-        (*registry, {"name": "Gorilla", "agent_id": "TEST-ONLY-001"}),
+        tuple(agent for agent in registry if agent["name"] != "Gorilla")
+        + ({"name": "Gorilla", "agent_id": "TEST-ONLY-001"},),
     )
     result = agent_passport_audit._certification_100()
     gorilla = result["candidates"][0]
     assert gorilla["registered_passport_found"] is True
     assert gorilla["passport_id"] == "TEST-ONLY-001"
+    assert original["agent_id"] != "TEST-ONLY-001"
     assert gorilla["qualified_98"] is False
     assert gorilla["certified_100"] is False
     assert gorilla["qualification_percent"] is None
