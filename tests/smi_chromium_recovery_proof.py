@@ -234,10 +234,13 @@ def prove_reference_dashboard(context, base_url):
         assert page.locator(".character-art img").evaluate("img => img.complete && img.naturalWidth > 1000")
         expect(page.get_by_role("status", name="SMI welcome")).to_be_visible()
         assert "Welcome back to your world." in page.locator("[data-smi-welcome]").inner_text()
-        # Automatic visual-only idle movement, never an audio or inference request.
-        assert "smiCompanionIdle" in page.locator(".character-art img").evaluate(
-            "img => getComputedStyle(img).animationName"
-        )
+        # Stable artwork and welcome, never an audio or inference request.
+        art = page.locator(".character-art img")
+        assert art.evaluate("img => getComputedStyle(img).animationName") == "none"
+        assert page.locator("[data-smi-welcome]").evaluate("node => getComputedStyle(node).animationName") == "none"
+        before = art.bounding_box()
+        page.wait_for_timeout(350)
+        assert art.bounding_box() == before
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
         assert not any("/mission/ollama" in url or "/mission/smi/status" in url for url in requested)
         expect(page.locator(".smi-support-nav a")).to_have_count(5)
@@ -278,8 +281,8 @@ def prove_reference_dashboard(context, base_url):
         expect(page.locator("#smi-chat-panel")).to_be_visible()
         assert page.locator("body").get_attribute("data-smi-presence") == "chat"
         assert page.locator(".character-art img").evaluate(
-            "img => getComputedStyle(img).animationPlayState"
-        ) == "paused"
+            "img => getComputedStyle(img).animationName"
+        ) == "none"
         expect(page.locator("#smi-chat-frame")).to_have_attribute("src", "/mission/ollama")
         if width in (1536, 393):
             # Browser-only bridge proof: canonical state events, never fake AI replies.
