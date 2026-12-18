@@ -58,16 +58,34 @@ def test_my_world_is_seven_door_founder_home_not_workspace_menu():
     assert "method=\"post\"" in page
 
 
-def test_infrastructure_menu_uses_private_working_routes():
+def test_infrastructure_menu_uses_private_working_routes(client):
     page = _text("mission_control/templates/mission_control/infrastructure.html")
-    assert "travel_supply.founder_dashboard" in page
-    assert "mission_control.ollama_chat_dashboard" in page
-    assert "mission_control.war_room_dashboard" in page
-    assert "isac_spatial.dashboard" in page
-    assert "provider_fabric.alignment_dashboard" in page
-    assert "mission_control.judgement_dashboard" in page
+    shared = _text("mission_control/templates/_command_nav.html")
+    assert "{% include '_command_nav.html' %}" in page
+    for endpoint in (
+        "travel_supply.founder_dashboard",
+        "mission_control.ollama_chat_dashboard",
+        "mission_control.war_room_dashboard",
+        "isac_spatial.dashboard",
+        "provider_fabric.alignment_dashboard",
+        "mission_control.judgement_dashboard",
+    ):
+        assert endpoint in shared
     assert "the_link_dashboard" not in page
-    assert "https://on-any-postcode.onrender.com/" in page
+    assert "https://on-any-postcode.onrender.com/" in shared
+    response = client.get("/mission/infrastructure")
+    assert response.status_code == 200
+    rendered = response.get_data(as_text=True)
+    for module in ("maps", "weather", "esim", "connectivity"):
+        assert f'href="#infrastructure-{module}"' in rendered
+        assert f'id="infrastructure-{module}"' in rendered
+    for target in ("shared-health-title", "infrastructure-intelligence-title"):
+        assert f'href="#{target}"' in rendered
+        assert f'id="{target}"' in rendered
+    assert 'href="/mission/supply"' in rendered
+    assert 'href="/mission/ollama"' in rendered
+    assert 'href="https://on-any-postcode.onrender.com/"' in rendered
+
 
 
 def test_isac_is_part_of_the_private_command_surface():

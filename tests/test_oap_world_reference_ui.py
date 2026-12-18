@@ -8,7 +8,7 @@ def test_oap_world_reference_ui_contract():
     page = WORLD.read_text(encoding="utf-8")
     for marker in (
         "OAP World",
-        "One World. One Front Door. Many systems inside.",
+        "Explore OAP.",
         "The Spot",
         "The Link",
         "Link Up",

@@ -104,9 +104,9 @@ def test_public_dashboard_strips_to_shop_customer_jobs(client):
 def test_legacy_dashboard_urls_redirect_instead_of_404(client):
     expected = {
         "/sika": "/pay/bank",
-        "/guardian": "/transport/ride",
+        "/guardian": "/mission/organism#organism-system-guardian",
         "/settings": "/enter-my-world?next=/my-world/settings",
-        "/hrm": "/enter-my-world?next=/mission",
+        "/hrm": "/mission/organism#organism-system-memory",
         "/status": "/healthz",
     }
     for source, target in expected.items():

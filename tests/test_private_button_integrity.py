@@ -91,7 +91,13 @@ def test_private_operator_surfaces_use_real_public_origin():
     for template in directly_linked_templates:
         text = template.read_text(encoding="utf-8")
         assert 'href="/"' not in text, template.name
-        assert f'href="{PUBLIC_ORIGIN}/' in text, template.name
+        if template.name == "infrastructure.html":
+            assert "{% include '_command_nav.html' %}" in text
+            shared = (TEMPLATE_ROOT / "_command_nav.html").read_text(encoding="utf-8")
+            assert 'href="/"' not in shared
+            assert f'href="{PUBLIC_ORIGIN}/"' in shared
+        else:
+            assert f'href="{PUBLIC_ORIGIN}/' in text, template.name
 
     smi_wrapper = (TEMPLATE_ROOT / "ollama_chat.html").read_text(encoding="utf-8")
     assert f"const publicOapOrigin='{PUBLIC_ORIGIN}/'" in smi_wrapper

@@ -77,7 +77,7 @@
       </section>
 
       <section class="linkup-public-welcome" aria-label="Link Up private communication">
-        <p><strong>Simple private chat.</strong> Create My Card, Link with someone, then keep the conversation inside Link Up.</p>
+        <p>Create My Card to start private chats.</p>
       </section>
     </main>
   {% else %}
@@ -295,7 +295,7 @@
           </header>
           <div class="linkup-new-panel">
           {% if not relationships_ready %}
-            <p>Link Requests are not ready, so new private chat remains locked.</p>
+            <p>New chats unavailable: Link Requests not ready.</p>
           {% elif dashboard and dashboard.directory %}
             <div class="linkup-card-copy">
               <strong>Find People</strong>

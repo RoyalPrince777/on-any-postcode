@@ -12,9 +12,9 @@
 <body>
 <main class="shell">
 <header class="top"><strong>SIKA · MY BANK</strong><a href="/pay/bank">Bank</a></header>
-<section class="hero"><div class="eyebrow">Private · owner scoped</div><h1>My Bank</h1><div class="muted">Your canonical SIKA account view.</div></section>
+<section class="hero"><div class="eyebrow">Private · owner scoped</div><h1>My Bank</h1><div class="muted">Your SIKA account.</div></section>
 {% if customer is none %}
-<section class="card"><strong>Bank state unavailable</strong><p class="muted">Your canonical SIKA state could not be read safely. No balance has been guessed.</p></section>
+<section class="card"><strong>Bank state unavailable</strong><p class="muted">Balance unavailable.</p></section>
 {% elif not customer.founder.provisioned %}
 <section class="card"><strong>Founder Account</strong><div class="balance">Not provisioned</div><p class="muted">No SIKA Number or balance is displayed until a canonical account is persisted.</p><button class="action" id="provision-founder" type="button">Create My SIKA Account</button><p class="muted" id="provision-status" role="status" aria-live="polite"></p></section>
 <script>

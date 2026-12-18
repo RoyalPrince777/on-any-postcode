@@ -131,3 +131,32 @@ def test_infrastructure_route_does_not_reflect_query_input(client):
 
     assert attack not in page
     assert "&lt;script&gt;" not in page
+
+
+def test_runtime_evidence_requires_explicit_boolean_true(monkeypatch):
+    monkeypatch.setattr(infrastructure.location_intelligence, "status", lambda: {
+        "postcode_provider_verified": "false",
+        "global_provider_verified": 1,
+        "weather_provider_verified": "true",
+    })
+    modules, evidence = infrastructure._runtime_modules()
+    assert evidence["maps_runtime_verified"] is False
+    assert evidence["weather_runtime_verified"] is False
+    assert all(module["state"] != "healthy" for module in modules)
+    monkeypatch.setattr(infrastructure.location_intelligence, "status", lambda: {
+        "global_provider_verified": True,
+        "weather_provider_verified": True,
+    })
+    modules, evidence = infrastructure._runtime_modules()
+    assert evidence["maps_runtime_verified"] is True
+    assert evidence["weather_runtime_verified"] is True
+    assert [module["id"] for module in modules if module["state"] == "healthy"] == ["maps", "weather"]
+
+
+def test_canonical_infrastructure_names_cannot_be_replaced():
+    for index, original in enumerate(infrastructure.LOCKED_INFRASTRUCTURE_MODULES):
+        modules = list(infrastructure.LOCKED_INFRASTRUCTURE_MODULES)
+        modules[index] = {**original, "name": "Unapproved replacement"}
+        result = infrastructure.validate_infrastructure_scope(modules=modules)
+        assert result["passed"] is False
+        assert f"Locked Infrastructure module renamed: {original['id']}" in result["errors"]
