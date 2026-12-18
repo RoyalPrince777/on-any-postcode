@@ -43,7 +43,9 @@ class SMIHumanoidDashboardContract(unittest.TestCase):
     def test_ambient_companion_presence_never_starts_private_chat(self):
         self.assertIn('data-smi-welcome', self.html)
         self.assertIn('Welcome back to your world.', self.html)
-        self.assertIn('smiCompanionIdle', self.html)
+        self.assertNotIn('smiCompanionIdle', self.html)
+        self.assertNotIn('smiWelcomeArrive', self.html)
+        self.assertIn('will-change:auto;', self.html)
         self.assertIn('prefers-reduced-motion:reduce', self.html)
         self.assertIn('data-smi-visible', self.html)
         self.assertIn("frame.dataset.src", self.html)
