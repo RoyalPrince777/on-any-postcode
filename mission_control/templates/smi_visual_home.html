@@ -12,31 +12,23 @@
    The silent welcome is UI copy, not a live AI or voice claim. */
 .character-art img{
   transform-origin:50% 65%;
-  animation:smiCompanionIdle 9.4s ease-in-out infinite;
-  will-change:transform;
+  animation:none;
+  will-change:auto;
 }
-@keyframes smiCompanionIdle{
-  0%,100%{transform:translateX(-50%) translateY(0) rotate(-.12deg) scale(1)}
-  28%{transform:translateX(calc(-50% + 1.8px)) translateY(-2.5px) rotate(.15deg) scale(1.003)}
-  60%{transform:translateX(calc(-50% - 1.4px)) translateY(1.2px) rotate(-.10deg) scale(1.001)}
-  82%{transform:translateX(calc(-50% + .7px)) translateY(-1px) rotate(.10deg) scale(1.002)}
-}
+
 .smi-welcome{
   position:absolute;z-index:4;top:clamp(10px,3%,24px);left:50%;
   transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);
   border:1px solid rgba(238,199,126,.68);border-radius:16px;
   padding:10px 17px;background:rgba(7,9,27,.88);color:#f6deab;
   box-shadow:0 8px 22px rgba(0,0,0,.22);
-  text-align:center;pointer-events:none;opacity:0;
-  animation:smiWelcomeArrive .8s ease-out .15s forwards;
+  text-align:center;pointer-events:none;opacity:1;
+  animation:none;
 }
 .smi-welcome strong,.smi-welcome small{display:block}
 .smi-welcome strong{font-size:clamp(13px,1.35vw,17px);line-height:1.3}
 .smi-welcome small{margin-top:3px;font-size:clamp(10px,.95vw,12px);color:#c4bfd4}
-@keyframes smiWelcomeArrive{
- from{opacity:0;transform:translate(-50%,-7px)}
- to{opacity:1;transform:translate(-50%,0)}
-}
+
 body.smi-chat-open .character-art img,
 body[data-smi-visible="false"] .character-art img{animation-play-state:paused}
 body.smi-chat-open .smi-welcome{opacity:0;animation:none}
